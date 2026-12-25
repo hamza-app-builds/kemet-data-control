@@ -282,7 +282,7 @@ public final class TunProxyEngine {
         }
 
         // 7) Global 180p Video Lock for all Social & Browser apps (or active schedule window)!
-        if ((store.force180pSocial || schedActive) && RuleStore.isSocialOrBrowserPkg(pkg)) {
+        if ((store.force180pSocial || schedActive) && (RuleStore.isSocialOrBrowserPkg(pkg) || pkg == null || pkg.isEmpty())) {
             return RuleStore.VIDEO_180P_KBPS;
         }
 
@@ -385,7 +385,8 @@ public final class TunProxyEngine {
         }
 
         if (isSyn && (flags & PacketUtil.TCP_ACK) == 0) {
-            String pkg = host.resolvePackageForConnection(PacketUtil.PROTO_TCP, srcIp, srcPort, dstIp, dstPort);
+            String rawPkg = host.resolvePackageForConnection(PacketUtil.PROTO_TCP, srcIp, srcPort, dstIp, dstPort);
+            String pkg = (rawPkg != null && !rawPkg.isEmpty()) ? rawPkg : (host.isScreenOn() ? host.getForegroundPackage() : "");
             int limit = resolveEffectiveLimitKBps(pkg);
             if (limit < 0) {
                 byte[] rst = PacketUtil.buildTcpPacket(dstIp, dstPort, srcIp, srcPort, 0, (seq + 1) & 0xFFFFFFFFL,
@@ -471,6 +472,15 @@ public final class TunProxyEngine {
         String pkg = host.resolvePackageForConnection(PacketUtil.PROTO_UDP, srcIp, srcPort, dstIp, dstPort);
 
         if (isDns) {
+            // Force IPv4 cleanly by replying empty NODATA to AAAA (IPv6) queries so Happy Eyeballs
+            // connects immediately over IPv4 TCP with ZERO IPv6 bypass on Facebook/YouTube/TikTok!
+            if (PacketUtil.isDnsAaaaQuery(pkt, dataOff, dataLen)) {
+                byte[] nodata = PacketUtil.buildDnsEmptyNoDataResponse(pkt, dataOff, dataLen);
+                if (nodata != null) {
+                    writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort, nodata, 0, nodata.length));
+                }
+                return;
+            }
             String domain = PacketUtil.parseDnsQueryDomain(pkt, dataOff, dataLen);
             boolean blockDomain = domain != null && (AdBlockList.isCustomBlocked(domain) || (store.blockAdsDns && AdBlockList.isBlocked(domain)));
             if (blockDomain) {
@@ -483,10 +493,11 @@ public final class TunProxyEngine {
             }
         }
 
-        int limit = resolveEffectiveLimitKBps(pkg);
+        String effPkg = (pkg != null && !pkg.isEmpty()) ? pkg : (host.isScreenOn() ? host.getForegroundPackage() : "");
+        int limit = resolveEffectiveLimitKBps(effPkg);
         if (limit < 0) return;
 
-        // Drop QUIC (UDP/443) whenever throttling OR 180p lock is active
+        // Drop QUIC (UDP/443) whenever throttling OR 180p lock is active -> forces TCP/443 strict pacing!
         if (dstPort == 443 && (store.blockQuic || store.force180pSocial) && limit > 0) {
             store.incBlockedQuic();
             return;
@@ -495,7 +506,7 @@ public final class TunProxyEngine {
         byte[] payload = new byte[dataLen];
         System.arraycopy(pkt, dataOff, payload, 0, dataLen);
         String key = srcPort + ">" + dstIp + ":" + dstPort;
-        postToSelector(() -> sendUdpToRemote(key, srcIp, srcPort, dstIp, dstPort, pkg, isDns, payload));
+        postToSelector(() -> sendUdpToRemote(key, srcIp, srcPort, dstIp, dstPort, effPkg, isDns, payload));
     }
 
     /* ==================== SELECTOR THREAD ==================== */
@@ -558,7 +569,8 @@ public final class TunProxyEngine {
             SocketChannel ch = SocketChannel.open();
             ch.configureBlocking(false);
             ch.socket().setTcpNoDelay(true);
-            try { ch.socket().setReceiveBufferSize(24576); } catch (Exception ignored) {}
+            // Small 8 KB SO_RCVBUF prevents remote CDN (fbcdn/googlevideo) from bursting 200+ KB before backpressure!
+            try { ch.socket().setReceiveBufferSize(8192); } catch (Exception ignored) {}
             if (!vpn.protect(ch.socket())) {
                 ch.close();
                 closeTcpSession(s, true);
@@ -581,10 +593,12 @@ public final class TunProxyEngine {
     private void onTcpConnected(TcpSession s) {
         s.connected = true;
         s.lastActivityMs = System.currentTimeMillis();
+        int eff = resolveEffectiveLimitKBps(s.pkg);
+        int advWin = (eff > 0 && eff <= 100) ? 8192 : 32768;
         byte[] synAck = PacketUtil.buildTcpPacket(
                 s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                 s.serverSeq, s.clientNextSeq,
-                PacketUtil.TCP_SYN | PacketUtil.TCP_ACK, 65535, null, 0, 0);
+                PacketUtil.TCP_SYN | PacketUtil.TCP_ACK, advWin, null, 0, 0);
         s.serverSeq = (s.serverSeq + 1) & 0xFFFFFFFFL;
         writeTun(synAck);
     }

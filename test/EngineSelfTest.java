@@ -73,17 +73,34 @@ public final class EngineSelfTest {
         assertTrue(elapsedMs >= 260 && elapsedMs <= 700,
                 "100 KB/s pacing timing out of expected 260..700ms window: " + elapsedMs + "ms");
 
-        System.out.println("ALL ENGINE SELF-TESTS PASSED 100%! (TCP/UDP RFC1071 checksums, MSS=1360, DNS AdBlock NXDOMAIN, TokenBucket 100KB/s paced 60KB in " + elapsedMs + "ms)");
+        // 5) IPv6 AAAA DNS query -> empty NODATA (fixes Facebook Reels IPv6 bypass!)
+        byte[] aaaaQ = buildSampleDnsQuery("video.fcai19-1.fna.fbcdn.net", 28);
+        assertTrue(PacketUtil.isDnsAaaaQuery(aaaaQ, 0, aaaaQ.length), "Must detect QTYPE=28 AAAA");
+        assertTrue(!PacketUtil.isDnsAaaaQuery(dnsQuery, 0, dnsQuery.length), "Must NOT flag QTYPE=1 A as AAAA");
+        byte[] nodata = PacketUtil.buildDnsEmptyNoDataResponse(aaaaQ, 0, aaaaQ.length);
+        assertTrue((PacketUtil.readU16(nodata, 2) & 0x800F) == 0x8000, "NODATA must be QR=1 RCODE=0");
+        assertTrue(PacketUtil.readU16(nodata, 6) == 0, "NODATA ANCOUNT must be 0");
+
+        // 6) 180p Video Lock (45 KB/s) TokenBucket mode
+        TokenBucket tb180 = new TokenBucket(100);
+        tb180.setLimitKBps(45, true);
+        assertTrue(tb180.getLimitKBps() == 45, "180p mode must allow 45 KB/s");
+
+        System.out.println("ALL v3.1 ENGINE SELF-TESTS PASSED 100%! (RFC1071 checksums, MSS=1360, IPv6 AAAA NODATA, DNS AdBlock, 45KB/s 180p & 100KB/s paced 60KB in " + elapsedMs + "ms)");
     }
 
     private static byte[] buildSampleDnsQuery(String host) {
+        return buildSampleDnsQuery(host, 1);
+    }
+
+    private static byte[] buildSampleDnsQuery(String host, int qtype) {
         String[] parts = host.split("\\.");
         int qLen = 1;
         for (String p : parts) qLen += 1 + p.length();
         byte[] b = new byte[12 + qLen + 4];
-        PacketUtil.writeU16(b, 0, 0x1234); // txid
-        PacketUtil.writeU16(b, 2, 0x0100); // standard query RD=1
-        PacketUtil.writeU16(b, 4, 1);      // QDCOUNT=1
+        PacketUtil.writeU16(b, 0, 0x1234);
+        PacketUtil.writeU16(b, 2, 0x0100);
+        PacketUtil.writeU16(b, 4, 1);
         int off = 12;
         for (String p : parts) {
             b[off++] = (byte) p.length();
@@ -92,8 +109,8 @@ public final class EngineSelfTest {
             off += pb.length;
         }
         b[off++] = 0;
-        PacketUtil.writeU16(b, off, 1);     // QTYPE A
-        PacketUtil.writeU16(b, off + 2, 1); // QCLASS IN
+        PacketUtil.writeU16(b, off, qtype);
+        PacketUtil.writeU16(b, off + 2, 1);
         return b;
     }
 }

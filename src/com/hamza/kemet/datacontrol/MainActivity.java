@@ -178,12 +178,14 @@ public final class MainActivity extends Activity {
             try {
                 long devKBps = DataThrottleVpnService.deviceLiveBytesPerSec / 1024L;
                 long vpnKBps = store.getTotalLiveKBps();
+                long trueKBps = (DataThrottleVpnService.isRunning && !DataThrottleVpnService.isPausedOnWifi && vpnKBps > 0)
+                        ? vpnKBps : (DataThrottleVpnService.isRunning ? devKBps / 2L : devKBps);
                 j.put("running", DataThrottleVpnService.isRunning);
                 j.put("pausedOnWifi", DataThrottleVpnService.isPausedOnWifi);
                 j.put("managedCount", store.getManagedPackages().size());
                 j.put("frozenCount", store.getFrozenCount());
                 j.put("blockedCount", store.getBlockedCount());
-                j.put("totalLiveKBps", Math.max(devKBps, vpnKBps));
+                j.put("totalLiveKBps", trueKBps);
                 j.put("totalTodayBytes", store.getTotalTodayBytes());
                 j.put("blockedAds", store.getBlockedAdsCount());
                 j.put("blockedQuic", store.getBlockedQuicCount());
@@ -356,9 +358,10 @@ public final class MainActivity extends Activity {
             return killed;
         }
 
-        /** 1-tap Full-Device Auto Protection (enables fullDeviceMode + starts VPN immediately). */
+        /** 1-tap Full-Device Auto Protection (enables fullDeviceMode on BOTH Wi-Fi & 4G/5G + starts VPN immediately). */
         @JavascriptInterface
         public void enableFullDeviceAuto() {
+            store.mobileDataOnly = false;
             store.fullDeviceMode = true;
             store.strictBackgroundLock = true;
             store.screenOffBlock = true;

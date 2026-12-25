@@ -99,7 +99,7 @@ public final class RuleStore {
     private volatile String statsDate = todayKey();
 
     // Global preferences (v2 + v3)
-    public volatile boolean mobileDataOnly = true;
+    public volatile boolean mobileDataOnly = false;
     public volatile boolean screenOffBlock = true;
     public volatile boolean strictBackgroundLock = false;
     public volatile boolean force180pSocial = false;
@@ -254,7 +254,13 @@ public final class RuleStore {
     }
 
     private synchronized void load() {
-        mobileDataOnly = sp.getBoolean("mobileDataOnly", true);
+        boolean migratedV31 = sp.getBoolean("migrated_v31_wifi_active", false);
+        if (!migratedV31) {
+            mobileDataOnly = false;
+            sp.edit().putBoolean("mobileDataOnly", false).putBoolean("migrated_v31_wifi_active", true).apply();
+        } else {
+            mobileDataOnly = sp.getBoolean("mobileDataOnly", false);
+        }
         screenOffBlock = sp.getBoolean("screenOffBlock", true);
         strictBackgroundLock = sp.getBoolean("strictBackgroundLock", false);
         force180pSocial = sp.getBoolean("force180pSocial", false);
@@ -624,7 +630,7 @@ public final class RuleStore {
             saveSettings(); return count;
         }
         if ("travel".equals(profileId) || "end_of_month".equals(profileId)) {
-            mobileDataOnly = true; strictBackgroundLock = true; screenOffBlock = true;
+            mobileDataOnly = false; strictBackgroundLock = true; screenOffBlock = true;
             force180pSocial = true; fullDeviceMode = true; blockAdsDns = true; blockQuic = true;
             defaultThrottleKBps = 100;
             for (String pkg : installedPkgs) {
@@ -639,7 +645,7 @@ public final class RuleStore {
             rules.clear(); saveSettings(); saveRules(); return installedPkgs.size();
         }
         if ("video_180p_all".equals(profileId)) {
-            force180pSocial = true; blockQuic = true;
+            mobileDataOnly = false; force180pSocial = true; blockQuic = true;
             for (String pkg : installedPkgs) {
                 if (isSocialOrBrowserPkg(pkg)) { setRule(pkg, MODE_VIDEO_180P, VIDEO_180P_KBPS, 0, CAP_ACTION_THROTTLE_100, false); count++; }
             }

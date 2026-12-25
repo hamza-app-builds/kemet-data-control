@@ -252,4 +252,42 @@ public final class PacketUtil {
         writeU16(resp, 10, 0); // ARCOUNT=0
         return resp;
     }
+
+    /** Returns true if this raw DNS UDP query asks for QTYPE=28 (AAAA / IPv6). */
+    public static boolean isDnsAaaaQuery(byte[] dns, int off, int len) {
+        if (dns == null || len < 17) return false;
+        int flags = readU16(dns, off + 2);
+        if ((flags & 0x8000) != 0) return false; // response, not query
+        int qdCount = readU16(dns, off + 4);
+        if (qdCount < 1) return false;
+        int idx = off + 12;
+        int end = off + len;
+        int guard = 0;
+        while (idx < end && guard++ < 64) {
+            int labelLen = dns[idx] & 0xFF;
+            if (labelLen == 0) {
+                idx++;
+                break;
+            }
+            if ((labelLen & 0xC0) != 0) return false;
+            idx += 1 + labelLen;
+        }
+        if (idx + 4 > end) return false;
+        int qtype = readU16(dns, idx);
+        return qtype == 28; // QTYPE_AAAA
+    }
+
+    /** Craft an instant empty NODATA (RCODE=0, ANCOUNT=0) DNS response so Happy Eyeballs immediately uses IPv4! */
+    public static byte[] buildDnsEmptyNoDataResponse(byte[] query, int off, int len) {
+        if (query == null || len < 12) return null;
+        byte[] resp = new byte[len];
+        System.arraycopy(query, off, resp, 0, len);
+        int reqFlags = readU16(resp, 2);
+        int respFlags = 0x8080 | (reqFlags & 0x0100); // QR=1, RA=1, RCODE=0 (NOERROR), ANCOUNT=0
+        writeU16(resp, 2, respFlags);
+        writeU16(resp, 6, 0);
+        writeU16(resp, 8, 0);
+        writeU16(resp, 10, 0);
+        return resp;
+    }
 }

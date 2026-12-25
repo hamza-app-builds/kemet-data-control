@@ -257,8 +257,8 @@
         <div class="brand">
           <div class="brand-icon">🛡️</div>
           <div>
-            <h1>محبس الداتا <span style="font-size:.72rem;color:#38bdf8">v3.0 ULTIMATE</span></h1>
-            <p>قطع نت نهائي · 100K+ · 180p · حاسبة باقة · جدولة · قفل PIN · ويدجت</p>
+            <h1>محبس الداتا <span style="font-size:.72rem;color:#38bdf8">v3.1 ULTIMATE</span></h1>
+            <p>إغلاق تسريب IPv6 · شغال واي فاي + باقة · قطع نت نهائي · 100K+ · 180p · ويدجت</p>
           </div>
         </div>
         <button id="powerBtn" class="power-btn off" onclick="toggleVpn()">▶ تشغيل المحبس</button>
@@ -272,6 +272,7 @@
       </div>
 
       <div id="statusPill" class="status-pill">⚪ المحبس متوقف — اضغط «تشغيل تلقائي على كامل الجهاز» أو اختار ملف</div>
+      <button id="wifiBypassBtn" class="btn-gold hidden" style="margin-top:8px;font-size:.82rem;padding:9px" onclick="enableOnWifiNow()">⚠️ التوفير متوقف حاليًا على الواي فاي — اضغط هنا لتشغيله على الواي فاي فورًا!</button>
 
       <div id="budgetBanner" class="budget-banner hidden">
         <div style="display:flex;justify-content:space-between;font-weight:800">
@@ -662,6 +663,8 @@
         pill.textContent = "⚪ المحبس متوقف — اضغط «تشغيل تلقائي على كامل الجهاز» أو اختار ملف";
       }
 
+      const wb = document.getElementById("wifiBypassBtn");
+      if (wb) wb.classList.toggle("hidden", !(STATUS.running && STATUS.pausedOnWifi));
       document.getElementById("stSpeed").textContent = (STATUS.totalLiveKBps || 0) + " KB/s";
       document.getElementById("stToday").textContent = fmtMB(STATUS.totalTodayBytes || 0);
       document.getElementById("stBgBlk").textContent = STATUS.blockedBg || 0;
@@ -950,8 +953,14 @@
     function runFullDeviceAuto() {
       callNative("enableFullDeviceAuto");
       refreshStatus();
-      toast("🌐 تم تفعيل الحماية التلقائية + قفل الخلفيات على كامل الجهاز!");
+      toast("🌐 تم تفعيل الحماية التلقائية + قفل IPv6 على الواي فاي والباقة معًا!");
       setTimeout(refreshStatus, 700);
+    }
+
+    function enableOnWifiNow() {
+      callNative("updateGlobalSettings", JSON.stringify({ mobileDataOnly: false }));
+      refreshStatus();
+      toast("📶✅ تم تشغيل تخفيف السرعة على الواي فاي والباقة معًا فورًا!");
     }
 
     function runKillAllBg() {

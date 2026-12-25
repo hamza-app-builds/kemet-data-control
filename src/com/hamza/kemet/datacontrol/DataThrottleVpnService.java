@@ -271,10 +271,16 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
         try {
             Builder b = new Builder();
-            b.setSession("محبس الداتا v3 — Kemet Data Control");
+            b.setSession("محبس الداتا v3.1 — Kemet Data Control");
             b.setMtu(1500);
             b.addAddress("10.111.222.1", 32);
             b.addRoute("0.0.0.0", 0);
+            // Capture IPv6 (::/0) so Facebook Reels / YouTube / TikTok CANNOT bypass VPN over IPv6!
+            // DNS AAAA queries receive instant empty NODATA so apps connect cleanly over IPv4 TCP.
+            try {
+                b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 128);
+                b.addRoute("::", 0);
+            } catch (Throwable ignored) {}
             b.addDnsServer("1.1.1.1");
             b.addDnsServer("8.8.8.8");
 
@@ -389,7 +395,11 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
         long vpnKBps = store != null ? store.getTotalLiveKBps() : 0L;
-        long realBytesSec = Math.max(deviceLiveBytesPerSec, vpnKBps * 1024L);
+        long vpnBytesSec = vpnKBps * 1024L;
+        // Android TrafficStats counts BOTH wlan0 and tun0 (2x) while VPN is active -> use true VPN speed when active!
+        long realBytesSec = (!isPausedOnWifi && isRunning && vpnBytesSec > 0)
+                ? vpnBytesSec
+                : (isRunning ? (deviceLiveBytesPerSec / 2L) : deviceLiveBytesPerSec);
         long displayKBps = realBytesSec / 1024L;
         double todayMb = store != null ? (store.getTotalTodayBytes() / (1024.0 * 1024.0)) : 0.0;
         long ads = store != null ? store.getBlockedAdsCount() : 0;

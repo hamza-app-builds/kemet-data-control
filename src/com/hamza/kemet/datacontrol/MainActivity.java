@@ -3,6 +3,7 @@ package com.hamza.kemet.datacontrol;
 import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.AppOpsManager;
 import android.content.Context;
 import android.content.Intent;
@@ -12,6 +13,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.net.Uri;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
@@ -34,8 +36,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Main Activity hosting the offline RTL Egyptian Arabic dashboard + native KemetDataBridge.
- * Works identically on Samsung tablets (landscape/portrait) and Oppo phones (Android 7-15).
+ * Main Activity hosting the offline RTL Egyptian Arabic dashboard + native KemetDataBridge (v2.0).
+ * Supports Samsung tablets (landscape/portrait) and Oppo phones (Android 7-15).
  */
 public final class MainActivity extends Activity {
     private static final int REQ_VPN = 4101;
@@ -78,7 +80,7 @@ public final class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQ_VPN) {
             if (resultCode == RESULT_OK) {
-                launchVpnService(DataThrottleVpnService.ACTION_START);
+                launchVpnService(DataThrottleVpnService.ACTION_START, null);
             }
             notifyJsRefresh();
         }
@@ -105,10 +107,14 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void launchVpnService(String action) {
+    private void launchVpnService(String action, String extraPkg) {
         Intent i = new Intent(this, DataThrottleVpnService.class).setAction(action);
+        if (extraPkg != null) i.putExtra(DataThrottleVpnService.EXTRA_PKG, extraPkg);
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !DataThrottleVpnService.ACTION_STOP.equals(action)) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    && !DataThrottleVpnService.ACTION_STOP.equals(action)
+                    && !DataThrottleVpnService.ACTION_KILL_PKG.equals(action)
+                    && !DataThrottleVpnService.ACTION_KILL_ALL_BG.equals(action)) {
                 startForegroundService(i);
             } else {
                 startService(i);
@@ -150,14 +156,14 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private Set<String> collectUserPackages() {
+    private Set<String> collectAllPackages(boolean includeSystem) {
         Set<String> set = new HashSet<>();
         PackageManager pm = getPackageManager();
         for (ApplicationInfo ai : pm.getInstalledApplications(PackageManager.GET_META_DATA)) {
             if (ai.packageName.equals(getPackageName())) continue;
             boolean isSys = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
             boolean isUpdatedSys = (ai.flags & ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) != 0;
-            if (!isSys || isUpdatedSys || pm.getLaunchIntentForPackage(ai.packageName) != null) {
+            if (includeSystem || !isSys || isUpdatedSys || pm.getLaunchIntentForPackage(ai.packageName) != null) {
                 set.add(ai.packageName);
             }
         }
@@ -170,19 +176,30 @@ public final class MainActivity extends Activity {
         public String getStatusJson() {
             JSONObject j = new JSONObject();
             try {
+                long devKBps = DataThrottleVpnService.deviceLiveBytesPerSec / 1024L;
+                long vpnKBps = store.getTotalLiveKBps();
                 j.put("running", DataThrottleVpnService.isRunning);
                 j.put("pausedOnWifi", DataThrottleVpnService.isPausedOnWifi);
                 j.put("managedCount", store.getManagedPackages().size());
-                j.put("totalLiveKBps", store.getTotalLiveKBps());
+                j.put("frozenCount", store.getFrozenCount());
+                j.put("totalLiveKBps", Math.max(devKBps, vpnKBps));
                 j.put("totalTodayBytes", store.getTotalTodayBytes());
                 j.put("blockedAds", store.getBlockedAdsCount());
                 j.put("blockedQuic", store.getBlockedQuicCount());
+                j.put("blockedBg", store.getBlockedBgCount());
                 j.put("mobileDataOnly", store.mobileDataOnly);
                 j.put("screenOffBlock", store.screenOffBlock);
+                j.put("strictBackgroundLock", store.strictBackgroundLock);
+                j.put("force180pSocial", store.force180pSocial);
+                j.put("fullDeviceMode", store.fullDeviceMode);
+                j.put("statusBarSpeedMeter", store.statusBarSpeedMeter);
+                j.put("thiefAlertEnabled", store.thiefAlertEnabled);
+                j.put("thiefThresholdMB", store.thiefThresholdMB);
                 j.put("blockQuic", store.blockQuic);
                 j.put("blockAdsDns", store.blockAdsDns);
                 j.put("autoStartBoot", store.autoStartBoot);
                 j.put("defaultThrottleKBps", store.defaultThrottleKBps);
+                j.put("activeProfile", store.activeProfile);
                 j.put("hasUsagePerm", hasUsageStatsPermission());
                 j.put("androidSdk", Build.VERSION.SDK_INT);
             } catch (Exception ignored) {}
@@ -200,12 +217,11 @@ public final class MainActivity extends Activity {
                 if (pkg.equals(getPackageName())) continue;
                 boolean isSys = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
                 boolean launchable = pm.getLaunchIntentForPackage(pkg) != null;
-                if (!includeSystem && isSys && !launchable) continue;
-
-                // Only show apps that actually request INTERNET permission (or already have a rule)
                 RuleStore.AppRule rule = store.getRule(pkg);
+                if (!includeSystem && isSys && !launchable && rule == null) continue;
+
                 boolean hasNet = pm.checkPermission(Manifest.permission.INTERNET, pkg) == PackageManager.PERMISSION_GRANTED;
-                if (!hasNet && rule == null) continue;
+                if (!hasNet && rule == null && !includeSystem) continue;
 
                 String name = pm.getApplicationLabel(ai).toString();
                 JSONObject o = new JSONObject();
@@ -213,12 +229,16 @@ public final class MainActivity extends Activity {
                     o.put("pkg", pkg);
                     o.put("name", name);
                     o.put("isSystem", isSys);
+                    o.put("launchable", launchable);
+                    o.put("isSocial", RuleStore.isSocialOrBrowserPkg(pkg));
                     o.put("icon", getAppIconBase64(pm, ai));
                     o.put("mode", rule != null ? rule.mode : RuleStore.MODE_UNLIMITED);
                     o.put("limitKBps", rule != null ? rule.limitKBps : store.defaultThrottleKBps);
                     o.put("dailyCapMB", rule != null ? rule.dailyCapMB : 0);
                     o.put("onCapAction", rule != null ? rule.onCapAction : RuleStore.CAP_ACTION_THROTTLE_100);
+                    o.put("exemptBgLock", rule != null && rule.exemptBgLock);
                     o.put("todayBytes", store.getTodayBytes(pkg));
+                    o.put("bgBytes", store.getBackgroundBytes(pkg));
                     o.put("liveKBps", store.getLiveKBps(pkg));
                     o.put("managed", rule != null && rule.isManaged());
                     list.add(o);
@@ -228,6 +248,9 @@ public final class MainActivity extends Activity {
             Collections.sort(list, new Comparator<JSONObject>() {
                 @Override
                 public int compare(JSONObject a, JSONObject b) {
+                    boolean fa = RuleStore.MODE_FROZEN.equals(a.optString("mode"));
+                    boolean fb = RuleStore.MODE_FROZEN.equals(b.optString("mode"));
+                    if (fa != fb) return fa ? -1 : 1;
                     boolean ma = a.optBoolean("managed", false);
                     boolean mb = b.optBoolean("managed", false);
                     if (ma != mb) return ma ? -1 : 1;
@@ -244,19 +267,99 @@ public final class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public String setAppRule(String pkg, String mode, int limitKBps, int dailyCapMB, String onCapAction) {
-            store.setRule(pkg, mode, Math.max(100, limitKBps), Math.max(0, dailyCapMB), onCapAction);
+        public String setAppRule(String pkg, String mode, int limitKBps, int dailyCapMB, String onCapAction, boolean exemptBgLock) {
+            store.setRule(pkg, mode, limitKBps, Math.max(0, dailyCapMB), onCapAction, exemptBgLock);
+            if (RuleStore.MODE_FROZEN.equals(mode) || RuleStore.MODE_BLOCK.equals(mode)) {
+                if (DataThrottleVpnService.isRunning) {
+                    launchVpnService(DataThrottleVpnService.ACTION_KILL_PKG, pkg);
+                }
+                try {
+                    ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                    if (am != null) am.killBackgroundProcesses(pkg);
+                } catch (Throwable ignored) {}
+            }
             if (DataThrottleVpnService.isRunning) {
-                launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE);
+                launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
             }
             return getStatusJson();
         }
 
+        /** Stop app immediately: kill its VPN sockets + kill background process + optionally open Android Force Stop screen. */
         @JavascriptInterface
-        public String applyPreset(String presetId) {
-            int count = store.applyPreset(presetId, collectUserPackages());
+        public void forceStopApp(String pkg, boolean openSystemDetails) {
+            if (pkg == null || pkg.isEmpty()) return;
             if (DataThrottleVpnService.isRunning) {
-                launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE);
+                launchVpnService(DataThrottleVpnService.ACTION_KILL_PKG, pkg);
+            }
+            try {
+                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) am.killBackgroundProcesses(pkg);
+            } catch (Throwable ignored) {}
+            if (openSystemDetails) {
+                runOnUiThread(() -> {
+                    try {
+                        Intent i = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                        i.setData(Uri.parse("package:" + pkg));
+                        startActivity(i);
+                    } catch (Exception ignored) {}
+                });
+            }
+        }
+
+        /** Unfreeze an app manually and optionally launch it right away! */
+        @JavascriptInterface
+        public void unfreezeAndLaunch(String pkg, boolean launchNow) {
+            if (pkg == null || pkg.isEmpty()) return;
+            store.setRule(pkg, RuleStore.MODE_UNLIMITED, store.defaultThrottleKBps, 0, RuleStore.CAP_ACTION_THROTTLE_100, false);
+            if (DataThrottleVpnService.isRunning) {
+                launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
+            }
+            if (launchNow) {
+                runOnUiThread(() -> {
+                    try {
+                        Intent launch = getPackageManager().getLaunchIntentForPackage(pkg);
+                        if (launch != null) startActivity(launch);
+                    } catch (Exception ignored) {}
+                });
+            }
+        }
+
+        /** Kill all background app sockets & background processes across device in 1 tap! */
+        @JavascriptInterface
+        public int killAllBackgroundNow() {
+            if (DataThrottleVpnService.isRunning) {
+                launchVpnService(DataThrottleVpnService.ACTION_KILL_ALL_BG, null);
+            }
+            int killed = 0;
+            try {
+                ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    for (String pkg : collectAllPackages(false)) {
+                        am.killBackgroundProcesses(pkg);
+                        killed++;
+                    }
+                }
+            } catch (Throwable ignored) {}
+            return killed;
+        }
+
+        /** 1-tap Full-Device Auto Protection (enables fullDeviceMode + starts VPN immediately). */
+        @JavascriptInterface
+        public void enableFullDeviceAuto() {
+            store.fullDeviceMode = true;
+            store.strictBackgroundLock = true;
+            store.screenOffBlock = true;
+            store.blockAdsDns = true;
+            store.blockQuic = true;
+            store.saveSettings();
+            startVpn();
+        }
+
+        @JavascriptInterface
+        public String applyProfile(String profileId) {
+            int count = store.applyProfile(profileId, collectAllPackages(false));
+            if (DataThrottleVpnService.isRunning) {
+                launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
             }
             JSONObject res = new JSONObject();
             try {
@@ -273,13 +376,19 @@ public final class MainActivity extends Activity {
                 JSONObject j = new JSONObject(jsonStr);
                 if (j.has("mobileDataOnly")) store.mobileDataOnly = j.optBoolean("mobileDataOnly", true);
                 if (j.has("screenOffBlock")) store.screenOffBlock = j.optBoolean("screenOffBlock", true);
+                if (j.has("strictBackgroundLock")) store.strictBackgroundLock = j.optBoolean("strictBackgroundLock", false);
+                if (j.has("force180pSocial")) store.force180pSocial = j.optBoolean("force180pSocial", false);
+                if (j.has("fullDeviceMode")) store.fullDeviceMode = j.optBoolean("fullDeviceMode", false);
+                if (j.has("statusBarSpeedMeter")) store.statusBarSpeedMeter = j.optBoolean("statusBarSpeedMeter", true);
+                if (j.has("thiefAlertEnabled")) store.thiefAlertEnabled = j.optBoolean("thiefAlertEnabled", true);
+                if (j.has("thiefThresholdMB")) store.thiefThresholdMB = Math.max(2, j.optInt("thiefThresholdMB", 10));
                 if (j.has("blockQuic")) store.blockQuic = j.optBoolean("blockQuic", true);
                 if (j.has("blockAdsDns")) store.blockAdsDns = j.optBoolean("blockAdsDns", true);
                 if (j.has("autoStartBoot")) store.autoStartBoot = j.optBoolean("autoStartBoot", false);
-                if (j.has("defaultThrottleKBps")) store.defaultThrottleKBps = Math.max(100, j.optInt("defaultThrottleKBps", 150));
+                if (j.has("defaultThrottleKBps")) store.defaultThrottleKBps = Math.max(100, j.optInt("defaultThrottleKBps", 100));
                 store.saveSettings();
                 if (DataThrottleVpnService.isRunning) {
-                    launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE);
+                    launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
                 }
             } catch (Exception ignored) {}
             return getStatusJson();
@@ -292,7 +401,7 @@ public final class MainActivity extends Activity {
                 if (prep != null) {
                     startActivityForResult(prep, REQ_VPN);
                 } else {
-                    launchVpnService(DataThrottleVpnService.ACTION_START);
+                    launchVpnService(DataThrottleVpnService.ACTION_START, null);
                     webView.postDelayed(MainActivity.this::notifyJsRefresh, 400);
                 }
             });
@@ -301,7 +410,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void stopVpn() {
             runOnUiThread(() -> {
-                launchVpnService(DataThrottleVpnService.ACTION_STOP);
+                launchVpnService(DataThrottleVpnService.ACTION_STOP, null);
                 webView.postDelayed(MainActivity.this::notifyJsRefresh, 300);
             });
         }
@@ -309,20 +418,15 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void openUsageAccessSettings() {
             runOnUiThread(() -> {
-                try {
-                    startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
-                } catch (Exception ignored) {}
+                try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); } catch (Exception ignored) {}
             });
         }
 
         @JavascriptInterface
         public void openSystemDataSaver() {
             runOnUiThread(() -> {
-                try {
-                    startActivity(new Intent(Settings.ACTION_DATA_USAGE_SETTINGS));
-                } catch (Exception e) {
-                    try { startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS)); } catch (Exception ignored) {}
-                }
+                try { startActivity(new Intent(Settings.ACTION_DATA_USAGE_SETTINGS)); }
+                catch (Exception e) { try { startActivity(new Intent(Settings.ACTION_WIRELESS_SETTINGS)); } catch (Exception ignored) {} }
             });
         }
     }

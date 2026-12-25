@@ -1,19 +1,18 @@
 package com.hamza.kemet.datacontrol;
 
 /**
- * High-precision non-blocking Token Bucket rate limiter + live speed telemetry.
- * Minimum throttle floor is 100 KB/s (102,400 B/s) as requested so apps keep working
- * smoothly while automatically dropping video resolution and stopping heavy preloads.
+ * High-precision non-blocking Token Bucket rate limiter + live speed telemetry (v2.0).
+ * Supports normal throttle floor (>=100 KB/s) AND explicit 180p Video Lock mode (45 KB/s).
  */
 public final class TokenBucket {
     public static final int MIN_THROTTLE_KBPS = 100;
+    public static final int VIDEO_180P_KBPS = 45;
 
     private long rateBytesPerSec; // 0 = unlimited
     private double tokens;
     private double maxBurstBytes;
     private long lastRefillNs;
 
-    // Rolling 1-second speed measurement
     private long windowStartMs;
     private long windowBytes;
     private volatile long lastMeasuredBytesPerSec;
@@ -22,20 +21,26 @@ public final class TokenBucket {
     public TokenBucket(int limitKBps) {
         this.lastRefillNs = System.nanoTime();
         this.windowStartMs = System.currentTimeMillis();
-        setLimitKBps(limitKBps);
+        setLimitKBps(limitKBps, false);
     }
 
     public synchronized void setLimitKBps(int limitKBps) {
+        setLimitKBps(limitKBps, false);
+    }
+
+    public synchronized void setLimitKBps(int limitKBps, boolean allowVideo180pFloor) {
         if (limitKBps <= 0) {
             this.rateBytesPerSec = 0;
             this.maxBurstBytes = 0;
             this.tokens = 0;
             return;
         }
-        int clamped = Math.max(MIN_THROTTLE_KBPS, limitKBps);
+        int floor = allowVideo180pFloor ? VIDEO_180P_KBPS : MIN_THROTTLE_KBPS;
+        int clamped = Math.max(floor, limitKBps);
         this.rateBytesPerSec = (long) clamped * 1024L;
-        // 250ms burst keeps TLS handshakes & chat messages snappy while clamping sustained video streams
-        this.maxBurstBytes = Math.max(16384.0, this.rateBytesPerSec * 0.25);
+        // Tighter burst for 180p mode so YouTube/TikTok ABR immediately selects 144p/180p!
+        double burstFactor = allowVideo180pFloor ? 0.16 : 0.25;
+        this.maxBurstBytes = Math.max(allowVideo180pFloor ? 8192.0 : 16384.0, this.rateBytesPerSec * burstFactor);
         if (this.tokens <= 0 || this.tokens > this.maxBurstBytes) {
             this.tokens = this.maxBurstBytes;
         }
@@ -55,10 +60,6 @@ public final class TokenBucket {
         }
     }
 
-    /**
-     * Returns how many bytes may be sent immediately (up to maxWanted).
-     * Returns 0 if caller must wait; call getWaitMs(minChunk) to know exact sleep/select delay.
-     */
     public synchronized int availableForRead(int maxWanted) {
         if (rateBytesPerSec <= 0) return maxWanted;
         refillLocked(System.nanoTime());
@@ -67,7 +68,6 @@ public final class TokenBucket {
         return Math.min(maxWanted, avail);
     }
 
-    /** Consume actually transferred bytes and update live speed meter. */
     public synchronized void consume(int bytes) {
         if (bytes <= 0) return;
         if (rateBytesPerSec > 0) {
@@ -85,7 +85,6 @@ public final class TokenBucket {
         }
     }
 
-    /** Exact milliseconds until at least `neededBytes` tokens will be ready. */
     public synchronized long getWaitMs(int neededBytes) {
         if (rateBytesPerSec <= 0) return 0L;
         refillLocked(System.nanoTime());

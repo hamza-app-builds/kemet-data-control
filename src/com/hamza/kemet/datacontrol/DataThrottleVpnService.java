@@ -1,5 +1,6 @@
 package com.hamza.kemet.datacontrol;
 
+import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -7,6 +8,7 @@ import android.app.PendingIntent;
 import android.app.usage.UsageEvents;
 import android.app.usage.UsageStatsManager;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -15,12 +17,14 @@ import android.content.pm.ServiceInfo;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
+import android.net.TrafficStats;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.PowerManager;
+import android.service.quicksettings.TileService;
 import android.system.OsConstants;
 import java.net.InetSocketAddress;
 import java.util.Locale;
@@ -28,16 +32,22 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Local On-Device Android VpnService for Per-App Data Throttling (>=100 KB/s).
- * - Zero external servers, zero root, zero cloud telemetry.
- * - Routes ONLY apps with active rules via Builder.addAllowedApplication() so other apps
- *   bypass the VPN at 100% native hardware speed.
- * - Live notification bar with real-time speed, daily MB usage, ads blocked & Pause/Stop toggle.
+ * Local On-Device Android VpnService (v2.0):
+ * - Live Status-Bar Speedometer Icon (next to Clock/Wi-Fi, updated every 1s via TrafficStats)
+ * - Full-Device Auto Protection OR Per-App Smart Routing
+ * - Strict Background Lock + 180p Video Lock + Deep Network Freeze
+ * - Background Data Thief Alerts with 1-tap "Lock 100K" & "Freeze" notification buttons
+ * - Quick Settings Tile live sync
  */
 public final class DataThrottleVpnService extends VpnService implements TunProxyEngine.HostCallbacks {
     public static final String ACTION_START = "com.hamza.kemet.datacontrol.START";
     public static final String ACTION_STOP = "com.hamza.kemet.datacontrol.STOP";
     public static final String ACTION_RECONFIGURE = "com.hamza.kemet.datacontrol.RECONFIGURE";
+    public static final String ACTION_KILL_PKG = "com.hamza.kemet.datacontrol.KILL_PKG";
+    public static final String ACTION_KILL_ALL_BG = "com.hamza.kemet.datacontrol.KILL_ALL_BG";
+    public static final String ACTION_THROTTLE_100 = "com.hamza.kemet.datacontrol.THROTTLE_100";
+    public static final String ACTION_FREEZE_PKG = "com.hamza.kemet.datacontrol.FREEZE_PKG";
+    public static final String EXTRA_PKG = "pkg";
 
     private static final String CH_SERVICE = "kemet_data_vpn_ch";
     private static final String CH_ALERTS = "kemet_data_alerts_ch";
@@ -46,6 +56,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     public static volatile boolean isRunning = false;
     public static volatile boolean isPausedOnWifi = false;
     public static volatile int activeManagedCount = 0;
+    public static volatile long deviceLiveBytesPerSec = 0L;
 
     private RuleStore store;
     private ParcelFileDescriptor tunFd;
@@ -61,11 +72,17 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private volatile String cachedForegroundPkg = "";
     private volatile long lastFgPollMs = 0L;
 
+    private long prevTrafficBytes = -1L;
+    private long prevTrafficTimeMs = 0L;
+
     private final BroadcastReceiver screenReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                 screenOn = false;
+                if (engine != null && store != null && (store.screenOffBlock || store.strictBackgroundLock)) {
+                    engine.killAllBackgroundSessions();
+                }
             } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
                 screenOn = true;
             }
@@ -79,9 +96,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             isPausedOnWifi = onWifi && store != null && store.mobileDataOnly;
         }
         @Override
-        public void onLost(Network network) {
-            refreshNetworkType();
-        }
+        public void onLost(Network network) { refreshNetworkType(); }
     };
 
     private final Runnable statsTicker = new Runnable() {
@@ -89,14 +104,36 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         @Override
         public void run() {
             if (!isRunning) return;
+            sampleDeviceLiveSpeed();
             if (engine != null) engine.refreshLiveSpeeds();
             updateForegroundNotification();
-            if (++ticks % 5 == 0 && store != null) {
+            if (++ticks % 6 == 0 && store != null) {
                 store.saveStats();
             }
-            handler.postDelayed(this, 2000L);
+            if (ticks % 3 == 0) {
+                syncQuickTile();
+            }
+            handler.postDelayed(this, 1000L); // 1-second precision for status-bar speedometer!
         }
     };
+
+    private void sampleDeviceLiveSpeed() {
+        try {
+            long rx = TrafficStats.getTotalRxBytes();
+            long tx = TrafficStats.getTotalTxBytes();
+            if (rx >= 0 && tx >= 0) {
+                long total = rx + tx;
+                long now = System.currentTimeMillis();
+                if (prevTrafficBytes >= 0 && now > prevTrafficTimeMs) {
+                    long deltaBytes = Math.max(0L, total - prevTrafficBytes);
+                    long dt = now - prevTrafficTimeMs;
+                    deviceLiveBytesPerSec = (deltaBytes * 1000L) / Math.max(1L, dt);
+                }
+                prevTrafficBytes = total;
+                prevTrafficTimeMs = now;
+            }
+        } catch (Throwable ignored) {}
+    }
 
     @Override
     public void onCreate() {
@@ -123,20 +160,75 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent != null ? intent.getAction() : ACTION_START;
+
         if (ACTION_STOP.equals(action)) {
             stopVpnInternal();
             stopForeground(true);
+            syncQuickTile();
             stopSelf();
             return START_NOT_STICKY;
         }
+
+        if (ACTION_KILL_PKG.equals(action)) {
+            String pkg = intent.getStringExtra(EXTRA_PKG);
+            if (engine != null && pkg != null) engine.killSessionsForPackage(pkg);
+            killBgProcess(pkg);
+            return START_STICKY;
+        }
+
+        if (ACTION_KILL_ALL_BG.equals(action)) {
+            if (engine != null) engine.killAllBackgroundSessions();
+            return START_STICKY;
+        }
+
+        if (ACTION_THROTTLE_100.equals(action)) {
+            String pkg = intent.getStringExtra(EXTRA_PKG);
+            if (pkg != null && !pkg.isEmpty()) {
+                store.setRule(pkg, RuleStore.MODE_THROTTLE, 100, 100, RuleStore.CAP_ACTION_THROTTLE_100);
+                cancelAlertNotif(pkg);
+                if (isRunning) startOrReconfigureVpn();
+            }
+            return START_STICKY;
+        }
+
+        if (ACTION_FREEZE_PKG.equals(action)) {
+            String pkg = intent.getStringExtra(EXTRA_PKG);
+            if (pkg != null && !pkg.isEmpty()) {
+                store.setRule(pkg, RuleStore.MODE_FROZEN, 100, 0, RuleStore.CAP_ACTION_BLOCK);
+                if (engine != null) engine.killSessionsForPackage(pkg);
+                killBgProcess(pkg);
+                cancelAlertNotif(pkg);
+                if (isRunning) startOrReconfigureVpn();
+            }
+            return START_STICKY;
+        }
+
         startOrReconfigureVpn();
         return START_STICKY;
+    }
+
+    private void killBgProcess(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return;
+        try {
+            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) am.killBackgroundProcesses(pkg);
+        } catch (Throwable ignored) {}
+    }
+
+    private void cancelAlertNotif(String pkg) {
+        try {
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null && pkg != null) {
+                nm.cancel(7900 + Math.abs(pkg.hashCode() % 100));
+            }
+        } catch (Exception ignored) {}
     }
 
     @Override
     public void onRevoke() {
         stopVpnInternal();
         stopForeground(true);
+        syncQuickTile();
         stopSelf();
         super.onRevoke();
     }
@@ -146,7 +238,16 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         stopVpnInternal();
         try { unregisterReceiver(screenReceiver); } catch (Exception ignored) {}
         try { if (cm != null) cm.unregisterNetworkCallback(netCallback); } catch (Exception ignored) {}
+        syncQuickTile();
         super.onDestroy();
+    }
+
+    private void syncQuickTile() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                TileService.requestListeningState(this, new ComponentName(this, DataTileService.class));
+            } catch (Throwable ignored) {}
+        }
     }
 
     private void refreshNetworkType() {
@@ -169,7 +270,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
         try {
             Builder b = new Builder();
-            b.setSession("محبس الداتا — Kemet Data Control");
+            b.setSession("محبس الداتا v2 — Kemet Data Control");
             b.setMtu(1500);
             b.addAddress("10.111.222.1", 32);
             b.addRoute("0.0.0.0", 0);
@@ -179,7 +280,13 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             Set<String> managed = store.getManagedPackages();
             activeManagedCount = managed.size();
 
-            if (!managed.isEmpty()) {
+            // Full-device mode OR strict bg lock OR global 180p OR no specific apps -> route ALL apps (except self!)
+            boolean routeWholeDevice = store.fullDeviceMode
+                    || store.strictBackgroundLock
+                    || store.force180pSocial
+                    || managed.isEmpty();
+
+            if (!routeWholeDevice) {
                 int added = 0;
                 for (String pkg : managed) {
                     if (pkg.equals(getPackageName())) continue;
@@ -192,7 +299,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                     try { b.addDisallowedApplication(getPackageName()); } catch (Exception ignored) {}
                 }
             } else {
-                // No per-app rules yet -> exclude our own app so DNS ad-blocking & default saver work safely
                 try { b.addDisallowedApplication(getPackageName()); } catch (Exception ignored) {}
             }
 
@@ -204,6 +310,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             if (tunFd == null) {
                 isRunning = false;
                 stopForeground(true);
+                syncQuickTile();
                 stopSelf();
                 return;
             }
@@ -211,19 +318,23 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             engine = new TunProxyEngine(this, tunFd, store, this);
             engine.start();
             isRunning = true;
+            prevTrafficBytes = -1L;
             handler.removeCallbacks(statsTicker);
-            handler.postDelayed(statsTicker, 1500L);
+            handler.postDelayed(statsTicker, 1000L);
             updateForegroundNotification();
+            syncQuickTile();
         } catch (Throwable t) {
             isRunning = false;
             stopVpnInternal();
             stopForeground(true);
+            syncQuickTile();
             stopSelf();
         }
     }
 
     private void stopVpnInternal() {
         isRunning = false;
+        deviceLiveBytesPerSec = 0L;
         handler.removeCallbacks(statsTicker);
         if (engine != null) {
             try { engine.stop(); } catch (Exception ignored) {}
@@ -251,11 +362,11 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
-            NotificationChannel ch = new NotificationChannel(CH_SERVICE, "محبس الداتا (شغال بالخلفية)", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel ch = new NotificationChannel(CH_SERVICE, "محبس الداتا وعداد السرعة الحي", NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
 
-            NotificationChannel al = new NotificationChannel(CH_ALERTS, "تنبيهات الحصة اليومية للداتا", NotificationManager.IMPORTANCE_HIGH);
+            NotificationChannel al = new NotificationChannel(CH_ALERTS, "تنبيهات سرقة الخلفية والحصة اليومية", NotificationManager.IMPORTANCE_HIGH);
             nm.createNotificationChannel(al);
         }
     }
@@ -269,30 +380,45 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         PendingIntent stopPi = PendingIntent.getService(this, 2, stopIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        long speed = store != null ? store.getTotalLiveKBps() : 0;
+        Intent killBgIntent = new Intent(this, DataThrottleVpnService.class).setAction(ACTION_KILL_ALL_BG);
+        PendingIntent killBgPi = PendingIntent.getService(this, 3, killBgIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        long vpnKBps = store != null ? store.getTotalLiveKBps() : 0L;
+        long realBytesSec = Math.max(deviceLiveBytesPerSec, vpnKBps * 1024L);
+        long displayKBps = realBytesSec / 1024L;
         double todayMb = store != null ? (store.getTotalTodayBytes() / (1024.0 * 1024.0)) : 0.0;
         long ads = store != null ? store.getBlockedAdsCount() : 0;
+        long bgBlocked = store != null ? store.getBlockedBgCount() : 0;
 
         String title;
         if (isPausedOnWifi) {
-            title = "📶 محبس الداتا متوقف مؤقتًا (واي فاي متصل)";
+            title = String.format(Locale.US, "📶 واي فاي متصل · السرعة %d KB/s", displayKBps);
+        } else if (store != null && store.fullDeviceMode) {
+            title = String.format(Locale.US, "🛡️ حماية كامل الجهاز · %d KB/s%s", displayKBps, store.force180pSocial ? " · 180p" : "");
         } else {
-            title = String.format(Locale.US, "🛡️ محبس الداتا شغال · %d KB/s", speed);
+            title = String.format(Locale.US, "🛡️ محبس الداتا شغال · %d KB/s", displayKBps);
         }
-        String text = String.format(Locale.US, "اليوم: %.1f MB · محكوم: %d تطبيق · إعلانات محجوبة: %d",
-                todayMb, activeManagedCount, ads);
+        String text = String.format(Locale.US, "اليوم: %.1f MB · خلفيات مقفولة: %d · إعلانات: %d",
+                todayMb, bgBlocked, ads);
 
         Notification.Builder nb = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
                 ? new Notification.Builder(this, CH_SERVICE)
                 : new Notification.Builder(this);
 
-        return nb.setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle(title)
+        if (store != null && store.statusBarSpeedMeter) {
+            nb.setSmallIcon(SpeedIconRenderer.createSpeedIcon(realBytesSec));
+        } else {
+            nb.setSmallIcon(R.mipmap.ic_launcher);
+        }
+
+        return nb.setContentTitle(title)
                 .setContentText(text)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(openPi)
-                .addAction(0, "إيقاف المحبس", stopPi)
+                .addAction(0, "⚡ قفل الخلفيات", killBgPi)
+                .addAction(0, "⏹ إيقاف", stopPi)
                 .build();
     }
 
@@ -329,24 +455,20 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     }
 
     @Override
-    public boolean isScreenOn() {
-        return screenOn;
-    }
+    public boolean isScreenOn() { return screenOn; }
 
     @Override
-    public boolean isOnWifi() {
-        return onWifi;
-    }
+    public boolean isOnWifi() { return onWifi; }
 
     @Override
     public String getForegroundPackage() {
         long now = System.currentTimeMillis();
-        if (now - lastFgPollMs < 1500L) return cachedForegroundPkg;
+        if (now - lastFgPollMs < 600L) return cachedForegroundPkg;
         lastFgPollMs = now;
         try {
             UsageStatsManager usm = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
             if (usm != null) {
-                UsageEvents events = usm.queryEvents(now - 10_000L, now);
+                UsageEvents events = usm.queryEvents(now - 15_000L, now);
                 UsageEvents.Event ev = new UsageEvents.Event();
                 String latest = cachedForegroundPkg;
                 while (events.hasNextEvent()) {
@@ -361,20 +483,25 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         return cachedForegroundPkg;
     }
 
+    private String resolveAppLabel(String pkg) {
+        try {
+            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception ignored) {
+            return pkg;
+        }
+    }
+
     @Override
     public void onQuotaAlert(String pkg, int pct) {
         try {
-            String appLabel = pkg;
-            try {
-                appLabel = pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
-            } catch (Exception ignored) {}
+            String appLabel = resolveAppLabel(pkg);
             RuleStore.AppRule r = store.getRule(pkg);
             String msg = pct >= 100
-                    ? ("وصل تطبيق «" + appLabel + "» لـ 100% من حصته اليومية — تم "
+                    ? ("وصل «" + appLabel + "» لـ 100% من حصته اليومية — تم "
                        + (r != null && RuleStore.CAP_ACTION_BLOCK.equals(r.onCapAction)
                           ? "إيقاف بياناته لحد بكرة."
-                          : "تخفيف سرعته تلقائيًا إلى 100 KB/s لتوفير الباقة!"))
-                    : ("تنبيه: تطبيق «" + appLabel + "» استهلك 80% من حصته اليومية!");
+                          : "تخفيف سرعته تلقائيًا إلى 100 KB/s!"))
+                    : ("تنبيه: «" + appLabel + "» استهلك 80% من حصته اليومية!");
 
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
@@ -383,9 +510,42 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                     : new Notification.Builder(this);
             nm.notify(7800 + Math.abs(pkg.hashCode() % 100),
                     nb.setSmallIcon(R.mipmap.ic_launcher)
-                      .setContentTitle("⚠️ تنبيه محبس الداتا")
+                      .setContentTitle("⚠️ تنبيه الحصة اليومية")
                       .setContentText(msg)
                       .setStyle(new Notification.BigTextStyle().bigText(msg))
+                      .setAutoCancel(true)
+                      .build());
+        } catch (Exception ignored) {}
+    }
+
+    @Override
+    public void onBackgroundThiefAlert(String pkg, double bgMb) {
+        try {
+            String appLabel = resolveAppLabel(pkg);
+            String msg = String.format(Locale.US, "تطبيق «%s» سحب %.1f MB في الخلفية من غير ما تفتحه!", appLabel, bgMb);
+
+            Intent lock100 = new Intent(this, DataThrottleVpnService.class)
+                    .setAction(ACTION_THROTTLE_100).putExtra(EXTRA_PKG, pkg);
+            PendingIntent lockPi = PendingIntent.getService(this, 8100 + Math.abs(pkg.hashCode() % 100), lock100,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+            Intent freeze = new Intent(this, DataThrottleVpnService.class)
+                    .setAction(ACTION_FREEZE_PKG).putExtra(EXTRA_PKG, pkg);
+            PendingIntent freezePi = PendingIntent.getService(this, 8200 + Math.abs(pkg.hashCode() % 100), freeze,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            Notification.Builder nb = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(this, CH_ALERTS)
+                    : new Notification.Builder(this);
+            nm.notify(7900 + Math.abs(pkg.hashCode() % 100),
+                    nb.setSmallIcon(R.mipmap.ic_launcher)
+                      .setContentTitle("🚨 تطبيق بيسرق الباقة في الخلفية!")
+                      .setContentText(msg)
+                      .setStyle(new Notification.BigTextStyle().bigText(msg))
+                      .addAction(0, "🔒 اقفله على 100K", lockPi)
+                      .addAction(0, "🧊 جمّده فورًا", freezePi)
                       .setAutoCancel(true)
                       .build());
         } catch (Exception ignored) {}

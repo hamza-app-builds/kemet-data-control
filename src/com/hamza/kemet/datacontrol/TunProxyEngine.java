@@ -236,24 +236,28 @@ public final class TunProxyEngine {
     private int resolveEffectiveLimitKBps(String pkg) {
         RuleStore.AppRule rule = (pkg != null && !pkg.isEmpty()) ? store.getRule(pkg) : null;
 
-        // 1) Frozen apps stay 100% offline even on Wi-Fi until user manually unfreezes them!
-        if (rule != null && RuleStore.MODE_FROZEN.equals(rule.mode)) {
-            return -1;
-        }
-        if (rule != null && RuleStore.MODE_BLOCK.equals(rule.mode)) {
+        // 1) Permanent Cut-Internet (MODE_BLOCK) & Frozen (MODE_FROZEN) block 100% on BOTH Mobile Data & Wi-Fi!
+        if (rule != null && (RuleStore.MODE_FROZEN.equals(rule.mode) || RuleStore.MODE_BLOCK.equals(rule.mode))) {
             return -1;
         }
 
-        // 2) Auto-bypass on Wi-Fi if user chose "Mobile Data Only"
+        // 2) Auto-Update Blocker on Mobile Data (#4): blocks Play Store, Galaxy Store, Oppo Market, Photos/Cloud on 4G/5G!
+        if (!host.isOnWifi() && store.blockAutoUpdatesMobile && RuleStore.isAutoUpdatePkg(pkg)) {
+            store.incBlockedBg();
+            return -1;
+        }
+
+        // 3) Auto-bypass on Wi-Fi if user chose "Mobile Data Only"
         if (store.mobileDataOnly && host.isOnWifi()) {
             return 0;
         }
 
-        // 3) Strict Background Lock (global!) OR Screen-Off Saver
+        // 4) Strict Background Lock OR Hourly Schedule (#2) OR Screen-Off Saver
+        boolean schedActive = store.isInsideScheduleWindow();
         boolean inBg = isAppInBackground(pkg);
         if (inBg) {
             boolean exempt = (rule != null && rule.exemptBgLock);
-            if (!exempt && (store.strictBackgroundLock || (!host.isScreenOn() && store.screenOffBlock))) {
+            if (!exempt && (store.strictBackgroundLock || schedActive || (!host.isScreenOn() && store.screenOffBlock))) {
                 store.incBlockedBg();
                 return -1;
             }
@@ -263,7 +267,7 @@ public final class TunProxyEngine {
             }
         }
 
-        // 4) Daily MB Quota check
+        // 5) Per-App Daily MB Quota check
         if (pkg != null && store.isOverDailyCap(pkg)) {
             if (rule != null && RuleStore.CAP_ACTION_BLOCK.equals(rule.onCapAction)) {
                 return -1;
@@ -271,31 +275,25 @@ public final class TunProxyEngine {
             return TokenBucket.MIN_THROTTLE_KBPS;
         }
 
-        // 5) Global 180p Video Lock for all Social & Browser apps!
-        if (store.force180pSocial && RuleStore.isSocialOrBrowserPkg(pkg)) {
+        // 6) Monthly Data Budget Guard (#1): if today exceeded daily allowance, step down social/video automatically!
+        if (store.isOverDailyGlobalBudget()) {
+            if (RuleStore.isSocialOrBrowserPkg(pkg)) return RuleStore.VIDEO_180P_KBPS;
+            return TokenBucket.MIN_THROTTLE_KBPS;
+        }
+
+        // 7) Global 180p Video Lock for all Social & Browser apps (or active schedule window)!
+        if ((store.force180pSocial || schedActive) && RuleStore.isSocialOrBrowserPkg(pkg)) {
             return RuleStore.VIDEO_180P_KBPS;
         }
 
         if (rule != null) {
-            if (RuleStore.MODE_VIDEO_180P.equals(rule.mode)) {
-                return RuleStore.VIDEO_180P_KBPS;
-            }
-            if (RuleStore.MODE_THROTTLE.equals(rule.mode)) {
-                return Math.max(TokenBucket.MIN_THROTTLE_KBPS, rule.limitKBps);
-            }
-            if (RuleStore.MODE_FOREGROUND_ONLY.equals(rule.mode)) {
-                return 0; // On screen right now
-            }
-            if (RuleStore.MODE_UNLIMITED.equals(rule.mode)) {
-                return 0;
-            }
+            if (RuleStore.MODE_VIDEO_180P.equals(rule.mode)) return RuleStore.VIDEO_180P_KBPS;
+            if (RuleStore.MODE_THROTTLE.equals(rule.mode)) return Math.max(TokenBucket.MIN_THROTTLE_KBPS, rule.limitKBps);
+            if (RuleStore.MODE_FOREGROUND_ONLY.equals(rule.mode)) return 0;
+            if (RuleStore.MODE_UNLIMITED.equals(rule.mode)) return 0;
         }
 
-        // 6) Full-Device Mode default throttle (unless Home profile)
         if ("home".equals(store.activeProfile)) return 0;
-        if (store.fullDeviceMode) {
-            return Math.max(TokenBucket.MIN_THROTTLE_KBPS, store.defaultThrottleKBps);
-        }
         return Math.max(TokenBucket.MIN_THROTTLE_KBPS, store.defaultThrottleKBps);
     }
 
@@ -472,9 +470,10 @@ public final class TunProxyEngine {
         boolean isDns = (dstPort == 53);
         String pkg = host.resolvePackageForConnection(PacketUtil.PROTO_UDP, srcIp, srcPort, dstIp, dstPort);
 
-        if (isDns && store.blockAdsDns) {
+        if (isDns) {
             String domain = PacketUtil.parseDnsQueryDomain(pkt, dataOff, dataLen);
-            if (domain != null && AdBlockList.isBlocked(domain)) {
+            boolean blockDomain = domain != null && (AdBlockList.isCustomBlocked(domain) || (store.blockAdsDns && AdBlockList.isBlocked(domain)));
+            if (blockDomain) {
                 store.incBlockedAds();
                 byte[] nx = PacketUtil.buildDnsNxDomainResponse(pkt, dataOff, dataLen);
                 if (nx != null) {

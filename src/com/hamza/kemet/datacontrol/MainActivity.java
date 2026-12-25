@@ -182,6 +182,7 @@ public final class MainActivity extends Activity {
                 j.put("pausedOnWifi", DataThrottleVpnService.isPausedOnWifi);
                 j.put("managedCount", store.getManagedPackages().size());
                 j.put("frozenCount", store.getFrozenCount());
+                j.put("blockedCount", store.getBlockedCount());
                 j.put("totalLiveKBps", Math.max(devKBps, vpnKBps));
                 j.put("totalTodayBytes", store.getTotalTodayBytes());
                 j.put("blockedAds", store.getBlockedAdsCount());
@@ -200,6 +201,18 @@ public final class MainActivity extends Activity {
                 j.put("autoStartBoot", store.autoStartBoot);
                 j.put("defaultThrottleKBps", store.defaultThrottleKBps);
                 j.put("activeProfile", store.activeProfile);
+                j.put("monthlyBudgetEnabled", store.monthlyBudgetEnabled);
+                j.put("monthlyBudgetGB", store.monthlyBudgetGB);
+                j.put("monthlyCycleDays", store.monthlyCycleDays);
+                j.put("dailyAllowanceMB", store.getDailyBudgetAllowanceMB());
+                j.put("overDailyBudget", store.isOverDailyGlobalBudget());
+                j.put("scheduleEnabled", store.scheduleEnabled);
+                j.put("scheduleStartHour", store.scheduleStartHour);
+                j.put("scheduleEndHour", store.scheduleEndHour);
+                j.put("scheduleActiveNow", store.isInsideScheduleWindow());
+                j.put("hasPinLock", store.hasPinLock());
+                j.put("blockAutoUpdatesMobile", store.blockAutoUpdatesMobile);
+                j.put("customDomainsCount", store.getCustomDomains().size());
                 j.put("hasUsagePerm", hasUsageStatsPermission());
                 j.put("androidSdk", Build.VERSION.SDK_INT);
             } catch (Exception ignored) {}
@@ -386,12 +399,95 @@ public final class MainActivity extends Activity {
                 if (j.has("blockAdsDns")) store.blockAdsDns = j.optBoolean("blockAdsDns", true);
                 if (j.has("autoStartBoot")) store.autoStartBoot = j.optBoolean("autoStartBoot", false);
                 if (j.has("defaultThrottleKBps")) store.defaultThrottleKBps = Math.max(100, j.optInt("defaultThrottleKBps", 100));
+                if (j.has("monthlyBudgetEnabled")) store.monthlyBudgetEnabled = j.optBoolean("monthlyBudgetEnabled", false);
+                if (j.has("monthlyBudgetGB")) store.monthlyBudgetGB = Math.max(1, j.optInt("monthlyBudgetGB", 15));
+                if (j.has("monthlyCycleDays")) store.monthlyCycleDays = Math.max(1, j.optInt("monthlyCycleDays", 30));
+                if (j.has("scheduleEnabled")) store.scheduleEnabled = j.optBoolean("scheduleEnabled", false);
+                if (j.has("scheduleStartHour")) store.scheduleStartHour = Math.max(0, Math.min(23, j.optInt("scheduleStartHour", 0)));
+                if (j.has("scheduleEndHour")) store.scheduleEndHour = Math.max(0, Math.min(23, j.optInt("scheduleEndHour", 7)));
+                if (j.has("blockAutoUpdatesMobile")) store.blockAutoUpdatesMobile = j.optBoolean("blockAutoUpdatesMobile", true);
                 store.saveSettings();
                 if (DataThrottleVpnService.isRunning) {
                     launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
                 }
             } catch (Exception ignored) {}
             return getStatusJson();
+        }
+
+        @JavascriptInterface
+        public String getCustomDomainsJson() {
+            JSONArray arr = new JSONArray();
+            List<String> sorted = new ArrayList<>(store.getCustomDomains());
+            Collections.sort(sorted);
+            for (String d : sorted) arr.put(d);
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public boolean addCustomDomain(String domain) {
+            boolean ok = store.addCustomDomain(domain);
+            if (ok && DataThrottleVpnService.isRunning) {
+                launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
+            }
+            return ok;
+        }
+
+        @JavascriptInterface
+        public void removeCustomDomain(String domain) {
+            store.removeCustomDomain(domain);
+            if (DataThrottleVpnService.isRunning) {
+                launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
+            }
+        }
+
+        @JavascriptInterface
+        public boolean setPinLock(String newPin, String currentPin) {
+            if (store.hasPinLock() && !store.verifyPin(currentPin)) return false;
+            if (newPin == null || newPin.trim().length() < 4) return false;
+            store.pinHash = RuleStore.hashPin(newPin.trim());
+            store.saveSettings();
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean removePinLock(String currentPin) {
+            if (!store.verifyPin(currentPin)) return false;
+            store.pinHash = "";
+            store.saveSettings();
+            return true;
+        }
+
+        @JavascriptInterface
+        public boolean verifyPin(String pin) {
+            return store.verifyPin(pin);
+        }
+
+        @JavascriptInterface
+        public String exportConfigJson() {
+            return store.exportConfigJson();
+        }
+
+        @JavascriptInterface
+        public void shareConfigBackup() {
+            final String backup = store.exportConfigJson();
+            runOnUiThread(() -> {
+                try {
+                    Intent send = new Intent(Intent.ACTION_SEND);
+                    send.setType("text/plain");
+                    send.putExtra(Intent.EXTRA_SUBJECT, "نسخة احتياطية — محبس الداتا v3.0");
+                    send.putExtra(Intent.EXTRA_TEXT, backup);
+                    startActivity(Intent.createChooser(send, "مشاركة إعدادات محبس الداتا لجهاز تاني"));
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public int importConfigJson(String jsonStr) {
+            int restored = store.importConfigJson(jsonStr);
+            if (restored >= 0 && DataThrottleVpnService.isRunning) {
+                launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
+            }
+            return restored;
         }
 
         @JavascriptInterface

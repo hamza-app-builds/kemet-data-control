@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>محبس الداتا v2.0 — Kemet Data Control</title>
+  <title>محبس الداتا v3.0 ULTIMATE — Kemet Data Control</title>
   <style>
     :root {
       --bg: #070d19;
@@ -29,9 +29,9 @@
     .wrap { max-width: 940px; margin: 0 auto; padding: 11px; }
     .hero {
       background: linear-gradient(135deg, #0f1c36 0%, #172748 55%, #1d2438 100%);
-      border: 1px solid rgba(245, 180, 48, 0.38);
+      border: 1px solid rgba(245, 180, 48, 0.42);
       border-radius: 18px; padding: 14px; margin-bottom: 11px;
-      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42);
     }
     .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
     .brand { display: flex; align-items: center; gap: 10px; }
@@ -42,7 +42,7 @@
       font-size: 21px; color: #070d19; font-weight: 900;
     }
     .brand h1 { margin: 0; font-size: 1.12rem; color: var(--gold2); }
-    .brand p { margin: 2px 0 0; font-size: 0.74rem; color: var(--muted); }
+    .brand p { margin: 2px 0 0; font-size: 0.73rem; color: var(--muted); }
     .power-btn {
       border: none; border-radius: 999px; padding: 10px 18px;
       font-weight: 900; font-size: 0.9rem; cursor: pointer;
@@ -55,7 +55,7 @@
     .hero-actions { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 10px; }
     .act-btn {
       border: 1px solid var(--border); background: rgba(7, 13, 25, 0.72); color: var(--text);
-      border-radius: 12px; padding: 9px 10px; font-weight: 800; font-size: 0.8rem; cursor: pointer;
+      border-radius: 12px; padding: 9px 10px; font-weight: 800; font-size: 0.79rem; cursor: pointer;
     }
     .act-btn.gold { border-color: rgba(245,180,48,.55); background: rgba(245,180,48,.14); color: var(--gold2); }
     .act-btn.red { border-color: rgba(239,68,68,.45); background: rgba(239,68,68,.12); color: #fca5a5; }
@@ -65,7 +65,7 @@
 
     .status-pill {
       display: block; margin-top: 9px; padding: 6px 12px; border-radius: 10px;
-      font-size: 0.78rem; font-weight: 700; background: rgba(148,163,184,.12); color: var(--muted);
+      font-size: 0.77rem; font-weight: 700; background: rgba(148,163,184,.12); color: var(--muted);
     }
     .status-pill.active { background: rgba(16,185,129,.16); color: #34d399; border: 1px solid rgba(16,185,129,.35); }
     .status-pill.wifi { background: rgba(56,189,248,.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,.35); }
@@ -78,6 +78,11 @@
     }
     .stat-val { font-size: 1rem; font-weight: 900; color: var(--gold2); }
     .stat-lbl { font-size: 0.69rem; color: var(--muted); margin-top: 2px; }
+
+    .budget-banner {
+      margin-top: 9px; background: rgba(7,13,25,.75); border: 1px solid rgba(245,180,48,.35);
+      border-radius: 11px; padding: 8px 10px; font-size: 0.76rem;
+    }
 
     .profiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 10px; }
     @media (min-width: 700px) { .profiles { grid-template-columns: repeat(4, 1fr); } }
@@ -97,28 +102,40 @@
     .search-inp:focus { border-color: var(--gold); }
     .chip {
       background: var(--card); border: 1px solid var(--border); color: var(--muted);
-      border-radius: 10px; padding: 7px 10px; font-size: 0.76rem; font-weight: 700; cursor: pointer;
+      border-radius: 10px; padding: 7px 10px; font-size: 0.75rem; font-weight: 700; cursor: pointer;
     }
     .chip.active { background: rgba(245,180,48,.18); color: var(--gold2); border-color: var(--gold); }
+    .chip.red-chip.active { background: rgba(239,68,68,.24); color: #fecaca; border-color: #ef4444; }
 
     .app-list { display: grid; grid-template-columns: 1fr; gap: 9px; }
     @media (min-width: 720px) { .app-list { grid-template-columns: repeat(2, 1fr); } }
     .app-card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 10px; }
     .app-card.managed { border-color: rgba(245,180,48,.55); background: linear-gradient(180deg, #132038, #0f192d); }
     .app-card.frozen { border-color: rgba(56,189,248,.65); background: linear-gradient(180deg, #0d2238, #0b1829); }
-    .app-head { display: flex; align-items: center; gap: 9px; }
+    .app-card.blocked { border-color: rgba(239,68,68,.82); background: linear-gradient(180deg, #2d1018, #1a0b10); }
+    .app-head { display: flex; align-items: center; gap: 8px; }
     .app-ico { width: 38px; height: 38px; border-radius: 10px; background: #1e293b; object-fit: cover; flex-shrink: 0; }
     .app-meta { flex: 1; min-width: 0; }
     .app-name { font-weight: 800; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .app-sub { font-size: 0.7rem; color: var(--muted); margin-top: 2px; }
-    .badge { padding: 2px 7px; border-radius: 999px; font-size: 0.68rem; font-weight: 800; white-space: nowrap; }
+    .app-sub { font-size: 0.69rem; color: var(--muted); margin-top: 2px; }
+    .cut-btn {
+      border: 1px solid rgba(239,68,68,.65); background: rgba(239,68,68,.16); color: #fecaca;
+      border-radius: 10px; padding: 6px 9px; font-size: 0.72rem; font-weight: 900; cursor: pointer;
+      white-space: nowrap; flex-shrink: 0;
+    }
+    .cut-btn.is-cut {
+      background: linear-gradient(135deg, #ef4444, #b91c1c); color: #fff; border-color: #f87171;
+      box-shadow: 0 3px 10px rgba(239,68,68,.38);
+    }
+    .cut-btn:active { transform: scale(0.95); }
+    .badge { padding: 2px 7px; border-radius: 999px; font-size: 0.67rem; font-weight: 800; white-space: nowrap; display: inline-block; margin-top: 2px; }
     .b-open { background: rgba(16,185,129,.15); color: #34d399; }
     .b-180 { background: rgba(236,72,153,.22); color: #f9a8d4; }
     .b-100 { background: rgba(168,85,247,.22); color: #d8b4fe; }
     .b-mid { background: rgba(245,158,11,.2); color: #fcd34d; }
     .b-fg { background: rgba(56,189,248,.18); color: #7dd3fc; }
     .b-frz { background: rgba(14,165,233,.28); color: #bae6fd; }
-    .b-blk { background: rgba(239,68,68,.2); color: #fca5a5; }
+    .b-blk { background: rgba(239,68,68,.3); color: #fecaca; }
 
     .quick-pills { display: flex; gap: 4px; margin-top: 8px; flex-wrap: wrap; }
     .qpill {
@@ -150,19 +167,26 @@
     .sw input:checked + span { background: var(--green); }
     .sw input:checked + span:before { transform: translateX(-21px); }
 
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .btn-sec {
       width: 100%; background: var(--card2); border: 1px solid var(--border); color: var(--text);
-      border-radius: 12px; padding: 10px; font-weight: 700; font-size: 0.85rem; cursor: pointer; margin-top: 7px;
+      border-radius: 12px; padding: 10px; font-weight: 700; font-size: 0.84rem; cursor: pointer; margin-top: 7px;
     }
     .btn-gold {
       width: 100%; background: linear-gradient(135deg, #f5b430, #d97706); border: none; color: #070d19;
-      border-radius: 12px; padding: 11px; font-weight: 900; font-size: 0.92rem; cursor: pointer;
+      border-radius: 12px; padding: 11px; font-weight: 900; font-size: 0.9rem; cursor: pointer; margin-top: 6px;
     }
     .code-box {
       background: #050912; border: 1px solid #1e293b; border-radius: 10px; padding: 10px;
       font-family: monospace; font-size: 0.75rem; color: #7dd3fc; direction: ltr; text-align: left;
       overflow-x: auto; margin-top: 6px;
     }
+    .dom-chip {
+      display: inline-flex; align-items: center; gap: 6px; background: rgba(239,68,68,.16);
+      border: 1px solid rgba(239,68,68,.45); color: #fecaca; border-radius: 999px;
+      padding: 5px 11px; font-size: 0.78rem; font-weight: 700; margin: 3px;
+    }
+    .dom-chip button { background: none; border: none; color: #fff; font-weight: 900; cursor: pointer; }
 
     .nav {
       position: fixed; bottom: 0; left: 0; right: 0; height: 64px;
@@ -170,14 +194,14 @@
       display: flex; justify-content: space-around; align-items: center; z-index: 40;
     }
     .nav button {
-      background: none; border: none; color: var(--muted); font-weight: 700; font-size: 0.72rem;
+      background: none; border: none; color: var(--muted); font-weight: 700; font-size: 0.71rem;
       display: flex; flex-direction: column; align-items: center; gap: 2px; cursor: pointer; padding: 6px 8px;
     }
     .nav button.active { color: var(--gold2); }
     .nav .ico { font-size: 1.2rem; }
 
     .modal-bg {
-      position: fixed; inset: 0; background: rgba(0,0,0,.74); z-index: 90;
+      position: fixed; inset: 0; background: rgba(0,0,0,.76); z-index: 90;
       display: none; align-items: flex-end; justify-content: center;
     }
     .modal-bg.open { display: flex; }
@@ -186,11 +210,11 @@
       border-radius: 20px 20px 0 0; padding: 16px; max-height: 88vh; overflow-y: auto;
     }
     .modal h3 { margin: 0 0 10px; color: var(--gold2); font-size: 1rem; }
-    .field { margin-bottom: 11px; }
-    .field label { display: block; font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
-    .field select, .field input[type="number"] {
+    .field { margin-bottom: 10px; }
+    .field label { display: block; font-size: 0.79rem; color: var(--muted); margin-bottom: 4px; font-weight: 700; }
+    .field select, .field input, .field textarea {
       width: 100%; background: #070d19; border: 1px solid var(--border); color: var(--text);
-      border-radius: 10px; padding: 9px; font-size: 0.88rem;
+      border-radius: 10px; padding: 9px; font-size: 0.87rem;
     }
     .range-val { font-size: 1.05rem; font-weight: 900; color: var(--gold2); text-align: center; margin: 3px 0; }
     input[type="range"] { width: 100%; accent-color: var(--gold); }
@@ -198,15 +222,34 @@
       position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
       background: #14223d; border: 1px solid var(--gold); color: var(--gold2);
       padding: 9px 16px; border-radius: 999px; font-weight: 800; font-size: 0.82rem;
-      z-index: 120; display: none; box-shadow: 0 8px 24px rgba(0,0,0,.5); text-align: center; max-width: 92%;
+      z-index: 150; display: none; box-shadow: 0 8px 24px rgba(0,0,0,.5); text-align: center; max-width: 92%;
     }
     .bar-bg { height: 8px; background: #1e293b; border-radius: 999px; overflow: hidden; margin-top: 5px; }
     .bar-fill { height: 100%; background: linear-gradient(90deg, #10b981, #f5b430); }
+    .pin-overlay {
+      position: fixed; inset: 0; background: #070d19; z-index: 200;
+      display: none; flex-direction: column; align-items: center; justify-content: center; padding: 24px;
+    }
+    .pin-overlay.open { display: flex; }
+    .pin-box { width: 100%; max-width: 340px; background: var(--card); border: 1px solid var(--gold); border-radius: 18px; padding: 20px; text-align: center; }
     .hidden { display: none !important; }
   </style>
 </head>
 <body>
   <div id="toast" class="toast"></div>
+
+  <!-- #3 PIN Lock Screen (Protects Kids Profile & Settings!) -->
+  <div id="pinOverlay" class="pin-overlay">
+    <div class="pin-box">
+      <div style="font-size:2.4rem">🔐</div>
+      <h2 style="margin:6px 0;color:#ffd978">محبس الداتا مقفول برقم سري</h2>
+      <p style="font-size:.82rem;color:#94a3b8;margin-bottom:14px">اكتب الرقم السري لفتح التحكم وتعديل إعدادات الباقة والأطفال</p>
+      <input id="pinUnlockInp" type="password" inputmode="numeric" maxlength="8" placeholder="••••"
+             style="width:100%;text-align:center;font-size:1.5rem;letter-spacing:8px;padding:12px;border-radius:12px;background:#070d19;border:1px solid #334155;color:#fff" />
+      <button class="btn-gold" style="margin-top:12px" onclick="unlockWithPin()">🔓 فتح التطبيق</button>
+    </div>
+  </div>
+
   <div class="wrap">
     <!-- Hero Control Panel -->
     <div class="hero">
@@ -214,33 +257,40 @@
         <div class="brand">
           <div class="brand-icon">🛡️</div>
           <div>
-            <h1>محبس الداتا <span style="font-size:.73rem;color:#38bdf8">v2.0 PRO</span></h1>
-            <p>تحكم كامل بالسرعة (100K+) · فيديو 180p · قفل خلفيات · تجميد · عداد علوي</p>
+            <h1>محبس الداتا <span style="font-size:.72rem;color:#38bdf8">v3.0 ULTIMATE</span></h1>
+            <p>قطع نت نهائي · 100K+ · 180p · حاسبة باقة · جدولة · قفل PIN · ويدجت</p>
           </div>
         </div>
         <button id="powerBtn" class="power-btn off" onclick="toggleVpn()">▶ تشغيل المحبس</button>
       </div>
 
-      <!-- 1-Tap Power Action Buttons requested by Ahmed -->
       <div class="hero-actions">
         <button class="act-btn gold" onclick="runFullDeviceAuto()">🌐 تشغيل تلقائي على كامل الجهاز</button>
         <button class="act-btn purple" onclick="runProfile('video_180p_all')">🎬 إجبار 180p للسوشيال والمتصفحات</button>
         <button class="act-btn red" onclick="runKillAllBg()">⏹ إيقاف كل البرامج بالخلفية الآن</button>
-        <button class="act-btn cyan" onclick="switchTab('freeze')">🧊 التطبيقات المجمّدة (<span id="frzCntBtn">0</span>)</button>
+        <button class="act-btn cyan" onclick="switchTab('freeze')">🧊 المجمّدة (<span id="frzCntBtn">0</span>) · 🚫 مقطوعة (<span id="blkCntBtn">0</span>)</button>
       </div>
 
-      <div id="statusPill" class="status-pill">⚪ المحبس متوقف — اختار ملف أو اضغط «تشغيل تلقائي على كامل الجهاز»</div>
+      <div id="statusPill" class="status-pill">⚪ المحبس متوقف — اضغط «تشغيل تلقائي على كامل الجهاز» أو اختار ملف</div>
+
+      <div id="budgetBanner" class="budget-banner hidden">
+        <div style="display:flex;justify-content:space-between;font-weight:800">
+          <span>💰 حصة اليوم من الباقة الشهرية:</span>
+          <span id="budgetTxt" style="color:#ffd978">0 / 512 MB</span>
+        </div>
+        <div class="bar-bg"><div id="budgetBar" class="bar-fill" style="width:0%"></div></div>
+      </div>
+
       <div class="stats-grid">
         <div class="stat-box"><div id="stSpeed" class="stat-val">0 KB/s</div><div class="stat-lbl">السرعة الحية</div></div>
         <div class="stat-box"><div id="stToday" class="stat-val">0.0 MB</div><div class="stat-lbl">سحب اليوم</div></div>
-        <div class="stat-box"><div id="stBgBlk" class="stat-val">0</div><div class="stat-lbl">خلفيات مقفولة</div></div>
-        <div class="stat-box"><div id="stAds" class="stat-val">0</div><div class="stat-lbl">إعلانات محجوبة</div></div>
+        <div class="stat-box"><div id="stBgBlk" class="stat-val">0</div><div class="stat-lbl">خلفيات/تحديثات مقفولة</div></div>
+        <div class="stat-box"><div id="stAds" class="stat-val">0</div><div class="stat-lbl">إعلانات ومواقع محجوبة</div></div>
       </div>
     </div>
 
     <!-- TAB 1: APPS & PROFILES -->
     <div id="tabApps">
-      <!-- Smart Profiles (#4) -->
       <div class="profiles">
         <button id="prWork" class="prof-card" onclick="runProfile('work')">
           <div class="prof-t">💼 الشغل والخروج</div>
@@ -261,8 +311,9 @@
       </div>
 
       <div class="search-row">
-        <input id="searchInp" class="search-inp" type="text" placeholder="🔍 ابحث عن تطبيق (فيسبوك، يوتيوب، كروم، نظام...)" oninput="renderApps()" />
+        <input id="searchInp" class="search-inp" type="text" placeholder="🔍 ابحث عن تطبيق لقطع النت أو تخفيفه..." oninput="renderApps()" />
         <button id="fAll" class="chip active" onclick="setFilter('all')">الكل</button>
+        <button id="fBlocked" class="chip red-chip" onclick="setFilter('blocked')">🚫 مقطوع النت (<span id="blkCntChip">0</span>)</button>
         <button id="fManaged" class="chip" onclick="setFilter('managed')">المحكومة</button>
         <button id="fSocial" class="chip" onclick="setFilter('social')">سوشيال ومتصفح</button>
         <button id="fSys" class="chip" onclick="toggleSystemApps()">⚙️ تطبيقات النظام</button>
@@ -273,139 +324,204 @@
       </div>
     </div>
 
-    <!-- TAB 2: FREEZE & SYSTEM APPS -->
+    <!-- TAB 2: FREEZE, PERMANENT CUT & CUSTOM DOMAINS (#5) -->
     <div id="tabFreeze" class="hidden">
       <div class="card">
+        <h2>🚫 تطبيقات مقطوع عنها النت نهائيًا (باقة + واي فاي)</h2>
+        <div id="blockedList" class="app-list"></div>
+      </div>
+
+      <div class="card">
         <h2>🧊 التطبيقات المجمّدة (لا تعود للعمل إلا بتشغيلك اليدوي)</h2>
-        <div class="toggle-desc" style="margin-bottom:10px">
-          أي تطبيق تجمّده هنا (سواء تطبيق عادي أو تطبيق نظام) بيتقطع عنه النت 100% ويتقفل أي اتصال خلفي له حتى على الواي فاي، وما يرجعش يشتغل إلا لما تدوس <b>«🔓 فك التجميد والتشغيل»</b> يدويًا!
-        </div>
         <div id="frozenList" class="app-list"></div>
       </div>
 
       <div class="card">
-        <h2>⚙️ تجميد وتعطيل تطبيقات النظام (سامسونج / أوبو)</h2>
-        <div class="toggle-desc">
-          • <b>التجميد الشبكي الفوري (بدون روت):</b> فعّل زر «⚙️ تطبيقات النظام» في تبويب التطبيقات، واضغط <b>«🧊 تجميد»</b> أو <b>«⏹ إيقاف فوري»</b> على أي تطبيق نظام بيستهلك داتا.<br/>
-          • <b>تعطيل تطبيقات النظام من جذور أندرويد (بإذن ADB مرة واحدة بدون روت):</b> لو عاوز تعطّل تطبيق نظام تقيل تمامًا حتى أيقونته تختفي وما يشتغلش إلا بأمرك:
+        <h2>🌐 حظر المواقع والنطاقات المخصصة على الجهاز كله (#5)</h2>
+        <div class="toggle-desc" style="margin-bottom:8px">اكتب أي موقع أو دومين (مثلاً <code>tiktok.com</code> أو أي موقع مش مناسب للأطفال) واضغط حظر — هيتقفل فورًا على كل المتصفحات والتطبيقات!</div>
+        <div style="display:flex;gap:6px">
+          <input id="newDomInp" type="text" placeholder="مثال: tiktok.com أو example.com" style="flex:1;background:#070d19;border:1px solid #223557;color:#fff;border-radius:10px;padding:9px;direction:ltr" />
+          <button class="act-btn red" style="white-space:nowrap" onclick="addBlockedDomain()">➕ حظر الموقع</button>
         </div>
+        <div id="customDomList" style="margin-top:8px"></div>
+      </div>
+
+      <div class="card">
+        <h2>⚙️ تعطيل تطبيقات النظام من الجذور (ADB اختياري بدون روت)</h2>
         <div class="code-box">adb shell pm disable-user --user 0 &lt;package_name&gt;<br/># لإعادة تشغيله يدويًا:<br/>adb shell pm enable &lt;package_name&gt;</div>
-        <button class="btn-sec" onclick="INCLUDE_SYS=true;document.getElementById('fSys').classList.add('active');loadApps();switchTab('apps');toast('⚙️ تم إظهار تطبيقات النظام — اختار أي تطبيق لتجميده أو إيقافه!')">⚙️ فتح قائمة تطبيقات النظام للتجميد والإيقاف</button>
+        <button class="btn-sec" onclick="INCLUDE_SYS=true;document.getElementById('fSys').classList.add('active');loadApps();switchTab('apps');toast('⚙️ تم إظهار تطبيقات النظام — اضغط 🚫 قطع النت أو 🧊 تجميد على أي تطبيق!')">⚙️ فتح تطبيقات النظام لقطع النت أو التجميد</button>
       </div>
     </div>
 
-    <!-- TAB 3: LIVE STATS & THIEF MONITOR -->
+    <!-- TAB 3: LIVE STATS, WIDGET & QUICK TILE -->
     <div id="tabStats" class="hidden">
       <div class="card">
         <h2>📊 أكثر التطبيقات سحبًا للداتا اليوم</h2>
         <div id="topConsumers" style="font-size:.84rem;color:#94a3b8">لسه مفيش سحب مسجّل النهاردة.</div>
       </div>
       <div class="card">
-        <h2>🚨 سجل سحب الخلفية (كاشف التطبيقات اللي بتسرق الباقة)</h2>
+        <h2>🚨 سجل سحب الخلفية (كاشف سرقة الباقة)</h2>
         <div id="bgThieves" style="font-size:.84rem;color:#94a3b8">مفيش سحب خلفي مرصود حتى الآن.</div>
       </div>
       <div class="card">
-        <h2>⚡ اختصار سريع في شريط الإشعارات (Quick Settings Tile)</h2>
-        <div style="font-size:.82rem;line-height:1.7;color:#cbd5e1">
-          اسحب شريط الإشعارات العلوي للآخر ← اضغط <b>تعديل الأزرار (Edit / +)</b> ← اسحب زرار <b>«🛡️ محبس الداتا»</b> وحطه جنب الواي فاي والبلوتوث عشان تشغّله وتقفله بضغطة من أي مكان!
+        <h2>📱 اختصارات سريعة لسامسونج وأوبو</h2>
+        <div style="font-size:.81rem;line-height:1.75;color:#cbd5e1">
+          • <b>📊 ويدجت الشاشة الرئيسية (#7):</b> اضغط مطوّلاً على أي مكان فاضي في شاشة الموبايل ← «الأدوات المصغّرة / Widgets» ← اختار <b>«🛡️ محبس الداتا — ويدجت»</b> عشان تتحكم في التشغيل وتشوف السرعة من الشاشة الرئيسية!<br/>
+          • <b>⚡ زر شريط الإشعارات (#5):</b> اسحب شريط الإشعارات للآخر ← تعديل الأزرار ← اسحب <b>«🛡️ محبس الداتا»</b> جنب الواي فاي والبلوتوث!
         </div>
       </div>
     </div>
 
-    <!-- TAB 4: SMART SETTINGS -->
+    <!-- TAB 4: SMART SETTINGS + ALL v3.0 TOOLS -->
     <div id="tabSettings" class="hidden">
+      <!-- #1 Monthly Data Budget -->
       <div class="card">
-        <h2>🛡️ الحماية الصارمة والتوفير الأقصى</h2>
+        <h2>💰 حاسبة الباقة الشهرية الذكية (#1)</h2>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">تفعيل حارس الباقة الشهرية</div>
+            <div class="toggle-desc">يحسب حصتك اليومية، ولو عدّيتها يخفض سرعة السوشيال لـ 180p/100K تلقائيًا عشان الباقة تكمل لآخر الشهر!</div>
+          </div>
+          <label class="sw"><input id="swBudget" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="row2" style="margin-top:8px">
+          <div class="field"><label>حجم باقتك (جيجابايت):</label><input id="inpBudgetGb" type="number" min="1" max="500" value="15" onchange="saveGlobal()" /></div>
+          <div class="field"><label>مدة الباقة (أيام):</label><input id="inpBudgetDays" type="number" min="1" max="90" value="30" onchange="saveGlobal()" /></div>
+        </div>
+        <div id="budgetInfoHint" style="font-size:.78rem;color:#34d399;font-weight:700"></div>
+      </div>
+
+      <!-- #2 Hourly Auto Schedule -->
+      <div class="card">
+        <h2>⏰ الجدولة الذكية بالساعة (#2)</h2>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">تفعيل جدول التوفير الليلي/التلقائي</div>
+            <div class="toggle-desc">داخل ساعات الجدول يقفل الخلفيات بصرامة ويخفض السوشيال لـ 180p تلقائيًا، ويرجع لطبيعته أول ما الوقت يخلص</div>
+          </div>
+          <label class="sw"><input id="swSched" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="row2" style="margin-top:8px">
+          <div class="field"><label>من الساعة (0–23):</label><input id="inpSchedStart" type="number" min="0" max="23" value="0" onchange="saveGlobal()" /></div>
+          <div class="field"><label>إلى الساعة (0–23):</label><input id="inpSchedEnd" type="number" min="0" max="23" value="7" onchange="saveGlobal()" /></div>
+        </div>
+        <div id="schedHint" style="font-size:.76rem;color:#38bdf8;font-weight:700"></div>
+      </div>
+
+      <!-- #4 Auto-Updates + Core Protections -->
+      <div class="card">
+        <h2>🛡️ الحماية الصارمة وقفل التحديثات</h2>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">📡 قفل التحديثات التلقائية على باقة الموبايل (#4)</div>
+            <div class="toggle-desc">يمنع متجر جوجل وسامسونج وأوبو وجوجل فوتوز والنسخ السحابي من بلع الباقة على 4G/5G ويسمح لهم على الواي فاي فقط!</div>
+          </div>
+          <label class="sw"><input id="swBlockUpdates" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
         <div class="toggle-row">
           <div>
             <div class="toggle-title">🔒 قفل التطبيقات الصارم في الخلفية</div>
-            <div class="toggle-desc">يمنع أي تطبيق مش مفتوح على الشاشة من سحب ولا بايت (تقدر تستثني واتساب فقط من ⚙️ تخصيص)</div>
+            <div class="toggle-desc">يمنع أي تطبيق غير مفتوح على الشاشة من سحب بايت واحد (مع استثناء واتساب من ⚙️ تخصيص)</div>
           </div>
           <label class="sw"><input id="swStrictBg" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
         <div class="toggle-row">
           <div>
             <div class="toggle-title">🎬 إجبار أقل جودة فيديو 180p (45 KB/s)</div>
-            <div class="toggle-desc">يطبق تلقائيًا على يوتيوب وتيك توك وفيسبوك وإنستجرام وكروم وكل المتصفحات لتنزيل الفيديو لـ 144p/180p</div>
+            <div class="toggle-desc">يطبق على كل برامج السوشيال والمتصفحات تلقائيًا</div>
           </div>
           <label class="sw"><input id="swForce180" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
         <div class="toggle-row">
           <div>
             <div class="toggle-title">🌐 تطبيق تلقائي على كامل الجهاز</div>
-            <div class="toggle-desc">يمرّر كل تطبيقات الجهاز تحت المحبس وتطبيق القواعد الصارمة تلقائيًا بدون اختيار يدوي</div>
+            <div class="toggle-desc">يشمل كل تطبيقات الجهاز تحت الحماية</div>
           </div>
           <label class="sw"><input id="swFullDev" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
         <div class="toggle-row">
           <div>
             <div class="toggle-title">📊 عداد السرعة الحي أعلى الشاشة (بجوار الساعة/الواي فاي)</div>
-            <div class="toggle-desc">يعرض رقم السرعة الحقيقية بالوقت الفعلي (`KB/s` و `MB/s`) في الشريط العلوي كل ثانية</div>
+            <div class="toggle-desc">يعرض السرعة الحقيقية كل ثانية في شريط الحالة</div>
           </div>
           <label class="sw"><input id="swStatusSpeed" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
         <div class="toggle-row">
           <div>
             <div class="toggle-title">🚨 تنبيه «تطبيق بيسرق الباقة في الخلفية»</div>
-            <div class="toggle-desc">يبعتلك إنذار فوري مع زرار «اقفله على 100K» و«جمّده» مباشرة من الإشعار!</div>
+            <div class="toggle-desc">مع زرار «اقفله 100K» و«جمّده» من الإشعار مباشرة</div>
           </div>
           <label class="sw"><input id="swThief" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
-        <div class="field" style="margin-top:8px">
-          <label>حد تنبيه سرقة الخلفية (ميجابايت):</label>
+        <div class="field" style="margin-top:6px">
+          <label>حد تنبيه سرقة الخلفية:</label>
           <select id="selThiefMb" onchange="saveGlobal()">
-            <option value="5">5 MB (حساس جدًا)</option>
+            <option value="5">5 MB</option>
             <option value="10">10 MB (موصى به)</option>
             <option value="20">20 MB</option>
           </select>
         </div>
-      </div>
-
-      <div class="card">
-        <h2>⚙️ إعدادات الشبكة والنظام</h2>
         <div class="toggle-row">
-          <div>
-            <div class="toggle-title">📶 العمل على باقة الموبايل فقط (توقف على الواي فاي)</div>
-            <div class="toggle-desc">اقفله لو عاوز توفير 180p والباقة يشتغل على الواي فاي في البيت كمان</div>
-          </div>
+          <div><div class="toggle-title">📶 العمل على باقة الموبايل فقط (توقف على الواي فاي)</div><div class="toggle-desc">اقفله لتوفير باقة الواي فاي وتابلت الأطفال كمان</div></div>
           <label class="sw"><input id="swMobileOnly" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
         <div class="toggle-row">
-          <div>
-            <div class="toggle-title">🌙 إيقاف كل السحب عند قفل الشاشة</div>
-            <div class="toggle-desc">يقطع اتصالات الخلفية فورًا أول ما تطفّي الشاشة</div>
-          </div>
+          <div><div class="toggle-title">🌙 قطع الخلفية عند قفل الشاشة</div></div>
           <label class="sw"><input id="swScreenOff" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
         <div class="toggle-row">
-          <div>
-            <div class="toggle-title">⚡ منع QUIC UDP/443 (لتثبيت سرعة الفيديو بدقة)</div>
-            <div class="toggle-desc">يمنع يوتيوب وتيك توك وكروم من الهروب بره محبس السرعة</div>
-          </div>
+          <div><div class="toggle-title">⚡ منع QUIC UDP/443 (تثبيت سرعة الفيديو)</div></div>
           <label class="sw"><input id="swQuic" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
         <div class="toggle-row">
-          <div>
-            <div class="toggle-title">🛡️ مانع الإعلانات والـ Trackers (DNS محلي)</div>
-            <div class="toggle-desc">يوفر 25%–35% من الباقة بدون سيرفر خارجي</div>
-          </div>
+          <div><div class="toggle-title">🛡️ مانع الإعلانات والـ Trackers (DNS محلي)</div></div>
           <label class="sw"><input id="swAds" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
         <div class="toggle-row">
-          <div>
-            <div class="toggle-title">🔄 التشغيل التلقائي بعد إعادة تشغيل الجهاز</div>
-            <div class="toggle-desc">يرجع يشتغل لوحده أول ما الموبايل أو التابلت يفتح</div>
-          </div>
+          <div><div class="toggle-title">🔄 التشغيل التلقائي عند إعادة تشغيل الجهاز</div></div>
           <label class="sw"><input id="swBoot" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
-        <div class="field" style="margin-top:10px">
-          <label>🎚️ درجة التخفيف الافتراضية لباقي التطبيقات (تبدأ من 100 KB/s):</label>
+        <div class="field" style="margin-top:8px">
+          <label>🎚️ درجة التخفيف الافتراضية (تبدأ من 100 KB/s):</label>
           <div id="defSpeedVal" class="range-val">100 KB/s</div>
           <input id="defSpeedRange" type="range" min="100" max="1000" step="50" value="100"
                  oninput="document.getElementById('defSpeedVal').textContent=this.value+' KB/s'" onchange="saveGlobal()" />
         </div>
-        <div id="usagePermHint" class="toggle-desc" style="margin-top:8px"></div>
-        <button class="btn-sec" onclick="callNative('openUsageAccessSettings')">👁️ تفعيل إذن «تتبّع التطبيق المفتوح» (مهم لقفل الخلفية الصارم!)</button>
+      </div>
+
+      <!-- #3 PIN Lock for Kids & Settings -->
+      <div class="card">
+        <h2>🔐 قفل التطبيق برقم سري (حماية تابلت الأطفال) (#3)</h2>
+        <div id="pinStatusTxt" class="toggle-desc" style="margin-bottom:8px">القفل غير مفعّل حاليًا.</div>
+        <div class="row2">
+          <input id="pinNewInp" type="password" inputmode="numeric" maxlength="8" placeholder="رقم سري جديد (4 أرقام)" style="background:#070d19;border:1px solid #223557;color:#fff;border-radius:10px;padding:9px" />
+          <input id="pinOldInp" type="password" inputmode="numeric" maxlength="8" placeholder="الرقم الحالي (لو موجود)" style="background:#070d19;border:1px solid #223557;color:#fff;border-radius:10px;padding:9px" />
+        </div>
+        <div class="row2" style="margin-top:7px">
+          <button class="btn-gold" onclick="savePin()">🔐 تفعيل/تغيير القفل</button>
+          <button class="btn-sec" style="margin-top:6px;color:#fca5a5" onclick="clearPin()">🔓 إلغاء القفل</button>
+        </div>
+      </div>
+
+      <!-- #6 Backup & Sync between Oppo & Samsung Tablet -->
+      <div class="card">
+        <h2>📤 نسخ احتياطي ومزامنة بين الأوبو والتابلت (#6)</h2>
+        <div class="toggle-desc" style="margin-bottom:8px">انقل كل قواعد قطع النت والتجميد والباقة والمواقع المحظورة بين موبايلك الأوبو وتابلت السامسونج في ثانية!</div>
+        <div class="row2">
+          <button class="btn-gold" onclick="callNative('shareConfigBackup')">📤 مشاركة النسخة لجهاز تاني</button>
+          <button class="btn-sec" style="margin-top:6px" onclick="copyBackup()">📋 نسخ الكود الاحتياطي</button>
+        </div>
+        <div class="field" style="margin-top:8px">
+          <label>📥 استيراد إعدادات من جهاز تاني (الصق الكود هنا):</label>
+          <textarea id="importArea" rows="3" placeholder='{"app":"kemet-data-control",...}' style="direction:ltr"></textarea>
+          <button class="btn-sec" onclick="doImportBackup()">📥 استيراد وتطبيق الإعدادات فورًا</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>🔧 أذونات النظام</h2>
+        <div id="usagePermHint" class="toggle-desc" style="margin-bottom:6px"></div>
+        <button class="btn-sec" onclick="callNative('openUsageAccessSettings')">👁️ تفعيل إذن «تتبّع التطبيق المفتوح» (مهم لقفل الخلفية الصارم)</button>
         <button class="btn-sec" onclick="callNative('openSystemDataSaver')">📶 إعدادات توفير البيانات بالنظام (سامسونج/أوبو)</button>
         <button class="btn-sec" style="color:#fca5a5" onclick="runProfile('clear_all')">♻️ إعادة ضبط كل القواعد (فتح الكل)</button>
       </div>
@@ -415,7 +531,7 @@
   <!-- Bottom Navigation -->
   <div class="nav">
     <button id="navApps" class="active" onclick="switchTab('apps')"><span class="ico">📱</span>التطبيقات</button>
-    <button id="navFreeze" onclick="switchTab('freeze')"><span class="ico">🧊</span>التجميد</button>
+    <button id="navFreeze" onclick="switchTab('freeze')"><span class="ico">🚫</span>القطع والتجميد</button>
     <button id="navStats" onclick="switchTab('stats')"><span class="ico">📊</span>الاستهلاك</button>
     <button id="navSettings" onclick="switchTab('settings')"><span class="ico">⚙️</span>الإعدادات</button>
   </div>
@@ -427,11 +543,11 @@
       <div class="field">
         <label>وضع التحكم في الداتا:</label>
         <select id="mMode" onchange="updateModalVisibility()">
+          <option value="block">🚫 قطع النت نهائيًا عن التطبيق (باقة + واي فاي)</option>
           <option value="throttle">🎚️ تخفيف السرعة (يبدأ من 100 KB/s)</option>
           <option value="video_180p">🎬 إجبار أقل جودة فيديو 180p (45 KB/s)</option>
           <option value="foreground_only">🌙 وقت الفتح فقط (قفل الخلفية)</option>
           <option value="frozen">🧊 تجميد كامل (لا يعمل إلا بالفك اليدوي)</option>
-          <option value="block">⛔ إيقاف بيانات التطبيق مؤقتًا</option>
           <option value="unlimited">🟢 مفتوح بدون تقييد</option>
         </select>
       </div>
@@ -449,29 +565,31 @@
         <label>لما تخلص الحصة اليومية:</label>
         <select id="mCapAct">
           <option value="throttle100">🟣 تخفيف تلقائي لـ 100 KB/s</option>
-          <option value="block">⛔ إيقاف لحد بكرة</option>
+          <option value="block">🚫 قطع النت لحد بكرة</option>
         </select>
       </div>
       <div class="toggle-row" style="border:none;padding:4px 0 12px">
         <div>
           <div class="toggle-title">✅ مستثنى من قفل الخلفية الصارم</div>
-          <div class="toggle-desc">فعّله للتطبيقات المهمة بس زي واتساب عشان توصلك رسايله في الخلفية</div>
+          <div class="toggle-desc">فعّله للتطبيقات المهمة بس زي واتساب</div>
         </div>
         <label class="sw"><input id="mExemptBg" type="checkbox" /><span></span></label>
       </div>
       <button class="btn-gold" onclick="saveModalRule()">💾 حفظ وتطبيق فورًا</button>
-      <button class="btn-sec" style="color:#fca5a5" onclick="forceStopCurrentModal()">⏹ إيقاف فوري + فتح صفحة إجبار الإيقاف/التعطيل بالنظام</button>
+      <button class="btn-sec" style="color:#fca5a5" onclick="forceStopCurrentModal()">⏹ إيقاف فوري + فتح صفحة الإيقاف/التعطيل بالنظام</button>
       <button class="btn-sec" onclick="closeModal()">إغلاق</button>
     </div>
   </div>
 
   <script>
     const hasNative = typeof window.KemetDataBridge !== "undefined";
-    let STATUS = { running: false, pausedOnWifi: false, managedCount: 0, frozenCount: 0, totalLiveKBps: 0, totalTodayBytes: 0, blockedAds: 0, blockedBg: 0, mobileDataOnly: true, screenOffBlock: true, strictBackgroundLock: false, force180pSocial: false, fullDeviceMode: false, statusBarSpeedMeter: true, thiefAlertEnabled: true, thiefThresholdMB: 10, blockQuic: true, blockAdsDns: true, autoStartBoot: false, defaultThrottleKBps: 100, activeProfile: "custom", hasUsagePerm: false };
+    let STATUS = { running: false, pausedOnWifi: false, managedCount: 0, frozenCount: 0, blockedCount: 0, totalLiveKBps: 0, totalTodayBytes: 0, blockedAds: 0, blockedBg: 0, mobileDataOnly: true, screenOffBlock: true, strictBackgroundLock: false, force180pSocial: false, fullDeviceMode: false, statusBarSpeedMeter: true, thiefAlertEnabled: true, thiefThresholdMB: 10, blockQuic: true, blockAdsDns: true, autoStartBoot: false, defaultThrottleKBps: 100, activeProfile: "custom", monthlyBudgetEnabled: false, monthlyBudgetGB: 15, monthlyCycleDays: 30, dailyAllowanceMB: 0, overDailyBudget: false, scheduleEnabled: false, scheduleStartHour: 0, scheduleEndHour: 7, scheduleActiveNow: false, hasPinLock: false, blockAutoUpdatesMobile: true, customDomainsCount: 0, hasUsagePerm: false };
     let APPS = [];
+    let CUSTOM_DOMAINS = [];
     let FILTER = "all";
     let INCLUDE_SYS = false;
     let EDIT_PKG = "";
+    let PIN_UNLOCKED = false;
 
     function toast(msg) {
       const t = document.getElementById("toast");
@@ -493,9 +611,31 @@
       return window.KemetDataBridge[fn](...args);
     }
 
+    function checkPinGate() {
+      const ov = document.getElementById("pinOverlay");
+      if (STATUS.hasPinLock && !PIN_UNLOCKED) {
+        ov.classList.add("open");
+      } else {
+        ov.classList.remove("open");
+      }
+    }
+
+    function unlockWithPin() {
+      const val = document.getElementById("pinUnlockInp").value || "";
+      if (callNative("verifyPin", val)) {
+        PIN_UNLOCKED = true;
+        document.getElementById("pinUnlockInp").value = "";
+        document.getElementById("pinOverlay").classList.remove("open");
+        toast("🔓 تم فتح القفل بنجاح");
+      } else {
+        toast("❌ الرقم السري غير صحيح");
+      }
+    }
+
     function refreshStatus() {
       const raw = callNative("getStatusJson");
       if (raw) { try { STATUS = JSON.parse(raw); } catch (_) {} }
+      checkPinGate();
 
       const btn = document.getElementById("powerBtn");
       const pill = document.getElementById("statusPill");
@@ -504,14 +644,15 @@
         btn.textContent = "⏹ إيقاف المحبس";
         if (STATUS.pausedOnWifi) {
           pill.className = "status-pill wifi";
-          pill.textContent = "📶 شغال (متوقف مؤقتًا على الواي فاي — هيرجع تلقائيًا على الباقة)";
+          pill.textContent = "📶 شغال (واي فاي متصل · التطبيقات المقطوعة والمجمّدة محجوبة 100%)";
         } else {
           pill.className = "status-pill active";
           const tags = [];
           if (STATUS.fullDeviceMode) tags.push("كامل الجهاز");
-          if (STATUS.strictBackgroundLock) tags.push("قفل خلفيات صارم");
-          if (STATUS.force180pSocial) tags.push("فيديو 180p");
-          if (STATUS.statusBarSpeedMeter) tags.push("عداد علوي");
+          if (STATUS.strictBackgroundLock) tags.push("قفل خلفيات");
+          if (STATUS.force180pSocial) tags.push("180p");
+          if (STATUS.scheduleActiveNow) tags.push("⏰ الجدول شغال");
+          if (STATUS.overDailyBudget) tags.push("💰 توفير الباقة مفعّل");
           pill.textContent = "🟢 شغال الآن" + (tags.length ? " · " + tags.join(" · ") : "");
         }
       } else {
@@ -526,12 +667,40 @@
       document.getElementById("stBgBlk").textContent = STATUS.blockedBg || 0;
       document.getElementById("stAds").textContent = STATUS.blockedAds || 0;
       document.getElementById("frzCntBtn").textContent = STATUS.frozenCount || 0;
+      document.getElementById("blkCntBtn").textContent = STATUS.blockedCount || 0;
+      document.getElementById("blkCntChip").textContent = STATUS.blockedCount || 0;
+
+      // Monthly Budget Banner
+      const bb = document.getElementById("budgetBanner");
+      if (STATUS.monthlyBudgetEnabled && STATUS.dailyAllowanceMB > 0) {
+        bb.classList.remove("hidden");
+        const usedMb = (STATUS.totalTodayBytes || 0) / (1024 * 1024);
+        const pct = Math.min(100, Math.round((usedMb / STATUS.dailyAllowanceMB) * 100));
+        document.getElementById("budgetTxt").textContent = `${usedMb.toFixed(1)} / ${STATUS.dailyAllowanceMB} MB (${pct}%)` + (STATUS.overDailyBudget ? " ⚠️ تخفيض تلقائي مفعّل" : "");
+        document.getElementById("budgetBar").style.width = pct + "%";
+      } else {
+        bb.classList.add("hidden");
+      }
 
       ["work","kids","travel","home"].forEach((p) => {
         const el = document.getElementById("pr" + p.charAt(0).toUpperCase() + p.slice(1));
         if (el) el.classList.toggle("active", STATUS.activeProfile === p);
       });
 
+      document.getElementById("swBudget").checked = !!STATUS.monthlyBudgetEnabled;
+      document.getElementById("inpBudgetGb").value = STATUS.monthlyBudgetGB || 15;
+      document.getElementById("inpBudgetDays").value = STATUS.monthlyCycleDays || 30;
+      const calcDaily = Math.max(50, Math.floor(((STATUS.monthlyBudgetGB || 15) * 1024) / Math.max(1, STATUS.monthlyCycleDays || 30)));
+      document.getElementById("budgetInfoHint").textContent = `📊 حصتك اليومية المحسوبة: ${calcDaily} MB/يوم (${STATUS.monthlyBudgetGB || 15} GB ÷ ${STATUS.monthlyCycleDays || 30} يوم)`;
+
+      document.getElementById("swSched").checked = !!STATUS.scheduleEnabled;
+      document.getElementById("inpSchedStart").value = STATUS.scheduleStartHour ?? 0;
+      document.getElementById("inpSchedEnd").value = STATUS.scheduleEndHour ?? 7;
+      document.getElementById("schedHint").textContent = STATUS.scheduleEnabled
+        ? (STATUS.scheduleActiveNow ? "🟢 الجدول مفعّل وشغال في الساعة الحالية الآن!" : `⏰ الجدول مجهّز: من الساعة ${STATUS.scheduleStartHour}:00 حتى ${STATUS.scheduleEndHour}:00`)
+        : "الجدول متوقف حاليًا.";
+
+      document.getElementById("swBlockUpdates").checked = !!STATUS.blockAutoUpdatesMobile;
       document.getElementById("swStrictBg").checked = !!STATUS.strictBackgroundLock;
       document.getElementById("swForce180").checked = !!STATUS.force180pSocial;
       document.getElementById("swFullDev").checked = !!STATUS.fullDeviceMode;
@@ -546,28 +715,35 @@
       document.getElementById("defSpeedRange").value = Math.max(100, STATUS.defaultThrottleKBps || 100);
       document.getElementById("defSpeedVal").textContent = Math.max(100, STATUS.defaultThrottleKBps || 100) + " KB/s";
 
+      document.getElementById("pinStatusTxt").textContent = STATUS.hasPinLock
+        ? "🔐 القفل بالرقم السري مفعّل الآن لحماية إعداداتك وملف الأطفال."
+        : "🔓 القفل بالرقم السري غير مفعّل حاليًا.";
+
       const uh = document.getElementById("usagePermHint");
       if (uh) {
         uh.textContent = STATUS.hasUsagePerm
-          ? "✅ إذن تتبّع التطبيق المفتوح مفعّل (قفل الخلفية الصارم شغال بدقة 100%)."
-          : "⚠️ مهم جدًا: فعّل إذن «تتبّع التطبيق المفتوح» من الزر تحت عشان قفل الخلفية الصارم يفرّق بين التطبيق المفتوح وتطبيقات الخلفية!";
+          ? "✅ إذن تتبّع التطبيق المفتوح مفعّل (قفل الخلفية الصارم شغال 100%)."
+          : "⚠️ فعّل إذن «تتبّع التطبيق المفتوح» عشان قفل الخلفية الصارم يميّز التطبيق المفتوح بدقة!";
       }
     }
 
     function loadApps() {
       const raw = callNative("getInstalledAppsJson", INCLUDE_SYS);
       if (raw) { try { APPS = JSON.parse(raw); } catch (_) { APPS = []; } }
+      const dr = callNative("getCustomDomainsJson");
+      if (dr) { try { CUSTOM_DOMAINS = JSON.parse(dr); } catch (_) { CUSTOM_DOMAINS = []; } }
       renderApps();
-      renderFrozen();
+      renderFrozenAndBlocked();
+      renderCustomDomains();
       renderStats();
     }
 
     function modeBadge(a) {
+      if (a.mode === "block") return `<span class="badge b-blk">🚫 نت مقطوع نهائيًا</span>`;
       if (a.mode === "frozen") return `<span class="badge b-frz">🧊 مجمّد</span>`;
       if (a.mode === "video_180p") return `<span class="badge b-180">🎬 180p (45K)</span>`;
       if (a.mode === "throttle") return `<span class="badge ${a.limitKBps<=100?'b-100':'b-mid'}">🎚️ ${a.limitKBps}K</span>`;
       if (a.mode === "foreground_only") return `<span class="badge b-fg">🌙 فتح فقط</span>`;
-      if (a.mode === "block") return `<span class="badge b-blk">⛔ موقوف</span>`;
       return `<span class="badge b-open">🟢 مفتوح</span>`;
     }
 
@@ -575,6 +751,7 @@
       const q = (document.getElementById("searchInp").value || "").trim().toLowerCase();
       const box = document.getElementById("appList");
       const filtered = APPS.filter((a) => {
+        if (FILTER === "blocked" && a.mode !== "block") return false;
         if (FILTER === "managed" && !a.managed) return false;
         if (FILTER === "social" && !a.isSocial) return false;
         if (!q) return true;
@@ -586,18 +763,21 @@
       }
       box.innerHTML = filtered.map((a) => {
         const ep = a.pkg.replace(/'/g, "\\'");
+        const isCut = a.mode === "block";
         const sysTag = a.isSystem ? " · ⚙️ نظام" : "";
         const liveTag = a.liveKBps > 0 ? ` · ⚡ ${a.liveKBps}K` : "";
-        const cardCls = a.mode === "frozen" ? "frozen" : (a.managed ? "managed" : "");
+        const cardCls = isCut ? "blocked" : (a.mode === "frozen" ? "frozen" : (a.managed ? "managed" : ""));
         return `
           <div class="app-card ${cardCls}">
             <div class="app-head">
               ${a.icon ? `<img class="app-ico" src="${a.icon}" alt="" />` : `<div class="app-ico"></div>`}
               <div class="app-meta">
                 <div class="app-name">${a.name}</div>
-                <div class="app-sub">اليوم: ${fmtMB(a.todayBytes)}${liveTag}${sysTag}</div>
+                <div class="app-sub">اليوم: ${fmtMB(a.todayBytes)}${liveTag}${sysTag} ${modeBadge(a)}</div>
               </div>
-              ${modeBadge(a)}
+              <button class="cut-btn ${isCut ? "is-cut" : ""}" onclick="toggleCutNet('${ep}')">
+                ${isCut ? "✅ إرجاع النت" : "🚫 قطع النت"}
+              </button>
             </div>
             <div class="quick-pills">
               <button class="qpill ${a.mode==='unlimited'?'sel':''}" onclick="quickSet('${ep}','unlimited',100)">مفتوح</button>
@@ -614,32 +794,72 @@
       }).join("");
     }
 
-    function renderFrozen() {
-      const box = document.getElementById("frozenList");
-      const list = APPS.filter((a) => a.mode === "frozen");
-      if (!list.length) {
-        box.innerHTML = `<div class="card" style="text-align:center;color:#94a3b8">مفيش تطبيقات مجمّدة حاليًا — اضغط <b>«🧊 تجميد»</b> على أي تطبيق عادي أو تطبيق نظام وهيتحط هنا.</div>`;
+    function renderFrozenAndBlocked() {
+      const bBox = document.getElementById("blockedList");
+      const bList = APPS.filter((a) => a.mode === "block");
+      bBox.innerHTML = bList.length
+        ? bList.map((a) => {
+            const ep = a.pkg.replace(/'/g, "\\'");
+            return `<div class="app-card blocked">
+              <div class="app-head">
+                ${a.icon ? `<img class="app-ico" src="${a.icon}" alt="" />` : `<div class="app-ico"></div>`}
+                <div class="app-meta"><div class="app-name">${a.name}</div><div class="app-sub">🚫 النت مقطوع نهائيًا (باقة + واي فاي)</div></div>
+                <button class="cut-btn is-cut" onclick="toggleCutNet('${ep}')">✅ إرجاع النت</button>
+              </div>
+            </div>`;
+          }).join("")
+        : `<div class="card" style="text-align:center;color:#94a3b8">مفيش تطبيقات مقطوع عنها النت — اضغط زر <b>«🚫 قطع النت»</b> أمام أي تطبيق لقطعه نهائيًا!</div>`;
+
+      const fBox = document.getElementById("frozenList");
+      const fList = APPS.filter((a) => a.mode === "frozen");
+      fBox.innerHTML = fList.length
+        ? fList.map((a) => {
+            const ep = a.pkg.replace(/'/g, "\\'");
+            return `<div class="app-card frozen">
+              <div class="app-head">
+                ${a.icon ? `<img class="app-ico" src="${a.icon}" alt="" />` : `<div class="app-ico"></div>`}
+                <div class="app-meta"><div class="app-name">${a.name}</div><div class="app-sub">${a.isSystem ? "⚙️ تطبيق نظام مجمّد" : "🧊 مجمّد حتى التشغيل اليدوي"}</div></div>
+                <span class="badge b-frz">🧊 مجمّد</span>
+              </div>
+              <div class="quick-pills">
+                ${a.launchable ? `<button class="qpill sel" onclick="unfreezeApp('${ep}', true)">🔓 فك التجميد وتشغيله الآن</button>` : ""}
+                <button class="qpill" onclick="unfreezeApp('${ep}', false)">🔓 فك التجميد فقط</button>
+                <button class="qpill stp" onclick="stopAppNow('${ep}', true)">⏹ تعطيل من النظام</button>
+              </div>
+            </div>`;
+          }).join("")
+        : `<div class="card" style="text-align:center;color:#94a3b8">مفيش تطبيقات مجمّدة حاليًا.</div>`;
+    }
+
+    function renderCustomDomains() {
+      const box = document.getElementById("customDomList");
+      if (!CUSTOM_DOMAINS.length) {
+        box.innerHTML = `<span style="font-size:.78rem;color:#64748b">لم يتم إضافة مواقع محظورة بعد.</span>`;
         return;
       }
-      box.innerHTML = list.map((a) => {
-        const ep = a.pkg.replace(/'/g, "\\'");
-        return `
-          <div class="app-card frozen">
-            <div class="app-head">
-              ${a.icon ? `<img class="app-ico" src="${a.icon}" alt="" />` : `<div class="app-ico"></div>`}
-              <div class="app-meta">
-                <div class="app-name">${a.name}</div>
-                <div class="app-sub">${a.isSystem ? "⚙️ تطبيق نظام مجمّد" : "🧊 مجمّد حتى التشغيل اليدوي"}</div>
-              </div>
-              <span class="badge b-frz">🧊 مجمّد</span>
-            </div>
-            <div class="quick-pills">
-              ${a.launchable ? `<button class="qpill sel" onclick="unfreezeApp('${ep}', true)">🔓 فك التجميد وتشغيله الآن</button>` : ""}
-              <button class="qpill" onclick="unfreezeApp('${ep}', false)">🔓 فك التجميد فقط</button>
-              <button class="qpill stp" onclick="stopAppNow('${ep}', true)">⏹ تعطيل من النظام</button>
-            </div>
-          </div>`;
+      box.innerHTML = CUSTOM_DOMAINS.map((d) => {
+        const ed = d.replace(/'/g, "\\'");
+        return `<span class="dom-chip">🚫 ${d} <button onclick="delBlockedDomain('${ed}')">✕</button></span>`;
       }).join("");
+    }
+
+    function addBlockedDomain() {
+      const inp = document.getElementById("newDomInp");
+      const val = (inp.value || "").trim();
+      if (!val || !val.includes(".")) { toast("⚠️ اكتب اسم موقع صحيح مثل tiktok.com"); return; }
+      if (callNative("addCustomDomain", val)) {
+        inp.value = "";
+        loadApps();
+        refreshStatus();
+        toast("🚫 تم حظر الموقع على الجهاز كله فورًا!");
+      }
+    }
+
+    function delBlockedDomain(d) {
+      callNative("removeCustomDomain", d);
+      loadApps();
+      refreshStatus();
+      toast("✅ تم رفع الحظر عن " + d);
     }
 
     function renderStats() {
@@ -671,10 +891,22 @@
             <div><b style="color:#fca5a5">${a.name}</b><div style="font-size:.73rem;color:#94a3b8">سحب في الخلفية: ${fmtMB(a.bgBytes)}</div></div>
             <div style="display:flex;gap:5px">
               <button class="qpill" onclick="quickSet('${ep}','throttle',100)">100K</button>
-              <button class="qpill frz" onclick="quickSet('${ep}','frozen',100)">🧊 جمّده</button>
+              <button class="qpill stp" onclick="toggleCutNet('${ep}')">🚫 قطع النت</button>
             </div>
           </div>`;
         }).join("");
+      }
+    }
+
+    function toggleCutNet(pkg) {
+      const app = APPS.find((x) => x.pkg === pkg);
+      if (!app) return;
+      if (app.mode === "block") {
+        quickSet(pkg, "unlimited", 100);
+        toast("✅ تم إرجاع النت للتطبيق");
+      } else {
+        quickSet(pkg, "block", 100);
+        toast("🚫 تم قطع النت نهائيًا عن التطبيق (باقة + واي فاي)!");
       }
     }
 
@@ -691,12 +923,13 @@
       }
       refreshStatus();
       renderApps();
-      renderFrozen();
+      renderFrozenAndBlocked();
       const labels = {
         unlimited: "🟢 تم فتح التطبيق",
+        block: "🚫 تم قطع النت نهائيًا عن التطبيق!",
         video_180p: "🎬 تم إجبار أقل جودة فيديو 180p (45 KB/s)",
         foreground_only: "🌙 تم ضبطه لوقت الفتح فقط",
-        frozen: "🧊 تم تجميد التطبيق بالكامل حتى تفكه يدويًا!",
+        frozen: "🧊 تم تجميد التطبيق حتى تفكه يدويًا!",
         throttle: `🎚️ تم ضبط السرعة على ${kbps} KB/s`,
       };
       toast(labels[mode] || "✅ تم التحديث");
@@ -734,7 +967,55 @@
       loadApps();
       if (id === "clear_all") toast("♻️ تم فتح كل التطبيقات");
       else if (id === "video_180p_all") toast(`🎬 تم إجبار 180p (45 KB/s) على ${cnt} تطبيق سوشيال ومتصفح!`);
-      else toast(`✅ تم تفعيل الملف على ${cnt} تطبيق — شغّل المحبس لتطبيقه فورًا!`);
+      else toast(`✅ تم تفعيل الملف على ${cnt} تطبيق!`);
+    }
+
+    function savePin() {
+      const np = (document.getElementById("pinNewInp").value || "").trim();
+      const op = (document.getElementById("pinOldInp").value || "").trim();
+      if (np.length < 4) { toast("⚠️ الرقم السري لازم يكون 4 أرقام على الأقل"); return; }
+      if (callNative("setPinLock", np, op)) {
+        PIN_UNLOCKED = true;
+        document.getElementById("pinNewInp").value = "";
+        document.getElementById("pinOldInp").value = "";
+        refreshStatus();
+        toast("🔐 تم تفعيل قفل الرقم السري بنجاح!");
+      } else {
+        toast("❌ الرقم السري الحالي غير صحيح");
+      }
+    }
+
+    function clearPin() {
+      const op = (document.getElementById("pinOldInp").value || "").trim();
+      if (callNative("removePinLock", op)) {
+        document.getElementById("pinOldInp").value = "";
+        refreshStatus();
+        toast("🔓 تم إلغاء قفل الرقم السري");
+      } else {
+        toast("❌ اكتب الرقم السري الحالي أولاً لإلغاء القفل");
+      }
+    }
+
+    function copyBackup() {
+      const json = callNative("exportConfigJson") || "";
+      document.getElementById("importArea").value = json;
+      if (navigator.clipboard && json) {
+        navigator.clipboard.writeText(json).catch(() => {});
+      }
+      toast("📋 تم نسخ الكود الاحتياطي (تقدر تلصقه على جهازك التاني)");
+    }
+
+    function doImportBackup() {
+      const txt = (document.getElementById("importArea").value || "").trim();
+      if (!txt) { toast("⚠️ الصق كود النسخة الاحتياطية الأول"); return; }
+      const n = callNative("importConfigJson", txt);
+      if (n >= 0) {
+        refreshStatus();
+        loadApps();
+        toast(`✅ تم استيراد الإعدادات و${n} قاعدة تطبيق بنجاح!`);
+      } else {
+        toast("❌ كود النسخة الاحتياطية غير صحيح");
+      }
     }
 
     function openModal(pkg) {
@@ -753,12 +1034,9 @@
     }
 
     function closeModal() { document.getElementById("ruleModalBg").classList.remove("open"); }
-
     function updateModalVisibility() {
-      const m = document.getElementById("mMode").value;
-      document.getElementById("mSpeedBox").style.display = (m === "throttle") ? "block" : "none";
+      document.getElementById("mSpeedBox").style.display = (document.getElementById("mMode").value === "throttle") ? "block" : "none";
     }
-
     function updateSpeedLabel() {
       const v = Number(document.getElementById("mSpeed").value) || 100;
       document.getElementById("mSpeedVal").textContent = v + " KB/s";
@@ -766,7 +1044,7 @@
       if (v <= 100) h.textContent = "🟣 توفير أقصى (100 KB/s · فيديو 240p/360p)";
       else if (v <= 200) h.textContent = "🔴 توفير قوي (سوشيال وريلز اقتصادية)";
       else if (v <= 350) h.textContent = "🟠 توازن ذكي (فيديو 480p سلس)";
-      else h.textContent = "🟡 توفير خفيف (720p مع منع الشفط المفاجئ)";
+      else h.textContent = "🟡 توفير خفيف (720p)";
     }
 
     function saveModalRule() {
@@ -792,6 +1070,13 @@
 
     function saveGlobal() {
       const payload = {
+        monthlyBudgetEnabled: document.getElementById("swBudget").checked,
+        monthlyBudgetGB: Math.max(1, Number(document.getElementById("inpBudgetGb").value) || 15),
+        monthlyCycleDays: Math.max(1, Number(document.getElementById("inpBudgetDays").value) || 30),
+        scheduleEnabled: document.getElementById("swSched").checked,
+        scheduleStartHour: Number(document.getElementById("inpSchedStart").value) || 0,
+        scheduleEndHour: Number(document.getElementById("inpSchedEnd").value) || 7,
+        blockAutoUpdatesMobile: document.getElementById("swBlockUpdates").checked,
         strictBackgroundLock: document.getElementById("swStrictBg").checked,
         force180pSocial: document.getElementById("swForce180").checked,
         fullDeviceMode: document.getElementById("swFullDev").checked,
@@ -824,6 +1109,7 @@
     function setFilter(f) {
       FILTER = f;
       document.getElementById("fAll").classList.toggle("active", f === "all");
+      document.getElementById("fBlocked").classList.toggle("active", f === "blocked");
       document.getElementById("fManaged").classList.toggle("active", f === "managed");
       document.getElementById("fSocial").classList.toggle("active", f === "social");
       renderApps();

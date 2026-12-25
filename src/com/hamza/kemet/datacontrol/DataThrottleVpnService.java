@@ -243,6 +243,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     }
 
     private void syncQuickTile() {
+        DataWidgetProvider.updateAllWidgets(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try {
                 TileService.requestListeningState(this, new ComponentName(this, DataTileService.class));
@@ -270,7 +271,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
         try {
             Builder b = new Builder();
-            b.setSession("محبس الداتا v2 — Kemet Data Control");
+            b.setSession("محبس الداتا v3 — Kemet Data Control");
             b.setMtu(1500);
             b.addAddress("10.111.222.1", 32);
             b.addRoute("0.0.0.0", 0);
@@ -280,10 +281,13 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             Set<String> managed = store.getManagedPackages();
             activeManagedCount = managed.size();
 
-            // Full-device mode OR strict bg lock OR global 180p OR no specific apps -> route ALL apps (except self!)
             boolean routeWholeDevice = store.fullDeviceMode
                     || store.strictBackgroundLock
                     || store.force180pSocial
+                    || store.blockAutoUpdatesMobile
+                    || store.monthlyBudgetEnabled
+                    || store.scheduleEnabled
+                    || !store.getCustomDomains().isEmpty()
                     || managed.isEmpty();
 
             if (!routeWholeDevice) {

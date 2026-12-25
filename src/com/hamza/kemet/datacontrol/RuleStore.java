@@ -2,8 +2,11 @@ package com.hamza.kemet.datacontrol;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import org.json.JSONArray;
 import org.json.JSONObject;
+import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
+import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -15,14 +18,15 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Persistent thread-safe rule store, profiles, background-thief detector & quotas (v2.0).
- * Per-app modes:
- *   unlimited       -> full speed
- *   throttle        -> capped KB/s (>=100 KB/s normal, or 45 KB/s when video180p mode)
- *   video_180p      -> forces lowest ~144p-180p video ABR bitrate (45 KB/s) + drops QUIC
- *   foreground_only -> full speed (or limit) only while on-screen; blocked in background
- *   frozen          -> deep network freeze until manually unfrozen by user (works on user & system apps)
- *   block           -> temporary data block
+ * Persistent thread-safe rule store (v3.0 ULTIMATE):
+ * - Permanent internet cut-off (MODE_BLOCK) on Mobile Data & Wi-Fi
+ * - Per-app throttle (>=100 KB/s), 180p video lock (45 KB/s), Foreground-only, Deep Freeze
+ * - Monthly Data Budget Calculator (#1) with auto-stepdown when daily allowance exceeded
+ * - Hourly Auto-Schedule (#2)
+ * - SHA-256 PIN Lock for Kids / Settings protection (#3)
+ * - Auto-Update Blocker on Mobile Data (#4: Play Store, Galaxy Store, Oppo Market, Cloud Backup)
+ * - Custom Domain Blocker (#5)
+ * - Full JSON Backup Export / Import (#6)
  */
 public final class RuleStore {
     public static final String MODE_UNLIMITED = "unlimited";
@@ -34,8 +38,7 @@ public final class RuleStore {
 
     public static final String CAP_ACTION_THROTTLE_100 = "throttle100";
     public static final String CAP_ACTION_BLOCK = "block";
-
-    public static final int VIDEO_180P_KBPS = 45; // ~360 kbps -> forces 144p/180p/240p lowest ABR stream!
+    public static final int VIDEO_180P_KBPS = 45;
 
     private static final String PREFS = "kemet_data_control_v2";
 
@@ -45,7 +48,7 @@ public final class RuleStore {
         public int limitKBps = 150;
         public int dailyCapMB = 0;
         public String onCapAction = CAP_ACTION_THROTTLE_100;
-        public boolean exemptBgLock = false; // whitelist from strict background lock (e.g. WhatsApp)
+        public boolean exemptBgLock = false;
 
         public JSONObject toJson() {
             JSONObject j = new JSONObject();
@@ -95,20 +98,36 @@ public final class RuleStore {
     private volatile long totalLiveKBps = 0;
     private volatile String statsDate = todayKey();
 
-    // Global preferences (v2.0)
+    // Global preferences (v2 + v3)
     public volatile boolean mobileDataOnly = true;
     public volatile boolean screenOffBlock = true;
-    public volatile boolean strictBackgroundLock = false; // NEW: strict block of ALL non-foreground apps
-    public volatile boolean force180pSocial = false;      // NEW: force <=180p (45 KB/s) on social & browsers
-    public volatile boolean fullDeviceMode = false;       // NEW: route & protect ALL apps on device
-    public volatile boolean statusBarSpeedMeter = true;   // NEW: live KB/s digit icon in top status bar
-    public volatile boolean thiefAlertEnabled = true;     // NEW (#3): alert when background app steals data
-    public volatile int thiefThresholdMB = 10;            // alert threshold in MB
+    public volatile boolean strictBackgroundLock = false;
+    public volatile boolean force180pSocial = false;
+    public volatile boolean fullDeviceMode = false;
+    public volatile boolean statusBarSpeedMeter = true;
+    public volatile boolean thiefAlertEnabled = true;
+    public volatile int thiefThresholdMB = 10;
     public volatile boolean blockQuic = true;
     public volatile boolean blockAdsDns = true;
     public volatile boolean autoStartBoot = false;
     public volatile int defaultThrottleKBps = 100;
-    public volatile String activeProfile = "custom";      // work | kids | travel | home | custom
+    public volatile String activeProfile = "custom";
+
+    // v3.0 New Features:
+    // #1 Monthly Data Budget
+    public volatile boolean monthlyBudgetEnabled = false;
+    public volatile int monthlyBudgetGB = 15;
+    public volatile int monthlyCycleDays = 30;
+    // #2 Hourly Auto-Schedule (e.g. 00:00 -> 07:00 night saver)
+    public volatile boolean scheduleEnabled = false;
+    public volatile int scheduleStartHour = 0;
+    public volatile int scheduleEndHour = 7;
+    // #3 PIN Lock (SHA-256 hashed, never plaintext)
+    public volatile String pinHash = "";
+    // #4 Auto-Update Blocker on Mobile Data
+    public volatile boolean blockAutoUpdatesMobile = true;
+    // #5 Custom Blocked Domains
+    private final Set<String> customBlockedDomains = ConcurrentHashMap.newKeySet();
 
     private static final String[] SOCIAL_AND_VIDEO_NEEDLES = {
         "youtube", "tiktok", "musically", "kwai", "facebook", "katana", "orca",
@@ -123,6 +142,23 @@ public final class RuleStore {
         "whatsapp", "telegram", "viber", "signal", "messenger", "dialer", "telecom"
     };
 
+    private static final String[] AUTO_UPDATE_NEEDLES = {
+        "com.android.vending",
+        "com.sec.android.app.samsungapps",
+        "com.samsung.android.scloud",
+        "com.wssyncmldm",
+        "com.sec.android.soagent",
+        "com.heytap.market",
+        "com.oppo.market",
+        "com.oplus.ota",
+        "com.coloros.backuprestore",
+        "com.google.android.apps.photos",
+        "com.google.android.apps.docs",
+        "com.microsoft.skydrive",
+        "com.dropbox.android",
+        "com.xiaomi.mipicks"
+    };
+
     private RuleStore(Context ctx) {
         this.sp = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         load();
@@ -131,9 +167,7 @@ public final class RuleStore {
     public static RuleStore get(Context ctx) {
         if (instance == null) {
             synchronized (RuleStore.class) {
-                if (instance == null) {
-                    instance = new RuleStore(ctx);
-                }
+                if (instance == null) instance = new RuleStore(ctx);
             }
         }
         return instance;
@@ -146,19 +180,61 @@ public final class RuleStore {
     public static boolean isSocialOrBrowserPkg(String pkg) {
         if (pkg == null || pkg.isEmpty()) return false;
         String low = pkg.toLowerCase(Locale.US);
-        for (String n : SOCIAL_AND_VIDEO_NEEDLES) {
-            if (low.contains(n)) return true;
-        }
+        for (String n : SOCIAL_AND_VIDEO_NEEDLES) if (low.contains(n)) return true;
         return false;
     }
 
     public static boolean isChatPkg(String pkg) {
         if (pkg == null || pkg.isEmpty()) return false;
         String low = pkg.toLowerCase(Locale.US);
-        for (String n : CHAT_ESSENTIAL_NEEDLES) {
-            if (low.contains(n)) return true;
-        }
+        for (String n : CHAT_ESSENTIAL_NEEDLES) if (low.contains(n)) return true;
         return false;
+    }
+
+    public static boolean isAutoUpdatePkg(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return false;
+        String low = pkg.toLowerCase(Locale.US);
+        for (String n : AUTO_UPDATE_NEEDLES) if (low.equals(n) || low.contains(n)) return true;
+        return false;
+    }
+
+    public static String hashPin(String pin) {
+        if (pin == null || pin.trim().isEmpty()) return "";
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] dig = md.digest(("kemet_pin_salt:" + pin.trim()).getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : dig) sb.append(String.format("%02x", b & 0xFF));
+            return sb.toString();
+        } catch (Exception e) {
+            return String.valueOf(("kemet_pin_salt:" + pin.trim()).hashCode());
+        }
+    }
+
+    public boolean hasPinLock() { return pinHash != null && !pinHash.isEmpty(); }
+    public boolean verifyPin(String pin) { return !hasPinLock() || hashPin(pin).equals(pinHash); }
+
+    public int getDailyBudgetAllowanceMB() {
+        if (!monthlyBudgetEnabled || monthlyBudgetGB <= 0) return 0;
+        int days = Math.max(1, monthlyCycleDays);
+        return Math.max(50, (monthlyBudgetGB * 1024) / days);
+    }
+
+    public boolean isOverDailyGlobalBudget() {
+        int allowMB = getDailyBudgetAllowanceMB();
+        if (allowMB <= 0) return false;
+        return getTotalTodayBytes() >= (long) allowMB * 1024L * 1024L;
+    }
+
+    /** True if current local hour falls inside the configured Auto-Schedule window (#2). */
+    public boolean isInsideScheduleWindow() {
+        if (!scheduleEnabled) return false;
+        int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
+        int start = Math.max(0, Math.min(23, scheduleStartHour));
+        int end = Math.max(0, Math.min(23, scheduleEndHour));
+        if (start == end) return true;
+        if (start < end) return hr >= start && hr < end;
+        return hr >= start || hr < end; // wraps midnight e.g. 23 -> 7
     }
 
     private synchronized void checkMidnightReset() {
@@ -192,6 +268,25 @@ public final class RuleStore {
         defaultThrottleKBps = Math.max(100, sp.getInt("defaultThrottleKBps", 100));
         activeProfile = sp.getString("activeProfile", "custom");
 
+        monthlyBudgetEnabled = sp.getBoolean("monthlyBudgetEnabled", false);
+        monthlyBudgetGB = Math.max(1, sp.getInt("monthlyBudgetGB", 15));
+        monthlyCycleDays = Math.max(1, sp.getInt("monthlyCycleDays", 30));
+        scheduleEnabled = sp.getBoolean("scheduleEnabled", false);
+        scheduleStartHour = sp.getInt("scheduleStartHour", 0);
+        scheduleEndHour = sp.getInt("scheduleEndHour", 7);
+        pinHash = sp.getString("pinHash", "");
+        blockAutoUpdatesMobile = sp.getBoolean("blockAutoUpdatesMobile", true);
+
+        customBlockedDomains.clear();
+        try {
+            JSONArray da = new JSONArray(sp.getString("custom_domains_json", "[]"));
+            for (int i = 0; i < da.length(); i++) {
+                String d = AdBlockList.normalizeDomain(da.optString(i, ""));
+                if (!d.isEmpty()) customBlockedDomains.add(d);
+            }
+        } catch (Exception ignored) {}
+        AdBlockList.setCustomDomains(customBlockedDomains);
+
         rules.clear();
         try {
             JSONObject rj = new JSONObject(sp.getString("rules_json", "{}"));
@@ -222,6 +317,8 @@ public final class RuleStore {
     }
 
     public synchronized void saveSettings() {
+        JSONArray da = new JSONArray();
+        for (String d : customBlockedDomains) da.put(d);
         sp.edit()
             .putBoolean("mobileDataOnly", mobileDataOnly)
             .putBoolean("screenOffBlock", screenOffBlock)
@@ -236,6 +333,15 @@ public final class RuleStore {
             .putBoolean("autoStartBoot", autoStartBoot)
             .putInt("defaultThrottleKBps", Math.max(100, defaultThrottleKBps))
             .putString("activeProfile", activeProfile != null ? activeProfile : "custom")
+            .putBoolean("monthlyBudgetEnabled", monthlyBudgetEnabled)
+            .putInt("monthlyBudgetGB", Math.max(1, monthlyBudgetGB))
+            .putInt("monthlyCycleDays", Math.max(1, monthlyCycleDays))
+            .putBoolean("scheduleEnabled", scheduleEnabled)
+            .putInt("scheduleStartHour", Math.max(0, Math.min(23, scheduleStartHour)))
+            .putInt("scheduleEndHour", Math.max(0, Math.min(23, scheduleEndHour)))
+            .putString("pinHash", pinHash != null ? pinHash : "")
+            .putBoolean("blockAutoUpdatesMobile", blockAutoUpdatesMobile)
+            .putString("custom_domains_json", da.toString())
             .apply();
     }
 
@@ -253,9 +359,7 @@ public final class RuleStore {
         JSONObject sj = new JSONObject();
         for (Map.Entry<String, AtomicLong> e : todayBytesByPkg.entrySet()) {
             long v = e.getValue().get();
-            if (v > 0) {
-                try { sj.put(e.getKey(), v); } catch (Exception ignored) {}
-            }
+            if (v > 0) { try { sj.put(e.getKey(), v); } catch (Exception ignored) {} }
         }
         sp.edit()
             .putString("stats_date", statsDate)
@@ -267,10 +371,125 @@ public final class RuleStore {
             .apply();
     }
 
-    public AppRule getRule(String pkg) {
-        if (pkg == null) return null;
-        return rules.get(pkg);
+    public synchronized boolean addCustomDomain(String raw) {
+        String clean = AdBlockList.normalizeDomain(raw);
+        if (clean.isEmpty() || !clean.contains(".")) return false;
+        customBlockedDomains.add(clean);
+        AdBlockList.setCustomDomains(customBlockedDomains);
+        saveSettings();
+        return true;
     }
+
+    public synchronized void removeCustomDomain(String raw) {
+        String clean = AdBlockList.normalizeDomain(raw);
+        customBlockedDomains.remove(clean);
+        AdBlockList.setCustomDomains(customBlockedDomains);
+        saveSettings();
+    }
+
+    public Set<String> getCustomDomains() {
+        return new HashSet<>(customBlockedDomains);
+    }
+
+    /** Export entire configuration as portable JSON backup (#6) for Oppo <-> Samsung sync! */
+    public synchronized String exportConfigJson() {
+        JSONObject root = new JSONObject();
+        try {
+            root.put("app", "kemet-data-control");
+            root.put("version", 3);
+            JSONObject g = new JSONObject();
+            g.put("mobileDataOnly", mobileDataOnly);
+            g.put("screenOffBlock", screenOffBlock);
+            g.put("strictBackgroundLock", strictBackgroundLock);
+            g.put("force180pSocial", force180pSocial);
+            g.put("fullDeviceMode", fullDeviceMode);
+            g.put("statusBarSpeedMeter", statusBarSpeedMeter);
+            g.put("thiefAlertEnabled", thiefAlertEnabled);
+            g.put("thiefThresholdMB", thiefThresholdMB);
+            g.put("blockQuic", blockQuic);
+            g.put("blockAdsDns", blockAdsDns);
+            g.put("autoStartBoot", autoStartBoot);
+            g.put("defaultThrottleKBps", defaultThrottleKBps);
+            g.put("activeProfile", activeProfile);
+            g.put("monthlyBudgetEnabled", monthlyBudgetEnabled);
+            g.put("monthlyBudgetGB", monthlyBudgetGB);
+            g.put("monthlyCycleDays", monthlyCycleDays);
+            g.put("scheduleEnabled", scheduleEnabled);
+            g.put("scheduleStartHour", scheduleStartHour);
+            g.put("scheduleEndHour", scheduleEndHour);
+            g.put("blockAutoUpdatesMobile", blockAutoUpdatesMobile);
+            root.put("settings", g);
+
+            JSONArray da = new JSONArray();
+            for (String d : customBlockedDomains) da.put(d);
+            root.put("customDomains", da);
+
+            JSONObject rj = new JSONObject();
+            for (Map.Entry<String, AppRule> e : rules.entrySet()) {
+                if (e.getValue().isManaged()) rj.put(e.getKey(), e.getValue().toJson());
+            }
+            root.put("rules", rj);
+        } catch (Exception ignored) {}
+        return root.toString();
+    }
+
+    /** Import portable JSON backup (#6); returns number of restored app rules or -1 on invalid JSON. */
+    public synchronized int importConfigJson(String jsonStr) {
+        try {
+            JSONObject root = new JSONObject(jsonStr);
+            if (!"kemet-data-control".equals(root.optString("app"))) return -1;
+            JSONObject g = root.optJSONObject("settings");
+            if (g != null) {
+                mobileDataOnly = g.optBoolean("mobileDataOnly", mobileDataOnly);
+                screenOffBlock = g.optBoolean("screenOffBlock", screenOffBlock);
+                strictBackgroundLock = g.optBoolean("strictBackgroundLock", strictBackgroundLock);
+                force180pSocial = g.optBoolean("force180pSocial", force180pSocial);
+                fullDeviceMode = g.optBoolean("fullDeviceMode", fullDeviceMode);
+                statusBarSpeedMeter = g.optBoolean("statusBarSpeedMeter", statusBarSpeedMeter);
+                thiefAlertEnabled = g.optBoolean("thiefAlertEnabled", thiefAlertEnabled);
+                thiefThresholdMB = Math.max(2, g.optInt("thiefThresholdMB", thiefThresholdMB));
+                blockQuic = g.optBoolean("blockQuic", blockQuic);
+                blockAdsDns = g.optBoolean("blockAdsDns", blockAdsDns);
+                autoStartBoot = g.optBoolean("autoStartBoot", autoStartBoot);
+                defaultThrottleKBps = Math.max(100, g.optInt("defaultThrottleKBps", defaultThrottleKBps));
+                activeProfile = g.optString("activeProfile", activeProfile);
+                monthlyBudgetEnabled = g.optBoolean("monthlyBudgetEnabled", monthlyBudgetEnabled);
+                monthlyBudgetGB = Math.max(1, g.optInt("monthlyBudgetGB", monthlyBudgetGB));
+                monthlyCycleDays = Math.max(1, g.optInt("monthlyCycleDays", monthlyCycleDays));
+                scheduleEnabled = g.optBoolean("scheduleEnabled", scheduleEnabled);
+                scheduleStartHour = g.optInt("scheduleStartHour", scheduleStartHour);
+                scheduleEndHour = g.optInt("scheduleEndHour", scheduleEndHour);
+                blockAutoUpdatesMobile = g.optBoolean("blockAutoUpdatesMobile", blockAutoUpdatesMobile);
+            }
+            JSONArray da = root.optJSONArray("customDomains");
+            if (da != null) {
+                customBlockedDomains.clear();
+                for (int i = 0; i < da.length(); i++) {
+                    String d = AdBlockList.normalizeDomain(da.optString(i, ""));
+                    if (!d.isEmpty()) customBlockedDomains.add(d);
+                }
+                AdBlockList.setCustomDomains(customBlockedDomains);
+            }
+            JSONObject rj = root.optJSONObject("rules");
+            int count = 0;
+            if (rj != null) {
+                rules.clear();
+                Iterator<String> it = rj.keys();
+                while (it.hasNext()) {
+                    String pkg = it.next();
+                    AppRule r = AppRule.fromJson(pkg, rj.optJSONObject(pkg));
+                    if (r.isManaged()) { rules.put(pkg, r); count++; }
+                }
+            }
+            saveSettings();
+            saveRules();
+            return count;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    public AppRule getRule(String pkg) { return pkg != null ? rules.get(pkg) : null; }
 
     public void setRule(String pkg, String mode, int limitKBps, int dailyCapMB, String onCapAction, boolean exemptBgLock) {
         if (pkg == null || pkg.isEmpty()) return;
@@ -281,11 +500,8 @@ public final class RuleStore {
         r.dailyCapMB = Math.max(0, dailyCapMB);
         r.onCapAction = onCapAction != null ? onCapAction : CAP_ACTION_THROTTLE_100;
         r.exemptBgLock = exemptBgLock;
-        if (r.isManaged()) {
-            rules.put(pkg, r);
-        } else {
-            rules.remove(pkg);
-        }
+        if (r.isManaged()) rules.put(pkg, r);
+        else rules.remove(pkg);
         saveRules();
     }
 
@@ -304,17 +520,18 @@ public final class RuleStore {
 
     public int getFrozenCount() {
         int c = 0;
-        for (AppRule r : rules.values()) {
-            if (MODE_FROZEN.equals(r.mode)) c++;
-        }
+        for (AppRule r : rules.values()) if (MODE_FROZEN.equals(r.mode)) c++;
         return c;
     }
 
-    public Map<String, AppRule> getAllRulesSnapshot() {
-        return new HashMap<>(rules);
+    public int getBlockedCount() {
+        int c = 0;
+        for (AppRule r : rules.values()) if (MODE_BLOCK.equals(r.mode)) c++;
+        return c;
     }
 
-    /** Record transferred bytes; returns 80 or 100 for quota alert. */
+    public Map<String, AppRule> getAllRulesSnapshot() { return new HashMap<>(rules); }
+
     public int recordBytes(String pkg, int bytes) {
         if (bytes <= 0) return 0;
         checkMidnightReset();
@@ -336,7 +553,6 @@ public final class RuleStore {
         return 0;
     }
 
-    /** Track background bytes for thief alert (#3); returns MB consumed in bg if alert should fire now, else 0. */
     public double recordBackgroundBytes(String pkg, int bytes) {
         if (!thiefAlertEnabled || bytes <= 0 || pkg == null || pkg.isEmpty()) return 0.0;
         checkMidnightReset();
@@ -353,18 +569,8 @@ public final class RuleStore {
         return 0.0;
     }
 
-    public long getTodayBytes(String pkg) {
-        checkMidnightReset();
-        AtomicLong a = todayBytesByPkg.get(pkg);
-        return a != null ? a.get() : 0L;
-    }
-
-    public long getBackgroundBytes(String pkg) {
-        checkMidnightReset();
-        AtomicLong a = bgBytesByPkg.get(pkg);
-        return a != null ? a.get() : 0L;
-    }
-
+    public long getTodayBytes(String pkg) { checkMidnightReset(); AtomicLong a = todayBytesByPkg.get(pkg); return a != null ? a.get() : 0L; }
+    public long getBackgroundBytes(String pkg) { checkMidnightReset(); AtomicLong a = bgBytesByPkg.get(pkg); return a != null ? a.get() : 0L; }
     public long getTotalTodayBytes() { checkMidnightReset(); return totalTodayBytes.get(); }
     public void incBlockedAds() { checkMidnightReset(); blockedAdsCount.incrementAndGet(); }
     public long getBlockedAdsCount() { checkMidnightReset(); return blockedAdsCount.get(); }
@@ -373,15 +579,8 @@ public final class RuleStore {
     public void incBlockedBg() { checkMidnightReset(); blockedBgCount.incrementAndGet(); }
     public long getBlockedBgCount() { checkMidnightReset(); return blockedBgCount.get(); }
 
-    public void updateLiveSpeed(String pkg, long kbps) {
-        if (pkg != null) liveKBpsByPkg.put(pkg, Math.max(0L, kbps));
-    }
-
-    public long getLiveKBps(String pkg) {
-        Long v = liveKBpsByPkg.get(pkg);
-        return v != null ? v : 0L;
-    }
-
+    public void updateLiveSpeed(String pkg, long kbps) { if (pkg != null) liveKBpsByPkg.put(pkg, Math.max(0L, kbps)); }
+    public long getLiveKBps(String pkg) { Long v = liveKBpsByPkg.get(pkg); return v != null ? v : 0L; }
     public void setTotalLiveKBps(long kbps) { this.totalLiveKBps = Math.max(0L, kbps); }
     public long getTotalLiveKBps() { return totalLiveKBps; }
 
@@ -391,7 +590,6 @@ public final class RuleStore {
         return getTodayBytes(pkg) >= (long) r.dailyCapMB * 1024L * 1024L;
     }
 
-    /** Apply 1-tap Smart Profiles (#4) & Presets! */
     public int applyProfile(String profileId, Set<String> installedPkgs) {
         int count = 0;
         activeProfile = profileId;
@@ -406,120 +604,47 @@ public final class RuleStore {
             saveRules();
             return 0;
         }
-
         if ("work".equals(profileId)) {
-            // 💼 ملف الشغل والخروج: باقة الموبايل فقط + قفل الخلفية الصارم + سوشيال 100K + واتساب مستثنى
-            mobileDataOnly = true;
-            strictBackgroundLock = true;
-            screenOffBlock = true;
-            force180pSocial = false;
-            fullDeviceMode = true;
-            blockAdsDns = true;
-            blockQuic = true;
+            mobileDataOnly = true; strictBackgroundLock = true; screenOffBlock = true;
+            force180pSocial = false; fullDeviceMode = true; blockAdsDns = true; blockQuic = true;
             defaultThrottleKBps = 100;
             for (String pkg : installedPkgs) {
-                if (isSocialOrBrowserPkg(pkg)) {
-                    setRule(pkg, MODE_THROTTLE, 100, 150, CAP_ACTION_THROTTLE_100, false);
-                    count++;
-                } else if (isChatPkg(pkg)) {
-                    setRule(pkg, MODE_THROTTLE, 150, 0, CAP_ACTION_THROTTLE_100, true);
-                    count++;
-                }
+                if (isSocialOrBrowserPkg(pkg)) { setRule(pkg, MODE_THROTTLE, 100, 150, CAP_ACTION_THROTTLE_100, false); count++; }
+                else if (isChatPkg(pkg)) { setRule(pkg, MODE_THROTTLE, 150, 0, CAP_ACTION_THROTTLE_100, true); count++; }
             }
-            saveSettings();
-            return count;
+            saveSettings(); return count;
         }
-
         if ("kids".equals(profileId)) {
-            // 👶 ملف الأطفال على التابلت: 180p للفيديو والسوشيال + مانع إعلانات + شغال على الواي فاي والباقة!
-            mobileDataOnly = false;
-            strictBackgroundLock = true;
-            screenOffBlock = true;
-            force180pSocial = true;
-            fullDeviceMode = true;
-            blockAdsDns = true;
-            blockQuic = true;
+            mobileDataOnly = false; strictBackgroundLock = true; screenOffBlock = true;
+            force180pSocial = true; fullDeviceMode = true; blockAdsDns = true; blockQuic = true;
             defaultThrottleKBps = 100;
             for (String pkg : installedPkgs) {
-                if (isSocialOrBrowserPkg(pkg)) {
-                    setRule(pkg, MODE_VIDEO_180P, VIDEO_180P_KBPS, 150, CAP_ACTION_THROTTLE_100, false);
-                    count++;
-                }
+                if (isSocialOrBrowserPkg(pkg)) { setRule(pkg, MODE_VIDEO_180P, VIDEO_180P_KBPS, 150, CAP_ACTION_THROTTLE_100, false); count++; }
             }
-            saveSettings();
-            return count;
+            saveSettings(); return count;
         }
-
         if ("travel".equals(profileId) || "end_of_month".equals(profileId)) {
-            // ✈️ ملف السفر / آخر الشهر (توفير قصوى على كامل الجهاز + 180p + 100K + قفل خلفي صارم)
-            mobileDataOnly = true;
-            strictBackgroundLock = true;
-            screenOffBlock = true;
-            force180pSocial = true;
-            fullDeviceMode = true;
-            blockAdsDns = true;
-            blockQuic = true;
+            mobileDataOnly = true; strictBackgroundLock = true; screenOffBlock = true;
+            force180pSocial = true; fullDeviceMode = true; blockAdsDns = true; blockQuic = true;
             defaultThrottleKBps = 100;
             for (String pkg : installedPkgs) {
-                if (isSocialOrBrowserPkg(pkg)) {
-                    setRule(pkg, MODE_VIDEO_180P, VIDEO_180P_KBPS, 100, CAP_ACTION_THROTTLE_100, false);
-                    count++;
-                } else if (isChatPkg(pkg)) {
-                    setRule(pkg, MODE_THROTTLE, 100, 0, CAP_ACTION_THROTTLE_100, true);
-                    count++;
-                }
+                if (isSocialOrBrowserPkg(pkg)) { setRule(pkg, MODE_VIDEO_180P, VIDEO_180P_KBPS, 100, CAP_ACTION_THROTTLE_100, false); count++; }
+                else if (isChatPkg(pkg)) { setRule(pkg, MODE_THROTTLE, 100, 0, CAP_ACTION_THROTTLE_100, true); count++; }
             }
-            saveSettings();
-            return count;
+            saveSettings(); return count;
         }
-
         if ("home".equals(profileId)) {
-            // 🏠 ملف البيت: سرعة مفتوحة مع استمرار مانع الإعلانات DNS فقط
-            mobileDataOnly = false;
-            strictBackgroundLock = false;
-            screenOffBlock = false;
-            force180pSocial = false;
-            fullDeviceMode = true;
-            blockAdsDns = true;
-            blockQuic = false;
-            rules.clear();
-            saveSettings();
-            saveRules();
-            return installedPkgs.size();
+            mobileDataOnly = false; strictBackgroundLock = false; screenOffBlock = false;
+            force180pSocial = false; fullDeviceMode = true; blockAdsDns = true; blockQuic = false;
+            rules.clear(); saveSettings(); saveRules(); return installedPkgs.size();
         }
-
         if ("video_180p_all".equals(profileId)) {
-            // 🎬 إجبار 180p لجميع برامج السوشيال والمتصفحات فورًا
-            force180pSocial = true;
-            blockQuic = true;
+            force180pSocial = true; blockQuic = true;
             for (String pkg : installedPkgs) {
-                if (isSocialOrBrowserPkg(pkg)) {
-                    setRule(pkg, MODE_VIDEO_180P, VIDEO_180P_KBPS, 0, CAP_ACTION_THROTTLE_100, false);
-                    count++;
-                }
+                if (isSocialOrBrowserPkg(pkg)) { setRule(pkg, MODE_VIDEO_180P, VIDEO_180P_KBPS, 0, CAP_ACTION_THROTTLE_100, false); count++; }
             }
-            saveSettings();
-            return count;
+            saveSettings(); return count;
         }
-
-        if ("balanced".equals(profileId)) {
-            mobileDataOnly = true;
-            strictBackgroundLock = false;
-            force180pSocial = false;
-            fullDeviceMode = false;
-            for (String pkg : installedPkgs) {
-                if (isSocialOrBrowserPkg(pkg)) {
-                    setRule(pkg, MODE_THROTTLE, 150, 250, CAP_ACTION_THROTTLE_100, false);
-                    count++;
-                } else if (isChatPkg(pkg)) {
-                    setRule(pkg, MODE_THROTTLE, 200, 0, CAP_ACTION_THROTTLE_100, true);
-                    count++;
-                }
-            }
-            saveSettings();
-            return count;
-        }
-
         return count;
     }
 }

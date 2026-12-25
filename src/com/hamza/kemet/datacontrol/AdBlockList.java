@@ -1,9 +1,15 @@
 package com.hamza.kemet.datacontrol;
 
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+
 /**
- * Lightweight curated DNS Ad, Tracker & Heavy Telemetry Blocker.
- * Blocks ad networks and heavy tracking beacons that silently waste 20-35% of mobile data,
- * while NEVER blocking core app login, video playback, or messaging domains.
+ * Curated DNS Ad/Tracker Blocker + User Custom Domain Blocker (v3.0).
+ * Blocks ads/trackers AND any user-added custom domain (e.g. distracting or kids-unsafe sites)
+ * locally with instant NXDOMAIN — zero external server, zero latency.
  */
 public final class AdBlockList {
     private static final String[] BLOCKED_SUFFIXES = new String[] {
@@ -63,12 +69,47 @@ public final class AdBlockList {
         "yandexadexchange.net"
     };
 
+    private static final Set<String> CUSTOM_DOMAINS = Collections.newSetFromMap(new ConcurrentHashMap<>());
+
     private AdBlockList() {}
+
+    public static void setCustomDomains(Set<String> domains) {
+        CUSTOM_DOMAINS.clear();
+        if (domains == null) return;
+        for (String raw : domains) {
+            String clean = normalizeDomain(raw);
+            if (!clean.isEmpty()) CUSTOM_DOMAINS.add(clean);
+        }
+    }
+
+    public static String normalizeDomain(String raw) {
+        if (raw == null) return "";
+        String d = raw.trim().toLowerCase(Locale.US);
+        if (d.startsWith("http://")) d = d.substring(7);
+        if (d.startsWith("https://")) d = d.substring(8);
+        int slash = d.indexOf('/');
+        if (slash >= 0) d = d.substring(0, slash);
+        if (d.startsWith("www.")) d = d.substring(4);
+        while (d.endsWith(".")) d = d.substring(0, d.length() - 1);
+        return d;
+    }
+
+    public static Set<String> getCustomDomainsSnapshot() {
+        return new HashSet<>(CUSTOM_DOMAINS);
+    }
+
+    public static boolean isCustomBlocked(String domain) {
+        if (domain == null || domain.isEmpty() || CUSTOM_DOMAINS.isEmpty()) return false;
+        String d = normalizeDomain(domain);
+        for (String s : CUSTOM_DOMAINS) {
+            if (d.equals(s) || d.endsWith("." + s)) return true;
+        }
+        return false;
+    }
 
     public static boolean isBlocked(String domain) {
         if (domain == null || domain.isEmpty()) return false;
-        String d = domain.toLowerCase();
-        if (d.endsWith(".")) d = d.substring(0, d.length() - 1);
+        String d = normalizeDomain(domain);
         for (String s : BLOCKED_SUFFIXES) {
             if (d.equals(s) || d.endsWith("." + s)) return true;
         }

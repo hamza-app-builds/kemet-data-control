@@ -1,0 +1,640 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>محبس الداتا — Kemet Data Control</title>
+  <style>
+    :root {
+      --bg: #070d19;
+      --card: #101a2e;
+      --card2: #16233d;
+      --border: #223557;
+      --gold: #f5b430;
+      --gold2: #ffd978;
+      --green: #10b981;
+      --cyan: #38bdf8;
+      --orange: #f97316;
+      --red: #ef4444;
+      --purple: #a855f7;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0; padding: 0; background: var(--bg); color: var(--text);
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      padding-bottom: 78px;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; padding: 12px; }
+    .hero {
+      background: linear-gradient(135deg, #0f1c36 0%, #172748 55%, #1d2438 100%);
+      border: 1px solid rgba(245, 180, 48, 0.35);
+      border-radius: 18px; padding: 16px; margin-bottom: 12px;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.38);
+    }
+    .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-icon {
+      width: 44px; height: 44px; border-radius: 12px;
+      background: linear-gradient(135deg, #f5b430, #d97706);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px; color: #070d19; font-weight: 900;
+    }
+    .brand h1 { margin: 0; font-size: 1.18rem; color: var(--gold2); }
+    .brand p { margin: 2px 0 0; font-size: 0.78rem; color: var(--muted); }
+    .power-btn {
+      border: none; border-radius: 999px; padding: 11px 20px;
+      font-weight: 800; font-size: 0.95rem; cursor: pointer;
+      display: inline-flex; align-items: center; gap: 8px;
+      transition: transform 0.12s ease, opacity 0.15s ease;
+    }
+    .power-btn:active { transform: scale(0.96); }
+    .power-btn.off { background: linear-gradient(135deg, #10b981, #059669); color: #fff; box-shadow: 0 4px 16px rgba(16,185,129,.35); }
+    .power-btn.on { background: linear-gradient(135deg, #ef4444, #dc2626); color: #fff; box-shadow: 0 4px 16px rgba(239,68,68,.35); }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 6px; margin-top: 10px;
+      padding: 5px 12px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
+      background: rgba(148, 163, 184, 0.14); color: var(--muted);
+    }
+    .status-pill.active { background: rgba(16, 185, 129, 0.18); color: #34d399; border: 1px solid rgba(16,185,129,.35); }
+    .status-pill.wifi { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56,189,248,.35); }
+    .stats-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px;
+    }
+    @media (max-width: 560px) { .stats-grid { grid-template-columns: repeat(2, 1fr); } }
+    .stat-box {
+      background: rgba(7, 13, 25, 0.65); border: 1px solid var(--border);
+      border-radius: 12px; padding: 10px 8px; text-align: center;
+    }
+    .stat-val { font-size: 1.05rem; font-weight: 900; color: var(--gold2); }
+    .stat-lbl { font-size: 0.72rem; color: var(--muted); margin-top: 2px; }
+
+    .presets {
+      display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 10px; scrollbar-width: none;
+    }
+    .presets::-webkit-scrollbar { display: none; }
+    .preset-btn {
+      flex: 0 0 auto; background: var(--card); border: 1px solid var(--border);
+      color: var(--text); border-radius: 12px; padding: 9px 13px;
+      font-size: 0.82rem; font-weight: 700; cursor: pointer;
+    }
+    .preset-btn.hot { border-color: rgba(245,180,48,.55); background: rgba(245,180,48,.12); color: var(--gold2); }
+    .preset-btn:active { transform: scale(0.97); }
+
+    .search-row { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .search-inp {
+      flex: 1; min-width: 180px; background: var(--card); border: 1px solid var(--border);
+      color: var(--text); border-radius: 12px; padding: 10px 14px; font-size: 0.9rem; outline: none;
+    }
+    .search-inp:focus { border-color: var(--gold); }
+    .chip {
+      background: var(--card); border: 1px solid var(--border); color: var(--muted);
+      border-radius: 10px; padding: 8px 12px; font-size: 0.8rem; font-weight: 700; cursor: pointer;
+    }
+    .chip.active { background: rgba(245,180,48,.18); color: var(--gold2); border-color: var(--gold); }
+
+    .app-list { display: grid; grid-template-columns: 1fr; gap: 9px; }
+    @media (min-width: 720px) { .app-list { grid-template-columns: repeat(2, 1fr); } }
+    .app-card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 11px;
+    }
+    .app-card.managed { border-color: rgba(245, 180, 48, 0.55); background: linear-gradient(180deg, #132038, #0f192d); }
+    .app-head { display: flex; align-items: center; gap: 10px; }
+    .app-ico { width: 40px; height: 40px; border-radius: 10px; background: #1e293b; object-fit: cover; flex-shrink: 0; }
+    .app-meta { flex: 1; min-width: 0; }
+    .app-name { font-weight: 800; font-size: 0.92rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .app-sub { font-size: 0.72rem; color: var(--muted); display: flex; gap: 8px; flex-wrap: wrap; margin-top: 2px; }
+    .badge {
+      padding: 2px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 800;
+    }
+    .b-open { background: rgba(16,185,129,.15); color: #34d399; }
+    .b-100 { background: rgba(168,85,247,.22); color: #d8b4fe; }
+    .b-mid { background: rgba(245,158,11,.2); color: #fcd34d; }
+    .b-fg { background: rgba(56,189,248,.18); color: #7dd3fc; }
+    .b-blk { background: rgba(239,68,68,.2); color: #fca5a5; }
+
+    .quick-pills { display: flex; gap: 5px; margin-top: 9px; flex-wrap: wrap; }
+    .qpill {
+      border: 1px solid var(--border); background: rgba(7,13,25,.6); color: var(--muted);
+      border-radius: 8px; padding: 5px 8px; font-size: 0.73rem; font-weight: 700; cursor: pointer;
+    }
+    .qpill.sel { background: var(--gold); color: #070d19; border-color: var(--gold); }
+    .qpill.cfg { margin-inline-start: auto; color: var(--cyan); border-color: rgba(56,189,248,.35); }
+
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 15px; padding: 14px; margin-bottom: 10px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 0.98rem; color: var(--gold2); }
+    .toggle-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 10px 0; border-bottom: 1px solid rgba(34,53,87,.65);
+    }
+    .toggle-row:last-child { border-bottom: none; }
+    .toggle-title { font-weight: 700; font-size: 0.9rem; }
+    .toggle-desc { font-size: 0.75rem; color: var(--muted); margin-top: 2px; }
+    .sw { position: relative; width: 48px; height: 26px; flex-shrink: 0; }
+    .sw input { opacity: 0; width: 0; height: 0; }
+    .sw span {
+      position: absolute; inset: 0; background: #334155; border-radius: 999px; cursor: pointer; transition: .2s;
+    }
+    .sw span:before {
+      content: ""; position: absolute; width: 20px; height: 20px; top: 3px; right: 3px;
+      background: #fff; border-radius: 50%; transition: .2s;
+    }
+    .sw input:checked + span { background: var(--green); }
+    .sw input:checked + span:before { transform: translateX(-22px); }
+
+    .btn-sec {
+      width: 100%; background: var(--card2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 12px; padding: 11px; font-weight: 700; font-size: 0.88rem; cursor: pointer; margin-top: 8px;
+    }
+    .btn-gold {
+      width: 100%; background: linear-gradient(135deg, #f5b430, #d97706); border: none; color: #070d19;
+      border-radius: 12px; padding: 12px; font-weight: 900; font-size: 0.95rem; cursor: pointer;
+    }
+
+    .nav {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 64px;
+      background: #0b1324; border-top: 1px solid var(--border);
+      display: flex; justify-content: space-around; align-items: center; z-index: 40;
+    }
+    .nav button {
+      background: none; border: none; color: var(--muted); font-weight: 700; font-size: 0.78rem;
+      display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; padding: 6px 14px;
+    }
+    .nav button.active { color: var(--gold2); }
+    .nav .ico { font-size: 1.25rem; }
+
+    .modal-bg {
+      position: fixed; inset: 0; background: rgba(0,0,0,.72); z-index: 90;
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: 100%; max-width: 560px; background: #0e182c; border-top: 2px solid var(--gold);
+      border-radius: 20px 20px 0 0; padding: 18px; max-height: 88vh; overflow-y: auto;
+    }
+    .modal h3 { margin: 0 0 12px; color: var(--gold2); font-size: 1.05rem; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 5px; font-weight: 700; }
+    .field select, .field input[type="number"] {
+      width: 100%; background: #070d19; border: 1px solid var(--border); color: var(--text);
+      border-radius: 10px; padding: 10px; font-size: 0.9rem;
+    }
+    .range-val { font-size: 1.1rem; font-weight: 900; color: var(--gold2); text-align: center; margin: 4px 0; }
+    input[type="range"] { width: 100%; accent-color: var(--gold); }
+    .toast {
+      position: fixed; top: 14px; left: 50%; transform: translateX(-50%);
+      background: #14223d; border: 1px solid var(--gold); color: var(--gold2);
+      padding: 10px 18px; border-radius: 999px; font-weight: 800; font-size: 0.85rem;
+      z-index: 120; display: none; box-shadow: 0 8px 24px rgba(0,0,0,.5);
+    }
+    .bar-bg { height: 8px; background: #1e293b; border-radius: 999px; overflow: hidden; margin-top: 5px; }
+    .bar-fill { height: 100%; background: linear-gradient(90deg, #10b981, #f5b430); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+  <div class="wrap">
+    <!-- Hero Control Panel -->
+    <div class="hero">
+      <div class="hero-top">
+        <div class="brand">
+          <div class="brand-icon">🛡️</div>
+          <div>
+            <h1>محبس الداتا <span style="font-size:.75rem;color:#94a3b8">v1.0</span></h1>
+            <p>تحكم ذكي في سرعة وحصة كل برنامج · يبدأ من 100 KB/s بدون روت</p>
+          </div>
+        </div>
+        <button id="powerBtn" class="power-btn off" onclick="toggleVpn()">▶ تشغيل المحبس</button>
+      </div>
+      <div id="statusPill" class="status-pill">⚪ المحبس متوقف — اختار التطبيقات وشغّله بضغطة زر</div>
+      <div class="stats-grid">
+        <div class="stat-box"><div id="stSpeed" class="stat-val">0 KB/s</div><div class="stat-lbl">السرعة الحية</div></div>
+        <div class="stat-box"><div id="stToday" class="stat-val">0.0 MB</div><div class="stat-lbl">استهلاك اليوم</div></div>
+        <div class="stat-box"><div id="stManaged" class="stat-val">0</div><div class="stat-lbl">تطبيقات محكومة</div></div>
+        <div class="stat-box"><div id="stAds" class="stat-val">0</div><div class="stat-lbl">إعلانات محجوبة</div></div>
+      </div>
+    </div>
+
+    <!-- TAB 1: APPS -->
+    <div id="tabApps">
+      <div class="presets">
+        <button class="preset-btn hot" onclick="runPreset('end_of_month')">🔥 وضع آخر الشهر (100 KB/s)</button>
+        <button class="preset-btn" onclick="runPreset('balanced')">⚖️ توازن ذكي (150–250K)</button>
+        <button class="preset-btn" onclick="runPreset('foreground_saver')">🌙 وقت الفتح فقط</button>
+        <button class="preset-btn" onclick="runPreset('clear_all')">♻️ فتح الكل</button>
+      </div>
+
+      <div class="search-row">
+        <input id="searchInp" class="search-inp" type="text" placeholder="🔍 ابحث عن تطبيق (فيسبوك، تيك توك، يوتيوب...)" oninput="renderApps()" />
+        <button id="fAll" class="chip active" onclick="setFilter('all')">الكل</button>
+        <button id="fManaged" class="chip" onclick="setFilter('managed')">المحكومة</button>
+        <button id="fSys" class="chip" onclick="toggleSystemApps()">تطبيقات النظام</button>
+      </div>
+
+      <div id="appList" class="app-list">
+        <div class="card" style="text-align:center;color:#94a3b8">⏳ جاري قراءة تطبيقات الجهاز...</div>
+      </div>
+    </div>
+
+    <!-- TAB 2: SMART SETTINGS -->
+    <div id="tabSettings" class="hidden">
+      <div class="card">
+        <h2>⚙️ خيارات التوفير الذكي</h2>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">📶 العمل على باقة الموبايل فقط</div>
+            <div class="toggle-desc">يشتغل تلقائيًا على 4G/5G ويوقف مؤقتًا لما تتصل بالواي فاي (اقفله لو عاوز توفر باقة الواي فاي كمان)</div>
+          </div>
+          <label class="sw"><input id="swMobileOnly" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">🌙 إيقاف سحب الخلفية عند قفل الشاشة</div>
+            <div class="toggle-desc">أول ما تقفل شاشة الموبايل أو التابلت يمنع التطبيقات المحكومة من سحب أي داتا في الخلفية</div>
+          </div>
+          <label class="sw"><input id="swScreenOff" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">🎬 تثبيت جودة الفيديو (منع QUIC UDP/443)</div>
+            <div class="toggle-desc">يجبر يوتيوب وتيك توك وكروم يشتغلوا على TCP عشان يلتزموا بدقة بسرعة الـ 100 KB/s بدون هروب</div>
+          </div>
+          <label class="sw"><input id="swQuic" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">🛡️ مانع الإعلانات والـ Trackers (DNS محلي)</div>
+            <div class="toggle-desc">يمنع تحميل إعلانات التطبيقات وبيوفّر 20%–35% إضافية من الباقة بدون أي سيرفر خارجي</div>
+          </div>
+          <label class="sw"><input id="swAds" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <div class="toggle-title">🔄 التشغيل التلقائي عند إعادة تشغيل الجهاز</div>
+            <div class="toggle-desc">يشغّل محبس الداتا تلقائيًا بعد عمل Restart للموبايل أو التابلت</div>
+          </div>
+          <label class="sw"><input id="swBoot" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="field" style="margin-top:12px">
+          <label>🎚️ درجة التخفيف الافتراضية (تبدأ من 100 KB/s):</label>
+          <div id="defSpeedVal" class="range-val">150 KB/s</div>
+          <input id="defSpeedRange" type="range" min="100" max="1000" step="50" value="150"
+                 oninput="document.getElementById('defSpeedVal').textContent=this.value+' KB/s'" onchange="saveGlobal()" />
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>🔧 أدوات مساعدة لسامسونج وأوبو</h2>
+        <div id="usagePermHint" class="toggle-desc" style="margin-bottom:8px"></div>
+        <button class="btn-sec" onclick="callNative('openUsageAccessSettings')">👁️ تفعيل إذن «تتبّع التطبيق المفتوح» (لوضع وقت الفتح فقط)</button>
+        <button class="btn-sec" onclick="callNative('openSystemDataSaver')">📶 فتح إعدادات توفير البيانات الأصلية بالجهاز</button>
+      </div>
+    </div>
+
+    <!-- TAB 3: LIVE STATS -->
+    <div id="tabStats" class="hidden">
+      <div class="card">
+        <h2>📊 أكثر التطبيقات سحبًا للداتا اليوم</h2>
+        <div id="topConsumers" style="font-size:.86rem;color:#94a3b8">لسه مفيش بيانات مسجّلة النهاردة — شغّل المحبس واستخدم تطبيقاتك وهتظهر فورًا.</div>
+      </div>
+      <div class="card">
+        <h2>💡 جدول سرعات التوفير المقترحة</h2>
+        <div style="font-size:.84rem;line-height:1.75;color:#cbd5e1">
+          • <b>100 KB/s (توفير أقصى):</b> فيسبوك، تيك توك، واتساب، تصفح، وفيديو خفيف 240p/360p (يوفر حتى <b>80%</b> من الباقة).<br/>
+          • <b>150 KB/s (توفير قوي):</b> سوشيال ميديا سلسة وريلز بدون تقطيع وبجودة اقتصادية.<br/>
+          • <b>250 KB/s (توازن ذكي):</b> يوتيوب وفيديوهات 360p/480p ثابتة.<br/>
+          • <b>500 KB/s (توفير خفيف):</b> فيديو 720p مع منع الشفط المفاجئ في الخلفية.<br/>
+          • <b>معلومة مهمة:</b> البرنامج يعمل بـ VPN محلي 100% على جهازك (لا سيرفر خارجي ولا تجسس)، ولا يعمل مع برنامج VPN تاني في نفس الوقت.
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Bottom Navigation -->
+  <div class="nav">
+    <button id="navApps" class="active" onclick="switchTab('apps')"><span class="ico">📱</span>التطبيقات</button>
+    <button id="navStats" onclick="switchTab('stats')"><span class="ico">📊</span>الاستهلاك</button>
+    <button id="navSettings" onclick="switchTab('settings')"><span class="ico">⚙️</span>الإعدادات</button>
+  </div>
+
+  <!-- Per-App Custom Rule Modal -->
+  <div id="ruleModalBg" class="modal-bg" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <h3 id="mTitle">تخصيص التطبيق</h3>
+      <div class="field">
+        <label>وضع التحكم في الداتا:</label>
+        <select id="mMode" onchange="updateModalVisibility()">
+          <option value="throttle">🎚️ تخفيف السرعة (مفتوح بسرعة محددة — يبدأ من 100 KB/s)</option>
+          <option value="foreground_only">🌙 وقت الفتح فقط (منع سحب الخلفية والشاشة مقفولة)</option>
+          <option value="block">⛔ إيقاف بيانات التطبيق مؤقتًا</option>
+          <option value="unlimited">🟢 مفتوح (بدون أي تقييد)</option>
+        </select>
+      </div>
+      <div id="mSpeedBox" class="field">
+        <label>سقف سرعة السحب لهذا التطبيق (أقل حد 100 KB/s):</label>
+        <div id="mSpeedVal" class="range-val">150 KB/s</div>
+        <input id="mSpeed" type="range" min="100" max="2000" step="50" value="150" oninput="updateSpeedLabel()" />
+        <div id="mSpeedHint" style="text-align:center;font-size:.78rem;color:#38bdf8;margin-top:4px"></div>
+      </div>
+      <div class="field">
+        <label>حصة يومية بالميجابايت (0 = بدون حد يومي):</label>
+        <input id="mCap" type="number" min="0" max="10000" step="25" value="0" placeholder="مثلاً 150 ميجا" />
+      </div>
+      <div class="field">
+        <label>لما تخلص الحصة اليومية يعمل إيه؟</label>
+        <select id="mCapAct">
+          <option value="throttle100">🟣 يخفف سرعته تلقائيًا إلى 100 KB/s (ما يقطعش النت)</option>
+          <option value="block">⛔ يوقفه لحد بكرة</option>
+        </select>
+      </div>
+      <button class="btn-gold" onclick="saveModalRule()">💾 حفظ وتطبيق فورًا</button>
+      <button class="btn-sec" onclick="closeModal()">إلغاء</button>
+    </div>
+  </div>
+
+  <script>
+    const hasNative = typeof window.KemetDataBridge !== "undefined";
+    let STATUS = { running: false, pausedOnWifi: false, managedCount: 0, totalLiveKBps: 0, totalTodayBytes: 0, blockedAds: 0, mobileDataOnly: true, screenOffBlock: true, blockQuic: true, blockAdsDns: true, autoStartBoot: false, defaultThrottleKBps: 150, hasUsagePerm: false };
+    let APPS = [];
+    let FILTER = "all";
+    let INCLUDE_SYS = false;
+    let EDIT_PKG = "";
+
+    function toast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg;
+      t.style.display = "block";
+      clearTimeout(window.__tt);
+      window.__tt = setTimeout(() => { t.style.display = "none"; }, 2600);
+    }
+
+    function fmtMB(bytes) {
+      const mb = (Number(bytes) || 0) / (1024 * 1024);
+      if (mb >= 1024) return (mb / 1024).toFixed(2) + " GB";
+      if (mb >= 1) return mb.toFixed(1) + " MB";
+      return Math.round((Number(bytes) || 0) / 1024) + " KB";
+    }
+
+    function callNative(fn, ...args) {
+      if (!hasNative || !window.KemetDataBridge[fn]) return null;
+      return window.KemetDataBridge[fn](...args);
+    }
+
+    function refreshStatus() {
+      const raw = callNative("getStatusJson");
+      if (raw) {
+        try { STATUS = JSON.parse(raw); } catch (_) {}
+      }
+      const btn = document.getElementById("powerBtn");
+      const pill = document.getElementById("statusPill");
+      if (STATUS.running) {
+        btn.className = "power-btn on";
+        btn.textContent = "⏹ إيقاف المحبس";
+        if (STATUS.pausedOnWifi) {
+          pill.className = "status-pill wifi";
+          pill.textContent = "📶 شغال (متوقف مؤقتًا لأنك متصل بالواي فاي — هيرجع تلقائيًا على الباقة)";
+        } else {
+          pill.className = "status-pill active";
+          pill.textContent = "🟢 محبس الداتا شغال الآن وبيحمي باقتك محليًا 100%";
+        }
+      } else {
+        btn.className = "power-btn off";
+        btn.textContent = "▶ تشغيل المحبس";
+        pill.className = "status-pill";
+        pill.textContent = "⚪ المحبس متوقف — اختار وضع أو تطبيق واضغط تشغيل";
+      }
+
+      document.getElementById("stSpeed").textContent = (STATUS.totalLiveKBps || 0) + " KB/s";
+      document.getElementById("stToday").textContent = fmtMB(STATUS.totalTodayBytes || 0);
+      document.getElementById("stManaged").textContent = STATUS.managedCount || 0;
+      document.getElementById("stAds").textContent = STATUS.blockedAds || 0;
+
+      document.getElementById("swMobileOnly").checked = !!STATUS.mobileDataOnly;
+      document.getElementById("swScreenOff").checked = !!STATUS.screenOffBlock;
+      document.getElementById("swQuic").checked = !!STATUS.blockQuic;
+      document.getElementById("swAds").checked = !!STATUS.blockAdsDns;
+      document.getElementById("swBoot").checked = !!STATUS.autoStartBoot;
+      document.getElementById("defSpeedRange").value = Math.max(100, STATUS.defaultThrottleKBps || 150);
+      document.getElementById("defSpeedVal").textContent = Math.max(100, STATUS.defaultThrottleKBps || 150) + " KB/s";
+
+      const uh = document.getElementById("usagePermHint");
+      if (uh) {
+        uh.textContent = STATUS.hasUsagePerm
+          ? "✅ إذن تتبّع التطبيق المفتوح مفعّل بنجاح."
+          : "ℹ️ لو هتستخدم وضع «وقت الفتح فقط»، فعّل إذن تتبّع الاستخدام من الزر تحت عشان يميّز التطبيق المفتوح.";
+      }
+    }
+
+    function loadApps() {
+      const raw = callNative("getInstalledAppsJson", INCLUDE_SYS);
+      if (raw) {
+        try { APPS = JSON.parse(raw); } catch (_) { APPS = []; }
+      }
+      renderApps();
+      renderTopConsumers();
+    }
+
+    function modeBadge(a) {
+      if (a.mode === "throttle") {
+        const cls = a.limitKBps <= 100 ? "b-100" : "b-mid";
+        return `<span class="badge ${cls}">🎚️ ${a.limitKBps} KB/s</span>`;
+      }
+      if (a.mode === "foreground_only") return `<span class="badge b-fg">🌙 وقت الفتح فقط</span>`;
+      if (a.mode === "block") return `<span class="badge b-blk">⛔ موقوف مؤقتًا</span>`;
+      return `<span class="badge b-open">🟢 مفتوح</span>`;
+    }
+
+    function renderApps() {
+      const q = (document.getElementById("searchInp").value || "").trim().toLowerCase();
+      const box = document.getElementById("appList");
+      const filtered = APPS.filter((a) => {
+        if (FILTER === "managed" && !a.managed) return false;
+        if (!q) return true;
+        return (a.name || "").toLowerCase().includes(q) || (a.pkg || "").toLowerCase().includes(q);
+      });
+      if (!filtered.length) {
+        box.innerHTML = `<div class="card" style="text-align:center;color:#94a3b8">مفيش تطبيقات مطابقة للبحث.</div>`;
+        return;
+      }
+      box.innerHTML = filtered.map((a) => {
+        const escPkg = a.pkg.replace(/'/g, "\\'");
+        const capTxt = a.dailyCapMB > 0 ? ` · حصة ${a.dailyCapMB}MB` : "";
+        const liveTxt = a.liveKBps > 0 ? ` · ⚡ ${a.liveKBps} KB/s` : "";
+        return `
+          <div class="app-card ${a.managed ? "managed" : ""}">
+            <div class="app-head">
+              ${a.icon ? `<img class="app-ico" src="${a.icon}" alt="" />` : `<div class="app-ico"></div>`}
+              <div class="app-meta">
+                <div class="app-name">${a.name}</div>
+                <div class="app-sub">
+                  <span>اليوم: ${fmtMB(a.todayBytes)}${capTxt}${liveTxt}</span>
+                </div>
+              </div>
+              ${modeBadge(a)}
+            </div>
+            <div class="quick-pills">
+              <button class="qpill ${a.mode==='unlimited'?'sel':''}" onclick="quickSet('${escPkg}','unlimited',150)">مفتوح</button>
+              <button class="qpill ${a.mode==='throttle'&&a.limitKBps===100?'sel':''}" onclick="quickSet('${escPkg}','throttle',100)">100K</button>
+              <button class="qpill ${a.mode==='throttle'&&a.limitKBps===150?'sel':''}" onclick="quickSet('${escPkg}','throttle',150)">150K</button>
+              <button class="qpill ${a.mode==='throttle'&&a.limitKBps===250?'sel':''}" onclick="quickSet('${escPkg}','throttle',250)">250K</button>
+              <button class="qpill ${a.mode==='throttle'&&a.limitKBps===500?'sel':''}" onclick="quickSet('${escPkg}','throttle',500)">500K</button>
+              <button class="qpill ${a.mode==='foreground_only'?'sel':''}" onclick="quickSet('${escPkg}','foreground_only',200)">فتح فقط</button>
+              <button class="qpill cfg" onclick="openModal('${escPkg}')">⚙️ تخصيص</button>
+            </div>
+          </div>`;
+      }).join("");
+    }
+
+    function renderTopConsumers() {
+      const box = document.getElementById("topConsumers");
+      const used = APPS.filter((a) => (a.todayBytes || 0) > 0).sort((a, b) => b.todayBytes - a.todayBytes).slice(0, 12);
+      if (!used.length) {
+        box.innerHTML = "لسه مفيش استهلاك مسجّل النهاردة — شغّل المحبس واستخدم التطبيقات المحكومة وهيظهر استهلاك كل واحد هنا فورًا.";
+        return;
+      }
+      const maxB = used[0].todayBytes || 1;
+      box.innerHTML = used.map((a) => {
+        const pct = Math.max(4, Math.round((a.todayBytes / maxB) * 100));
+        return `<div style="margin-bottom:10px">
+          <div style="display:flex;justify-content:space-between;font-weight:700;color:#f1f5f9">
+            <span>${a.name}</span><span>${fmtMB(a.todayBytes)} ${a.liveKBps > 0 ? `(⚡ ${a.liveKBps} KB/s)` : ""}</span>
+          </div>
+          <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+        </div>`;
+      }).join("");
+    }
+
+    function quickSet(pkg, mode, kbps) {
+      const app = APPS.find((x) => x.pkg === pkg);
+      const cap = app ? (app.dailyCapMB || 0) : 0;
+      const act = app ? (app.onCapAction || "throttle100") : "throttle100";
+      callNative("setAppRule", pkg, mode, Math.max(100, kbps), cap, act);
+      if (app) {
+        app.mode = mode;
+        app.limitKBps = Math.max(100, kbps);
+        app.managed = mode !== "unlimited" || cap > 0;
+      }
+      refreshStatus();
+      renderApps();
+      toast(mode === "unlimited" ? "🟢 تم فتح التطبيق بدون حد" : (mode === "foreground_only" ? "🌙 تم ضبطه لوقت الفتح فقط" : `🎚️ تم ضبط السرعة على ${kbps} KB/s`));
+    }
+
+    function openModal(pkg) {
+      const app = APPS.find((x) => x.pkg === pkg);
+      if (!app) return;
+      EDIT_PKG = pkg;
+      document.getElementById("mTitle").textContent = "⚙️ تخصيص: " + app.name;
+      document.getElementById("mMode").value = app.mode || "throttle";
+      document.getElementById("mSpeed").value = Math.max(100, app.limitKBps || 150);
+      document.getElementById("mCap").value = app.dailyCapMB || 0;
+      document.getElementById("mCapAct").value = app.onCapAction || "throttle100";
+      updateModalVisibility();
+      updateSpeedLabel();
+      document.getElementById("ruleModalBg").classList.add("open");
+    }
+
+    function closeModal() {
+      document.getElementById("ruleModalBg").classList.remove("open");
+    }
+
+    function updateModalVisibility() {
+      const m = document.getElementById("mMode").value;
+      document.getElementById("mSpeedBox").style.display = (m === "throttle") ? "block" : "none";
+    }
+
+    function updateSpeedLabel() {
+      const v = Number(document.getElementById("mSpeed").value) || 100;
+      document.getElementById("mSpeedVal").textContent = v + " KB/s";
+      const h = document.getElementById("mSpeedHint");
+      if (v <= 100) h.textContent = "🟣 توفير أقصى (أقل سحب ممكن · فيديو 240p/360p وتصفح)";
+      else if (v <= 200) h.textContent = "🔴 توفير قوي (سوشيال ميديا وريلز اقتصادية جدًا)";
+      else if (v <= 350) h.textContent = "🟠 توازن ذكي (فيديو 360p/480p سلس)";
+      else h.textContent = "🟡 توفير خفيف (فيديو 720p مع منع الشفط المفاجئ)";
+    }
+
+    function saveModalRule() {
+      if (!EDIT_PKG) return;
+      const mode = document.getElementById("mMode").value;
+      const spd = Math.max(100, Number(document.getElementById("mSpeed").value) || 100);
+      const cap = Math.max(0, Number(document.getElementById("mCap").value) || 0);
+      const act = document.getElementById("mCapAct").value;
+      callNative("setAppRule", EDIT_PKG, mode, spd, cap, act);
+      closeModal();
+      refreshStatus();
+      loadApps();
+      toast("✅ تم حفظ وتطبيق إعدادات التطبيق فورًا");
+    }
+
+    function runPreset(id) {
+      const raw = callNative("applyPreset", id);
+      let cnt = 0;
+      try { cnt = JSON.parse(raw).count || 0; } catch (_) {}
+      refreshStatus();
+      loadApps();
+      if (id === "clear_all") toast("♻️ تم فتح كل التطبيقات بدون تقييد");
+      else toast(`✅ تم ضبط ${cnt} تطبيق تلقائيًا — اضغط «تشغيل المحبس»!`);
+    }
+
+    function saveGlobal() {
+      const payload = {
+        mobileDataOnly: document.getElementById("swMobileOnly").checked,
+        screenOffBlock: document.getElementById("swScreenOff").checked,
+        blockQuic: document.getElementById("swQuic").checked,
+        blockAdsDns: document.getElementById("swAds").checked,
+        autoStartBoot: document.getElementById("swBoot").checked,
+        defaultThrottleKBps: Math.max(100, Number(document.getElementById("defSpeedRange").value) || 150),
+      };
+      callNative("updateGlobalSettings", JSON.stringify(payload));
+      refreshStatus();
+      toast("💾 تم حفظ الإعدادات الذكية");
+    }
+
+    function toggleVpn() {
+      if (STATUS.running) {
+        callNative("stopVpn");
+        toast("⏹ تم إيقاف محبس الداتا");
+      } else {
+        callNative("startVpn");
+        toast("🛡️ جاري تشغيل محبس الداتا...");
+      }
+      setTimeout(refreshStatus, 600);
+    }
+
+    function setFilter(f) {
+      FILTER = f;
+      document.getElementById("fAll").classList.toggle("active", f === "all");
+      document.getElementById("fManaged").classList.toggle("active", f === "managed");
+      renderApps();
+    }
+
+    function toggleSystemApps() {
+      INCLUDE_SYS = !INCLUDE_SYS;
+      document.getElementById("fSys").classList.toggle("active", INCLUDE_SYS);
+      loadApps();
+    }
+
+    function switchTab(t) {
+      document.getElementById("tabApps").classList.toggle("hidden", t !== "apps");
+      document.getElementById("tabStats").classList.toggle("hidden", t !== "stats");
+      document.getElementById("tabSettings").classList.toggle("hidden", t !== "settings");
+      document.getElementById("navApps").classList.toggle("active", t === "apps");
+      document.getElementById("navStats").classList.toggle("active", t === "stats");
+      document.getElementById("navSettings").classList.toggle("active", t === "settings");
+      if (t === "stats") loadApps();
+    }
+
+    window.__onNativeRefresh = () => {
+      refreshStatus();
+      loadApps();
+    };
+
+    refreshStatus();
+    setTimeout(loadApps, 120);
+    setInterval(refreshStatus, 2500);
+  </script>
+</body>
+</html>

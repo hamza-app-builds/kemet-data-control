@@ -98,8 +98,10 @@ public final class RuleStore {
     private volatile long totalLiveKBps = 0;
     private volatile String statsDate = todayKey();
 
-    // Global preferences (v2 + v3)
+    // Global preferences (v2 + v3.2)
     public volatile boolean mobileDataOnly = false;
+    public volatile boolean throttleOnWifi = true;
+    public volatile boolean throttleOnMobile = true;
     public volatile boolean screenOffBlock = true;
     public volatile boolean strictBackgroundLock = false;
     public volatile boolean force180pSocial = false;
@@ -257,9 +259,18 @@ public final class RuleStore {
         boolean migratedV31 = sp.getBoolean("migrated_v31_wifi_active", false);
         if (!migratedV31) {
             mobileDataOnly = false;
-            sp.edit().putBoolean("mobileDataOnly", false).putBoolean("migrated_v31_wifi_active", true).apply();
+            throttleOnWifi = true;
+            throttleOnMobile = true;
+            sp.edit()
+                .putBoolean("mobileDataOnly", false)
+                .putBoolean("throttleOnWifi", true)
+                .putBoolean("throttleOnMobile", true)
+                .putBoolean("migrated_v31_wifi_active", true)
+                .apply();
         } else {
             mobileDataOnly = sp.getBoolean("mobileDataOnly", false);
+            throttleOnWifi = sp.getBoolean("throttleOnWifi", !mobileDataOnly);
+            throttleOnMobile = sp.getBoolean("throttleOnMobile", true);
         }
         screenOffBlock = sp.getBoolean("screenOffBlock", true);
         strictBackgroundLock = sp.getBoolean("strictBackgroundLock", false);
@@ -323,10 +334,13 @@ public final class RuleStore {
     }
 
     public synchronized void saveSettings() {
+        mobileDataOnly = !throttleOnWifi;
         JSONArray da = new JSONArray();
         for (String d : customBlockedDomains) da.put(d);
         sp.edit()
             .putBoolean("mobileDataOnly", mobileDataOnly)
+            .putBoolean("throttleOnWifi", throttleOnWifi)
+            .putBoolean("throttleOnMobile", throttleOnMobile)
             .putBoolean("screenOffBlock", screenOffBlock)
             .putBoolean("strictBackgroundLock", strictBackgroundLock)
             .putBoolean("force180pSocial", force180pSocial)
@@ -611,7 +625,7 @@ public final class RuleStore {
             return 0;
         }
         if ("work".equals(profileId)) {
-            mobileDataOnly = true; strictBackgroundLock = true; screenOffBlock = true;
+            throttleOnWifi = false; throttleOnMobile = true; strictBackgroundLock = true; screenOffBlock = true;
             force180pSocial = false; fullDeviceMode = true; blockAdsDns = true; blockQuic = true;
             defaultThrottleKBps = 100;
             for (String pkg : installedPkgs) {
@@ -621,7 +635,7 @@ public final class RuleStore {
             saveSettings(); return count;
         }
         if ("kids".equals(profileId)) {
-            mobileDataOnly = false; strictBackgroundLock = true; screenOffBlock = true;
+            throttleOnWifi = true; throttleOnMobile = true; strictBackgroundLock = true; screenOffBlock = true;
             force180pSocial = true; fullDeviceMode = true; blockAdsDns = true; blockQuic = true;
             defaultThrottleKBps = 100;
             for (String pkg : installedPkgs) {
@@ -630,7 +644,7 @@ public final class RuleStore {
             saveSettings(); return count;
         }
         if ("travel".equals(profileId) || "end_of_month".equals(profileId)) {
-            mobileDataOnly = false; strictBackgroundLock = true; screenOffBlock = true;
+            throttleOnWifi = true; throttleOnMobile = true; strictBackgroundLock = true; screenOffBlock = true;
             force180pSocial = true; fullDeviceMode = true; blockAdsDns = true; blockQuic = true;
             defaultThrottleKBps = 100;
             for (String pkg : installedPkgs) {
@@ -640,12 +654,12 @@ public final class RuleStore {
             saveSettings(); return count;
         }
         if ("home".equals(profileId)) {
-            mobileDataOnly = false; strictBackgroundLock = false; screenOffBlock = false;
+            throttleOnWifi = false; throttleOnMobile = true; strictBackgroundLock = false; screenOffBlock = false;
             force180pSocial = false; fullDeviceMode = true; blockAdsDns = true; blockQuic = false;
             rules.clear(); saveSettings(); saveRules(); return installedPkgs.size();
         }
         if ("video_180p_all".equals(profileId)) {
-            mobileDataOnly = false; force180pSocial = true; blockQuic = true;
+            throttleOnWifi = true; throttleOnMobile = true; force180pSocial = true; blockQuic = true;
             for (String pkg : installedPkgs) {
                 if (isSocialOrBrowserPkg(pkg)) { setRule(pkg, MODE_VIDEO_180P, VIDEO_180P_KBPS, 0, CAP_ACTION_THROTTLE_100, false); count++; }
             }

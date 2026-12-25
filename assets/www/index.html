@@ -257,14 +257,20 @@
         <div class="brand">
           <div class="brand-icon">🛡️</div>
           <div>
-            <h1>محبس الداتا <span style="font-size:.72rem;color:#38bdf8">v3.1 ULTIMATE</span></h1>
-            <p>إغلاق تسريب IPv6 · شغال واي فاي + باقة · قطع نت نهائي · 100K+ · 180p · ويدجت</p>
+            <h1>محبس الداتا <span style="font-size:.72rem;color:#38bdf8">v3.2 ULTIMATE</span></h1>
+            <p>زرار مستقل للواي فاي والباقة · إغلاق تسريب IPv6 · قطع نت نهائي · 100K+ · 180p</p>
           </div>
         </div>
         <button id="powerBtn" class="power-btn off" onclick="toggleVpn()">▶ تشغيل المحبس</button>
       </div>
 
-      <div class="hero-actions">
+      <!-- Dedicated 1-Tap Wi-Fi & Mobile Data Switches right on Main Screen -->
+      <div class="hero-actions" style="margin-top:10px">
+        <button id="wifiToggleBtn" class="act-btn" style="border-color:rgba(16,185,129,.65);background:rgba(16,185,129,.18);color:#6ee7b7" onclick="toggleWifiThrottle()">📶 المحبس على الواي فاي: شغال ✅</button>
+        <button id="mobileToggleBtn" class="act-btn" style="border-color:rgba(16,185,129,.65);background:rgba(16,185,129,.18);color:#6ee7b7" onclick="toggleMobileThrottle()">📡 المحبس على الباقة: شغال ✅</button>
+      </div>
+
+      <div class="hero-actions" style="margin-top:7px">
         <button class="act-btn gold" onclick="runFullDeviceAuto()">🌐 تشغيل تلقائي على كامل الجهاز</button>
         <button class="act-btn purple" onclick="runProfile('video_180p_all')">🎬 إجبار 180p للسوشيال والمتصفحات</button>
         <button class="act-btn red" onclick="runKillAllBg()">⏹ إيقاف كل البرامج بالخلفية الآن</button>
@@ -272,7 +278,7 @@
       </div>
 
       <div id="statusPill" class="status-pill">⚪ المحبس متوقف — اضغط «تشغيل تلقائي على كامل الجهاز» أو اختار ملف</div>
-      <button id="wifiBypassBtn" class="btn-gold hidden" style="margin-top:8px;font-size:.82rem;padding:9px" onclick="enableOnWifiNow()">⚠️ التوفير متوقف حاليًا على الواي فاي — اضغط هنا لتشغيله على الواي فاي فورًا!</button>
+      <button id="wifiBypassBtn" class="btn-gold hidden" style="margin-top:8px;font-size:.82rem;padding:9px" onclick="enableOnWifiNow()">⚠️ المحبس متوقف حاليًا على الواي فاي — اضغط هنا لفتحه على الواي فاي فورًا!</button>
 
       <div id="budgetBanner" class="budget-banner hidden">
         <div style="display:flex;justify-content:space-between;font-weight:800">
@@ -665,6 +671,22 @@
 
       const wb = document.getElementById("wifiBypassBtn");
       if (wb) wb.classList.toggle("hidden", !(STATUS.running && STATUS.pausedOnWifi));
+      const wt = document.getElementById("wifiToggleBtn");
+      const wifiOn = STATUS.throttleOnWifi !== false;
+      if (wt) {
+        wt.textContent = wifiOn ? "📶 المحبس على الواي فاي: شغال ✅" : "📶 المحبس على الواي فاي: متوقف ⚪";
+        wt.style.borderColor = wifiOn ? "rgba(16,185,129,.7)" : "rgba(148,163,184,.4)";
+        wt.style.background = wifiOn ? "rgba(16,185,129,.18)" : "rgba(148,163,184,.1)";
+        wt.style.color = wifiOn ? "#6ee7b7" : "#94a3b8";
+      }
+      const mt = document.getElementById("mobileToggleBtn");
+      const mobOn = STATUS.throttleOnMobile !== false;
+      if (mt) {
+        mt.textContent = mobOn ? "📡 المحبس على الباقة: شغال ✅" : "📡 المحبس على الباقة: متوقف ⚪";
+        mt.style.borderColor = mobOn ? "rgba(16,185,129,.7)" : "rgba(148,163,184,.4)";
+        mt.style.background = mobOn ? "rgba(16,185,129,.18)" : "rgba(148,163,184,.1)";
+        mt.style.color = mobOn ? "#6ee7b7" : "#94a3b8";
+      }
       document.getElementById("stSpeed").textContent = (STATUS.totalLiveKBps || 0) + " KB/s";
       document.getElementById("stToday").textContent = fmtMB(STATUS.totalTodayBytes || 0);
       document.getElementById("stBgBlk").textContent = STATUS.blockedBg || 0;
@@ -958,9 +980,23 @@
     }
 
     function enableOnWifiNow() {
-      callNative("updateGlobalSettings", JSON.stringify({ mobileDataOnly: false }));
+      callNative("updateGlobalSettings", JSON.stringify({ throttleOnWifi: true, mobileDataOnly: false }));
       refreshStatus();
-      toast("📶✅ تم تشغيل تخفيف السرعة على الواي فاي والباقة معًا فورًا!");
+      toast("📶✅ تم تشغيل المحبس وتقليل السرعة على الواي فاي فورًا!");
+    }
+
+    function toggleWifiThrottle() {
+      const next = !(STATUS.throttleOnWifi !== false);
+      callNative("updateGlobalSettings", JSON.stringify({ throttleOnWifi: next, mobileDataOnly: !next }));
+      refreshStatus();
+      toast(next ? "📶✅ المحبس على الواي فاي: شغال الآن!" : "📶⚪ تم إيقاف المحبس على الواي فاي (السرعة مفتوحة على الواي فاي)");
+    }
+
+    function toggleMobileThrottle() {
+      const next = !(STATUS.throttleOnMobile !== false);
+      callNative("updateGlobalSettings", JSON.stringify({ throttleOnMobile: next }));
+      refreshStatus();
+      toast(next ? "📡✅ المحبس على باقة الموبايل: شغال الآن!" : "📡⚪ تم إيقاف المحبس على باقة الموبايل");
     }
 
     function runKillAllBg() {

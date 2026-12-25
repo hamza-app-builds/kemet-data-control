@@ -93,7 +93,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         @Override
         public void onCapabilitiesChanged(Network network, NetworkCapabilities nc) {
             onWifi = nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
-            isPausedOnWifi = onWifi && store != null && store.mobileDataOnly;
+            isPausedOnWifi = onWifi && store != null && !store.throttleOnWifi;
         }
         @Override
         public void onLost(Network network) { refreshNetworkType(); }
@@ -261,7 +261,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             }
         } catch (Exception ignored) {}
         onWifi = wifi;
-        isPausedOnWifi = onWifi && store != null && store.mobileDataOnly;
+        isPausedOnWifi = onWifi && store != null && !store.throttleOnWifi;
     }
 
     private void startOrReconfigureVpn() {

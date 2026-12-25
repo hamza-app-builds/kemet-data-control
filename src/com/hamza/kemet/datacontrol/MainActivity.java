@@ -190,7 +190,9 @@ public final class MainActivity extends Activity {
                 j.put("blockedAds", store.getBlockedAdsCount());
                 j.put("blockedQuic", store.getBlockedQuicCount());
                 j.put("blockedBg", store.getBlockedBgCount());
-                j.put("mobileDataOnly", store.mobileDataOnly);
+                j.put("mobileDataOnly", !store.throttleOnWifi);
+                j.put("throttleOnWifi", store.throttleOnWifi);
+                j.put("throttleOnMobile", store.throttleOnMobile);
                 j.put("screenOffBlock", store.screenOffBlock);
                 j.put("strictBackgroundLock", store.strictBackgroundLock);
                 j.put("force180pSocial", store.force180pSocial);
@@ -361,7 +363,8 @@ public final class MainActivity extends Activity {
         /** 1-tap Full-Device Auto Protection (enables fullDeviceMode on BOTH Wi-Fi & 4G/5G + starts VPN immediately). */
         @JavascriptInterface
         public void enableFullDeviceAuto() {
-            store.mobileDataOnly = false;
+            store.throttleOnWifi = true;
+            store.throttleOnMobile = true;
             store.fullDeviceMode = true;
             store.strictBackgroundLock = true;
             store.screenOffBlock = true;
@@ -390,7 +393,9 @@ public final class MainActivity extends Activity {
         public String updateGlobalSettings(String jsonStr) {
             try {
                 JSONObject j = new JSONObject(jsonStr);
-                if (j.has("mobileDataOnly")) store.mobileDataOnly = j.optBoolean("mobileDataOnly", true);
+                if (j.has("throttleOnWifi")) store.throttleOnWifi = j.optBoolean("throttleOnWifi", true);
+                else if (j.has("mobileDataOnly")) store.throttleOnWifi = !j.optBoolean("mobileDataOnly", false);
+                if (j.has("throttleOnMobile")) store.throttleOnMobile = j.optBoolean("throttleOnMobile", true);
                 if (j.has("screenOffBlock")) store.screenOffBlock = j.optBoolean("screenOffBlock", true);
                 if (j.has("strictBackgroundLock")) store.strictBackgroundLock = j.optBoolean("strictBackgroundLock", false);
                 if (j.has("force180pSocial")) store.force180pSocial = j.optBoolean("force180pSocial", false);

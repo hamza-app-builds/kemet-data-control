@@ -247,8 +247,11 @@ public final class TunProxyEngine {
             return -1;
         }
 
-        // 3) Auto-bypass on Wi-Fi if user chose "Mobile Data Only"
-        if (store.mobileDataOnly && host.isOnWifi()) {
+        // 3) Independent Wi-Fi & Mobile Data switches (both ON by default; Blocked/Frozen still enforced above!)
+        if (host.isOnWifi() && !store.throttleOnWifi) {
+            return 0;
+        }
+        if (!host.isOnWifi() && !store.throttleOnMobile) {
             return 0;
         }
 

@@ -271,6 +271,22 @@ public final class TunProxyEngine {
     }
 
     /**
+     * Returns true when WhatsApp should be completely exempt from throttling/tightening
+     * (unless the user explicitly applied a manual Cut-Net/Frozen/Throttle rule on WhatsApp).
+     */
+    private boolean isWhatsAppExempt(String pkg) {
+        if (!store.waExemptFromThrottle || !RuleStore.isWhatsAppPkg(pkg)) return false;
+        RuleStore.AppRule r = store.getRule(pkg);
+        if (r != null && (RuleStore.MODE_BLOCK.equals(r.mode)
+                || RuleStore.MODE_FROZEN.equals(r.mode)
+                || RuleStore.MODE_THROTTLE.equals(r.mode)
+                || RuleStore.MODE_VIDEO_180P.equals(r.mode))) {
+            return false;
+        }
+        return true;
+    }
+
+    /**
      * Effective policy for package:
      *   -1   = BLOCK (Permanent Cut-Net / Frozen / Strict BG Lock / Auto-Updates / Quota Block)
      *    0   = UNLIMITED
@@ -292,6 +308,14 @@ public final class TunProxyEngine {
 
         boolean inBg = isAppInBackground(pkg, isNewConnection);
 
+        // 2b) WhatsApp full exemption from global tightening & background lock!
+        //     Runs on its own dedicated independent speed (default 180 KB/s, or 0 = unlimited),
+        //     isolated from globalDeviceBucket and unaffected by strictBackgroundLock or UDP/QUIC drops.
+        if (isWhatsAppExempt(pkg)) {
+            if (!store.waBgLiteMode) return 0;
+            return Math.max(0, store.waBgSpeedKBps);
+        }
+
         // 3) Auto-Update & Google Play Services background guard on Mobile Data
         if (!host.isOnWifi() && store.blockAutoUpdatesMobile && RuleStore.isAutoUpdatePkg(pkg)) {
             if (inBg || !"com.google.android.gms".equals(pkg)) {
@@ -306,7 +330,7 @@ public final class TunProxyEngine {
             return 0;
         }
 
-        // 5) Independent Wi-Fi & Mobile Data switches
+        // 5) Independent Wi-Fi & Mobile Data switches (both ON by default, each can be opened/closed independently)
         if (host.isOnWifi() && !store.throttleOnWifi && ssidOverride.isEmpty()) {
             return 0;
         }
@@ -358,7 +382,7 @@ public final class TunProxyEngine {
             if (RuleStore.MODE_THROTTLE.equals(rule.mode)) return Math.max(16, rule.limitKBps);
         }
 
-        // 11) Global Device Speed Override (applies immediately to whole device!)
+        // 11) Global Device Speed Override (applies immediately to whole device on Wi-Fi & Mobile as enabled!)
         if (store.globalCustomSpeedKBps > 0) {
             int gSpd = Math.max(16, store.globalCustomSpeedKBps);
             if ((store.force180pSocial || schedActive) && RuleStore.isSocialOrBrowserPkg(pkg)) {
@@ -379,7 +403,8 @@ public final class TunProxyEngine {
         return Math.max(0, store.defaultThrottleKBps);
     }
 
-    private TokenBucket getMasterGlobalBucket() {
+    private TokenBucket getMasterGlobalBucket(String pkg) {
+        if (isWhatsAppExempt(pkg)) return null;
         int g = store.globalCustomSpeedKBps;
         if (g <= 0 || store.pausedByUser) return null;
         if (host.isOnWifi() && !store.throttleOnWifi) return null;
@@ -593,11 +618,11 @@ public final class TunProxyEngine {
                     postToSelector(() -> closeTcpSession(s, true));
                     return;
                 }
-                TokenBucket gBucket = getMasterGlobalBucket();
+                TokenBucket gBucket = getMasterGlobalBucket(s.pkg);
                 if (gBucket != null) gBucket.consume(wireLen);
                 if (eff > 0) getBucketFor(s.pkg, eff).consume(wireLen);
 
-                int advWin = advertisedWindowFor(eff);
+                int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);
                 byte[] ackPkt = PacketUtil.buildTcpPacket(
                         s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                         s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advWin, null, 0, 0);
@@ -605,9 +630,10 @@ public final class TunProxyEngine {
                 postToSelector(() -> enableWriteInterest(s));
             } else {
                 int eff = resolveEffectiveLimitKBps(s.pkg, false);
+                int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);
                 byte[] ackPkt = PacketUtil.buildTcpPacket(
                         s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
-                        s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advertisedWindowFor(eff), null, 0, 0);
+                        s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advWin, null, 0, 0);
                 writeTun(ackPkt);
             }
         }
@@ -682,8 +708,9 @@ public final class TunProxyEngine {
         int limit = resolveEffectiveLimitKBps(effPkg, true);
         if (limit < 0) return;
 
-        // Force QUIC/HTTP3 (UDP 443/80) and heavy UDP video streams on social apps back to strictly paced TCP!
-        boolean throttled = (limit > 0) || (getMasterGlobalBucket() != null);
+        // Never drop WhatsApp UDP/QUIC/VoIP call packets!
+        boolean waExempt = isWhatsAppExempt(effPkg);
+        boolean throttled = !waExempt && ((limit > 0) || (getMasterGlobalBucket(effPkg) != null));
         if (!isDns && throttled && (dstPort == 443 || dstPort == 80
                 || (RuleStore.isSocialOrBrowserPkg(effPkg) && dataLen > 400))) {
             store.incBlockedQuic();
@@ -805,8 +832,9 @@ public final class TunProxyEngine {
             SocketChannel ch = SocketChannel.open();
             ch.configureBlocking(false);
             ch.socket().setTcpNoDelay(true);
+            boolean waExempt = isWhatsAppExempt(s.pkg);
             int eff = resolveEffectiveLimitKBps(s.pkg, false);
-            int sockBuf = (eff > 0 || getMasterGlobalBucket() != null) ? 4096 : 16384;
+            int sockBuf = waExempt ? 32768 : ((eff > 0 || getMasterGlobalBucket(s.pkg) != null) ? 4096 : 16384);
             try {
                 ch.socket().setReceiveBufferSize(sockBuf);
                 ch.socket().setSendBufferSize(sockBuf);
@@ -833,10 +861,15 @@ public final class TunProxyEngine {
     private void onTcpConnected(TcpSession s) {
         s.connected = true;
         s.lastActivityMs = System.currentTimeMillis();
-        int eff = resolveEffectiveLimitKBps(s.pkg, false);
-        int g = store.globalCustomSpeedKBps;
-        int tightEff = (g > 0 && (eff <= 0 || g < eff)) ? g : eff;
-        int advWin = advertisedWindowFor(tightEff);
+        int advWin;
+        if (isWhatsAppExempt(s.pkg)) {
+            advWin = 65535;
+        } else {
+            int eff = resolveEffectiveLimitKBps(s.pkg, false);
+            int g = store.globalCustomSpeedKBps;
+            int tightEff = (g > 0 && (eff <= 0 || g < eff)) ? g : eff;
+            advWin = advertisedWindowFor(tightEff);
+        }
         byte[] synAck = PacketUtil.buildTcpPacket(
                 s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                 s.serverSeq, s.clientNextSeq,
@@ -904,7 +937,7 @@ public final class TunProxyEngine {
         }
 
         int maxToRead = TCP_MSS;
-        TokenBucket masterBucket = getMasterGlobalBucket();
+        TokenBucket masterBucket = getMasterGlobalBucket(s.pkg);
         TokenBucket appBucket = (effKBps > 0) ? getBucketFor(s.pkg, effKBps) : null;
 
         long waitMs = 0L;
@@ -958,12 +991,18 @@ public final class TunProxyEngine {
         if (appBucket != null) appBucket.consume(wireLen);
         recordTraffic(s.pkg, wireLen);
 
-        int g = store.globalCustomSpeedKBps;
-        int tightEff = (g > 0 && (effKBps <= 0 || g < effKBps)) ? g : effKBps;
+        int advWin;
+        if (isWhatsAppExempt(s.pkg)) {
+            advWin = 65535;
+        } else {
+            int g = store.globalCustomSpeedKBps;
+            int tightEff = (g > 0 && (effKBps <= 0 || g < effKBps)) ? g : effKBps;
+            advWin = advertisedWindowFor(tightEff);
+        }
         byte[] dataPkt = PacketUtil.buildTcpPacket(
                 s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                 s.serverSeq, s.clientNextSeq,
-                PacketUtil.TCP_PSH | PacketUtil.TCP_ACK, advertisedWindowFor(tightEff),
+                PacketUtil.TCP_PSH | PacketUtil.TCP_ACK, advWin,
                 readBuf.array(), 0, n);
         s.serverSeq = (s.serverSeq + n) & 0xFFFFFFFFL;
         writeTun(dataPkt);
@@ -990,7 +1029,7 @@ public final class TunProxyEngine {
             us.channel.write(ByteBuffer.wrap(payload));
             int wireLen = payload.length + 28;
             if (!isDns) {
-                TokenBucket gb = getMasterGlobalBucket();
+                TokenBucket gb = getMasterGlobalBucket(pkg);
                 if (gb != null) gb.consume(wireLen);
             }
             recordTraffic(pkg, wireLen);
@@ -1018,7 +1057,7 @@ public final class TunProxyEngine {
             } else if (!us.isDns) {
                 int eff = resolveEffectiveLimitKBps(us.pkg, false);
                 if (eff < 0) return;
-                TokenBucket gb = getMasterGlobalBucket();
+                TokenBucket gb = getMasterGlobalBucket(us.pkg);
                 if (gb != null) {
                     if (gb.availableForRead(wireLen) <= 0) return;
                     gb.consume(wireLen);

@@ -60,6 +60,7 @@ public final class SettingsTabBuilder {
         sv.addView(root);
 
         addThemesCard(act, root, store, pal, actions);
+        addNetworksAndWhatsAppCard(act, root, store, pal, actions);
         addAutoWakeAndNotifCard(act, root, store, pal, actions);
         addFloatingMeterCard(act, root, store, pal, actions);
         addHotspotGuardCard(act, root, store, pal, bgExec, actions);
@@ -70,6 +71,80 @@ public final class SettingsTabBuilder {
         addDiagnosticsAndResetCard(act, root, store, pal, actions);
 
         return sv;
+    }
+
+    /* ==================== 1B) WI-FI & MOBILE THROTTLING + WHATSAPP INDEPENDENT SPEED ==================== */
+    private static void addNetworksAndWhatsAppCard(Activity act, LinearLayout root, RuleStore store,
+                                                   ThemePalette pal, Actions actions) {
+        LinearLayout card = UiKit.card(act, pal);
+        card.addView(UiKit.cardTitle(act, pal, "📶 تحديد السرعة (واي فاي + داتا) واستثناء واتساب"));
+
+        UiKit.addSettingSwitch(card, act, pal,
+                "تطبيق التحديد على الواي فاي (Wi-Fi)",
+                "فتح: يطبق سقف السرعة وقواعد التطبيقات على شبكة الواي فاي. غلق: الواي فاي مفتوح بالكامل (مع بقاء المقطوع نهائيًا محجوبًا).",
+                store.throttleOnWifi, (b, checked) -> {
+                    store.throttleOnWifi = checked;
+                    store.saveSettings();
+                    actions.onSettingsChanged(false);
+                });
+        card.addView(UiKit.divider(act, pal));
+
+        UiKit.addSettingSwitch(card, act, pal,
+                "تطبيق التحديد على بيانات الهاتف (الداتا 4G/5G)",
+                "فتح: يطبق سقف السرعة وقواعد التطبيقات على باقة الشريحة. غلق: الداتا مفتوحة بالكامل (مع بقاء المقطوع نهائيًا محجوبًا).",
+                store.throttleOnMobile, (b, checked) -> {
+                    store.throttleOnMobile = checked;
+                    store.saveSettings();
+                    actions.onSettingsChanged(false);
+                });
+        card.addView(UiKit.divider(act, pal));
+
+        UiKit.addSettingSwitch(card, act, pal,
+                "استثناء واتساب من التضييق العام وقفل الخلفية",
+                "عند التفعيل: واتساب لا يتأثر بسقف السرعة العام ولا قفل الخلفية ولا حظر المكالمات، ويعمل بسرعته المستقلة الثابتة بالأسفل (افتراضيًا 180 KB/s).",
+                store.waExemptFromThrottle, (b, checked) -> {
+                    store.waExemptFromThrottle = checked;
+                    store.saveSettings();
+                    actions.onSettingsChanged(false);
+                });
+
+        LinearLayout waRow = new LinearLayout(act);
+        waRow.setOrientation(LinearLayout.HORIZONTAL);
+        waRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        wLp.topMargin = ThemePalette.dp(act, 6);
+
+        TextView waLbl = UiKit.mutedText(act, pal, "سرعة واتساب المستقلة (KB/s · 0=مفتوح): ");
+        EditText etWa = UiKit.styledInput(act, pal, "180", InputType.TYPE_CLASS_NUMBER);
+        etWa.setGravity(Gravity.CENTER);
+        etWa.setText(String.valueOf(store.waBgSpeedKBps));
+        Button btnWaSave = UiKit.solidBtn(act, pal, "حفظ", pal.primary, 0xFFFFFFFF);
+        btnWaSave.setOnClickListener(v -> {
+            String raw = etWa.getText().toString().trim();
+            int spd = 180;
+            try { spd = Integer.parseInt(raw); } catch (Exception ignored) {}
+            store.waBgSpeedKBps = spd <= 0 ? 0 : Math.max(16, Math.min(20000, spd));
+            store.waBgLiteMode = (store.waBgSpeedKBps > 0);
+            store.waExemptFromThrottle = true;
+            store.saveSettings();
+            actions.onSettingsChanged(false);
+            Toast.makeText(act,
+                    store.waBgSpeedKBps <= 0
+                            ? "💬 واتساب الآن مفتوح بدون أي حد سرعة"
+                            : ("💬 تم تثبيت سرعة واتساب المستقلة على " + store.waBgSpeedKBps + " KB/s"),
+                    Toast.LENGTH_SHORT).show();
+            actions.onRefreshUi();
+        });
+
+        waRow.addView(waLbl, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f));
+        LinearLayout.LayoutParams inpLp = new LinearLayout.LayoutParams(ThemePalette.dp(act, 76), ThemePalette.dp(act, 38));
+        inpLp.setMarginEnd(ThemePalette.dp(act, 6));
+        waRow.addView(etWa, inpLp);
+        waRow.addView(btnWaSave, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, ThemePalette.dp(act, 38)));
+        card.addView(waRow, wLp);
+
+        root.addView(card);
     }
 
     /* ==================== 1) 5 THEMES ==================== */

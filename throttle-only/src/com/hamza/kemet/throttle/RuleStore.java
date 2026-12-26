@@ -156,8 +156,9 @@ public final class RuleStore {
     public volatile int globalCustomSpeedKBps = 0;       // 0 = per-app/default; >0 = whole-device cap
     public volatile int defaultThrottleKBps = 0;         // 0 = open unless global/app rule set
 
-    // Strict background lock + WhatsApp 180 KB/s notifications exception
+    // Strict background lock + WhatsApp full throttle exemption (180 KB/s in BG for notifications)
     public volatile boolean strictBackgroundLock = true;
+    public volatile boolean waExemptFromThrottle = true;
     public volatile boolean waBgLiteMode = true;
     public volatile int waBgSpeedKBps = WA_BG_KBPS;      // 180 KB/s as explicitly agreed
     public volatile boolean screenOffBlock = false;
@@ -482,8 +483,10 @@ public final class RuleStore {
         defaultThrottleKBps = Math.max(0, sp.getInt("defaultThrottleKBps", 0));
 
         strictBackgroundLock = sp.getBoolean("strictBackgroundLock", true);
+        waExemptFromThrottle = sp.getBoolean("waExemptFromThrottle", true);
         waBgLiteMode = sp.getBoolean("waBgLiteMode", true);
-        waBgSpeedKBps = Math.max(16, sp.getInt("waBgSpeedKBps", WA_BG_KBPS));
+        int rawWa = sp.getInt("waBgSpeedKBps", WA_BG_KBPS);
+        waBgSpeedKBps = (rawWa <= 0) ? 0 : Math.max(16, rawWa);
         screenOffBlock = sp.getBoolean("screenOffBlock", false);
 
         autoWakeEnabled = sp.getBoolean("autoWakeEnabled", true);
@@ -612,8 +615,9 @@ public final class RuleStore {
             .putInt("globalCustomSpeedKBps", Math.max(0, globalCustomSpeedKBps))
             .putInt("defaultThrottleKBps", Math.max(0, defaultThrottleKBps))
             .putBoolean("strictBackgroundLock", strictBackgroundLock)
+            .putBoolean("waExemptFromThrottle", waExemptFromThrottle)
             .putBoolean("waBgLiteMode", waBgLiteMode)
-            .putInt("waBgSpeedKBps", Math.max(16, waBgSpeedKBps))
+            .putInt("waBgSpeedKBps", waBgSpeedKBps <= 0 ? 0 : Math.max(16, waBgSpeedKBps))
             .putBoolean("screenOffBlock", screenOffBlock)
             .putBoolean("autoWakeEnabled", autoWakeEnabled)
             .putBoolean("userWantedVpn", userWantedVpn)
@@ -755,6 +759,7 @@ public final class RuleStore {
             g.put("throttleOnWifi", throttleOnWifi);
             g.put("throttleOnMobile", throttleOnMobile);
             g.put("strictBackgroundLock", strictBackgroundLock);
+            g.put("waExemptFromThrottle", waExemptFromThrottle);
             g.put("waBgLiteMode", waBgLiteMode);
             g.put("waBgSpeedKBps", waBgSpeedKBps);
             g.put("screenOffBlock", screenOffBlock);
@@ -822,6 +827,7 @@ public final class RuleStore {
                 throttleOnWifi = g.optBoolean("throttleOnWifi", throttleOnWifi);
                 throttleOnMobile = g.optBoolean("throttleOnMobile", throttleOnMobile);
                 strictBackgroundLock = g.optBoolean("strictBackgroundLock", strictBackgroundLock);
+                waExemptFromThrottle = g.optBoolean("waExemptFromThrottle", waExemptFromThrottle);
                 waBgLiteMode = g.optBoolean("waBgLiteMode", waBgLiteMode);
                 waBgSpeedKBps = Math.max(16, g.optInt("waBgSpeedKBps", waBgSpeedKBps));
                 screenOffBlock = g.optBoolean("screenOffBlock", screenOffBlock);

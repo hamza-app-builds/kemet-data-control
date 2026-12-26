@@ -255,7 +255,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         tvAppTitle.setSingleLine(true);
         tvAppTitle.setTypeface(Typeface.DEFAULT_BOLD);
         TextView tvAppSub = new TextView(this);
-        tvAppSub.setText("v2.1 · تحكم دقيق بالسرعة والباقة");
+        tvAppSub.setText("v2.2 · واي فاي + داتا · واتساب مستقل");
         tvAppSub.setTextColor(pal.appBarText);
         tvAppSub.setAlpha(0.85f);
         tvAppSub.setTextSize(10f);
@@ -511,14 +511,14 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         swCard.addView(UiKit.cardTitle(this, pal, "⚡ تحكم سريع بضغطة زر"));
 
         addTwoButtonRow(swCard,
-                store.throttleOnWifi ? "📶 الواي فاي: شغال ✅" : "📶 الواي فاي: مفتوح ⚪",
+                store.throttleOnWifi ? "📶 تحديد الواي فاي: شغال ✅" : "📶 تحديد الواي فاي: مغلق ⚪",
                 store.throttleOnWifi, v -> {
                     store.throttleOnWifi = !store.throttleOnWifi;
                     store.saveSettings();
                     onSettingsChanged(false);
                     renderActiveTab();
                 },
-                store.throttleOnMobile ? "📡 الباقة: شغال ✅" : "📡 الباقة: مفتوح ⚪",
+                store.throttleOnMobile ? "📡 تحديد الداتا: شغال ✅" : "📡 تحديد الداتا: مغلق ⚪",
                 store.throttleOnMobile, v -> {
                     store.throttleOnMobile = !store.throttleOnMobile;
                     store.saveSettings();
@@ -768,6 +768,9 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                 visible.add(a);
             }
             Collections.sort(visible, (a, b) -> {
+                boolean aw = RuleStore.isWhatsAppPkg(a.pkg);
+                boolean bw = RuleStore.isWhatsAppPkg(b.pkg);
+                if (aw != bw) return aw ? -1 : 1;
                 boolean am = store.getRule(a.pkg) != null;
                 boolean bm = store.getRule(b.pkg) != null;
                 if (am != bm) return am ? -1 : 1;
@@ -786,9 +789,15 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         @Override
         public View getView(int pos, View convertView, ViewGroup parent) {
             AppEntry item = visible.get(pos);
+            boolean isWa = RuleStore.isWhatsAppPkg(item.pkg);
             RuleStore.AppRule rule = store.getRule(item.pkg);
             String mode = rule != null ? rule.mode : RuleStore.MODE_UNLIMITED;
             int lim = rule != null ? rule.limitKBps : 150;
+            boolean waIndependent = isWa && store.waExemptFromThrottle
+                    && !RuleStore.MODE_BLOCK.equals(mode)
+                    && !RuleStore.MODE_FROZEN.equals(mode)
+                    && !RuleStore.MODE_THROTTLE.equals(mode)
+                    && !RuleStore.MODE_VIDEO_180P.equals(mode);
 
             LinearLayout card = new LinearLayout(MainActivity.this);
             card.setOrientation(LinearLayout.VERTICAL);
@@ -797,7 +806,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             int p = ThemePalette.dp(MainActivity.this, 10);
             card.setPadding(p, p, p, p);
 
-            // Row 1: Icon + Name + Status Badge
+            // Row 1: Icon + Name + Inline Independent Speed Selector Box
             LinearLayout top = new LinearLayout(MainActivity.this);
             top.setOrientation(LinearLayout.HORIZONTAL);
             top.setGravity(Gravity.CENTER_VERTICAL);
@@ -828,6 +837,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             long liveK = store.getLiveKBps(item.pkg);
             TextView tvMeta = new TextView(MainActivity.this);
             tvMeta.setText(UiKit.fmtBytes(todayB) + (liveK > 0 ? (" · " + liveK + " KB/s") : "")
+                    + (waIndependent ? " · مستقل عن التضييق" : "")
                     + (rule != null && rule.dailyCapMB > 0 ? (" · حصة " + rule.dailyCapMB + "M") : ""));
             tvMeta.setTextColor(pal.muted);
             tvMeta.setTextSize(11f);
@@ -835,37 +845,45 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             info.addView(tvMeta);
             top.addView(info, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
 
-            TextView badge = new TextView(MainActivity.this);
-            badge.setTextSize(11f);
-            badge.setTypeface(Typeface.DEFAULT_BOLD);
-            badge.setPadding(ThemePalette.dp(MainActivity.this, 8), ThemePalette.dp(MainActivity.this, 3),
-                    ThemePalette.dp(MainActivity.this, 8), ThemePalette.dp(MainActivity.this, 3));
+            // Tappable Speed Box right beside the app name (select fixed speed or custom number!)
+            TextView speedBox = new TextView(MainActivity.this);
+            speedBox.setTextSize(11.5f);
+            speedBox.setTypeface(Typeface.DEFAULT_BOLD);
+            speedBox.setPadding(ThemePalette.dp(MainActivity.this, 9), ThemePalette.dp(MainActivity.this, 5),
+                    ThemePalette.dp(MainActivity.this, 9), ThemePalette.dp(MainActivity.this, 5));
             if (RuleStore.MODE_BLOCK.equals(mode)) {
-                badge.setText("🚫 مقطوع");
-                badge.setTextColor(pal.red);
-                badge.setBackground(pal.roundBg(MainActivity.this, pal.redSoft, pal.red, 12));
+                speedBox.setText("🚫 مقطوع");
+                speedBox.setTextColor(pal.red);
+                speedBox.setBackground(pal.roundBg(MainActivity.this, pal.redSoft, pal.red, 12));
             } else if (RuleStore.MODE_FROZEN.equals(mode)) {
-                badge.setText("🧊 مجمّد");
-                badge.setTextColor(pal.amber);
-                badge.setBackground(pal.roundBg(MainActivity.this, 0x24D97706, pal.amber, 12));
+                speedBox.setText("🧊 مجمّد");
+                speedBox.setTextColor(pal.amber);
+                speedBox.setBackground(pal.roundBg(MainActivity.this, 0x24D97706, pal.amber, 12));
+            } else if (waIndependent) {
+                String waLbl = (!store.waBgLiteMode || store.waBgSpeedKBps <= 0)
+                        ? "💬 مفتوح ▾" : ("💬 " + UiKit.fmtSpeedPreset(store.waBgSpeedKBps) + " ▾");
+                speedBox.setText(waLbl);
+                speedBox.setTextColor(pal.green);
+                speedBox.setBackground(pal.roundBg(MainActivity.this, pal.greenSoft, pal.green, 12));
             } else if (RuleStore.MODE_VIDEO_180P.equals(mode)) {
-                badge.setText("🎬 180p");
-                badge.setTextColor(pal.primaryText);
-                badge.setBackground(pal.roundBg(MainActivity.this, pal.primarySoft, pal.primary, 12));
+                speedBox.setText("🎬 180p ▾");
+                speedBox.setTextColor(pal.primaryText);
+                speedBox.setBackground(pal.roundBg(MainActivity.this, pal.primarySoft, pal.primary, 12));
             } else if (RuleStore.MODE_THROTTLE.equals(mode)) {
-                badge.setText("🎚️ " + lim + "K");
-                badge.setTextColor(pal.primaryText);
-                badge.setBackground(pal.roundBg(MainActivity.this, pal.primarySoft, pal.primary, 12));
+                speedBox.setText("🎚️ " + UiKit.fmtSpeedPreset(lim) + " ▾");
+                speedBox.setTextColor(pal.primaryText);
+                speedBox.setBackground(pal.roundBg(MainActivity.this, pal.primarySoft, pal.primary, 12));
             } else if (RuleStore.MODE_FOREGROUND_ONLY.equals(mode)) {
-                badge.setText("🌙 وقت الفتح");
-                badge.setTextColor(pal.primaryText);
-                badge.setBackground(pal.roundBg(MainActivity.this, pal.primarySoft, pal.primary, 12));
+                speedBox.setText("🌙 وقت الفتح ▾");
+                speedBox.setTextColor(pal.primaryText);
+                speedBox.setBackground(pal.roundBg(MainActivity.this, pal.primarySoft, pal.primary, 12));
             } else {
-                badge.setText("🟢 مفتوح");
-                badge.setTextColor(pal.green);
-                badge.setBackground(pal.roundBg(MainActivity.this, pal.greenSoft, 0, 12));
+                speedBox.setText("🟢 سرعة ▾");
+                speedBox.setTextColor(pal.green);
+                speedBox.setBackground(pal.roundBg(MainActivity.this, pal.greenSoft, pal.border, 12));
             }
-            top.addView(badge);
+            speedBox.setOnClickListener(v -> showInlineAppSpeedPicker(speedBox, item, isWa));
+            top.addView(speedBox);
             card.addView(top);
 
             // Row 2: Horizontal quick preset chips (NEVER wraps/squishes vertically!)
@@ -926,6 +944,89 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         lp.setMarginEnd(ThemePalette.dp(this, 5));
         ch.setOnClickListener(v -> onClick.run());
         row.addView(ch, lp);
+    }
+
+    private void showInlineAppSpeedPicker(View anchor, AppEntry item, boolean isWa) {
+        PopupMenu pm = new PopupMenu(this, anchor);
+        if (isWa) {
+            pm.getMenu().add(0, -100, 0, "💬 مفتوح بالكامل (مستقل بدون حد)");
+            pm.getMenu().add(0, 180, 1, "💬 180 KB/s (ثابت مستقل - الافتراضي)");
+            pm.getMenu().add(0, 250, 2, "💬 250 KB/s (مستقل)");
+            pm.getMenu().add(0, 350, 3, "💬 350 KB/s (مستقل)");
+            pm.getMenu().add(0, 500, 4, "💬 500 KB/s (مستقل)");
+            pm.getMenu().add(0, 1024, 5, "💬 1M / 1024 KB/s (مستقل)");
+            pm.getMenu().add(0, -2, 6, "✏️ إدخال سرعة مخصصة لواتساب...");
+        } else {
+            pm.getMenu().add(0, 0, 0, "🟢 مفتوح / حسب السرعة العامة");
+            pm.getMenu().add(0, 45, 1, "🎬 180p (45 KB/s)");
+            pm.getMenu().add(0, 100, 2, "🎚️ 100 KB/s");
+            pm.getMenu().add(0, 150, 3, "🎚️ 150 KB/s");
+            pm.getMenu().add(0, 180, 4, "🎚️ 180 KB/s");
+            pm.getMenu().add(0, 200, 5, "🎚️ 200 KB/s");
+            pm.getMenu().add(0, 250, 6, "🎚️ 250 KB/s");
+            pm.getMenu().add(0, 400, 7, "🎚️ 400 KB/s");
+            pm.getMenu().add(0, 800, 8, "🎚️ 800 KB/s");
+            pm.getMenu().add(0, 1024, 9, "🎚️ 1M (1024 KB/s)");
+            pm.getMenu().add(0, -2, 10, "✏️ إدخال رقم سرعة مخصص...");
+        }
+        pm.setOnMenuItemClickListener(mi -> {
+            int id = mi.getItemId();
+            if (id == -2) {
+                showCustomSingleSpeedDialog(item, isWa);
+                return true;
+            }
+            if (isWa) {
+                store.waExemptFromThrottle = true;
+                if (id == -100) {
+                    store.waBgSpeedKBps = 0;
+                    store.waBgLiteMode = false;
+                } else {
+                    store.waBgSpeedKBps = id;
+                    store.waBgLiteMode = true;
+                }
+                store.saveSettings();
+                applyAppQuickRule(item.pkg, RuleStore.MODE_UNLIMITED, 0);
+                Toast.makeText(this,
+                        id == -100 ? "💬 واتساب مفتوح بالكامل (مستقل عن التضييق)"
+                                   : ("💬 تم تثبيت سرعة واتساب المستقلة على " + id + " KB/s"),
+                        Toast.LENGTH_SHORT).show();
+            } else {
+                if (id == 0) applyAppQuickRule(item.pkg, RuleStore.MODE_UNLIMITED, 0);
+                else if (id == 45) applyAppQuickRule(item.pkg, RuleStore.MODE_VIDEO_180P, 45);
+                else applyAppQuickRule(item.pkg, RuleStore.MODE_THROTTLE, id);
+            }
+            return true;
+        });
+        pm.show();
+    }
+
+    private void showCustomSingleSpeedDialog(AppEntry item, boolean isWa) {
+        EditText et = UiKit.styledInput(this, pal, isWa ? "مثال: 180 (أو 0 لمفتوح)" : "مثال: 200", InputType.TYPE_CLASS_NUMBER);
+        et.setGravity(Gravity.CENTER);
+        if (isWa) et.setText(String.valueOf(store.waBgSpeedKBps));
+        LinearLayout box = new LinearLayout(this);
+        box.setPadding(ThemePalette.dp(this, 18), ThemePalette.dp(this, 12), ThemePalette.dp(this, 18), ThemePalette.dp(this, 4));
+        box.addView(et, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        new AlertDialog.Builder(this)
+                .setTitle(isWa ? "💬 سرعة واتساب المستقلة (KB/s)" : ("🎚️ سرعة مخصصة لـ " + item.name))
+                .setView(box)
+                .setPositiveButton("تطبيق", (d, w) -> {
+                    int val = 0;
+                    try { val = Integer.parseInt(et.getText().toString().trim()); } catch (Exception ignored) {}
+                    if (isWa) {
+                        store.waExemptFromThrottle = true;
+                        store.waBgSpeedKBps = val <= 0 ? 0 : Math.max(16, Math.min(20000, val));
+                        store.waBgLiteMode = (store.waBgSpeedKBps > 0);
+                        store.saveSettings();
+                        applyAppQuickRule(item.pkg, RuleStore.MODE_UNLIMITED, 0);
+                    } else if (val <= 0) {
+                        applyAppQuickRule(item.pkg, RuleStore.MODE_UNLIMITED, 0);
+                    } else {
+                        applyAppQuickRule(item.pkg, RuleStore.MODE_THROTTLE, Math.max(16, Math.min(20000, val)));
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private void applyAppQuickRule(String pkg, String mode, int limitKBps) {
@@ -1513,11 +1614,13 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                 if (store.pausedByUser) {
                     tvHomeStatus.setText("⏸ شغال (متوقف مؤقتًا من الإشعار)");
                 } else if (DataThrottleVpnService.isPausedOnWifi) {
-                    tvHomeStatus.setText("📶 شغال · الواي فاي مفتوح (المقطوع والمجمّد محجوب 100%)");
+                    tvHomeStatus.setText("📶 شغال · تحديد الواي فاي مغلق (المقطوع والمجمّد محجوب 100%)");
+                } else if (DataThrottleVpnService.isPausedOnMobile) {
+                    tvHomeStatus.setText("📡 شغال · تحديد الداتا مغلق (المقطوع والمجمّد محجوب 100%)");
                 } else {
                     String tag = store.globalCustomSpeedKBps > 0
                             ? (" · سقف " + UiKit.fmtSpeedPreset(store.globalCustomSpeedKBps)) : "";
-                    String hwTag = !onWifi ? String.format(Locale.US, " · سحب الشريحة الفعلي: %dK", mobK) : "";
+                    String hwTag = !onWifi ? String.format(Locale.US, " · سحب الشريحة الفعلي: %dK", mobK) : " · واي فاي";
                     tvHomeStatus.setText("🟢 شغال الآن" + tag + hwTag);
                 }
             } else if (store.sleepingForNoNet && store.userWantedVpn) {

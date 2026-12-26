@@ -79,6 +79,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
     public static volatile boolean isRunning = false;
     public static volatile boolean isPausedOnWifi = false;
+    public static volatile boolean isPausedOnMobile = false;
     public static volatile int activeManagedCount = 0;
     public static volatile long deviceLiveBytesPerSec = 0L;
     public static volatile long mobileHardwareBytesPerSec = 0L;
@@ -579,6 +580,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         boolean wifi = NetworkStateHelper.isOnWifi(this);
         onWifi = wifi;
         isPausedOnWifi = onWifi && store != null && !store.throttleOnWifi;
+        isPausedOnMobile = !onWifi && store != null && !store.throttleOnMobile;
     }
 
     /* ==================== CUSTOMIZABLE FLOATING SPEED METER ==================== */
@@ -895,10 +897,14 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             title = String.format(Locale.US, "⏸ محبس الداتا (متوقف مؤقتًا) · %d KB/s", displayKBps);
         } else if (isPausedOnWifi) {
             title = String.format(Locale.US, "📶 واي فاي مفتوح · %d KB/s", displayKBps);
+        } else if (isPausedOnMobile) {
+            title = String.format(Locale.US, "📡 الداتا مفتوحة · %d KB/s", displayKBps);
         } else if (store != null && store.globalCustomSpeedKBps > 0) {
-            title = String.format(Locale.US, "🛡️ محبس الداتا · سقف %dK · %d KB/s", store.globalCustomSpeedKBps, displayKBps);
+            title = String.format(Locale.US, "🛡️ محبس الداتا (%s) · سقف %dK · %d KB/s",
+                    onWifi ? "واي فاي" : "داتا", store.globalCustomSpeedKBps, displayKBps);
         } else {
-            title = String.format(Locale.US, "🛡️ محبس الداتا · %d KB/s", displayKBps);
+            title = String.format(Locale.US, "🛡️ محبس الداتا (%s) · %d KB/s",
+                    onWifi ? "واي فاي" : "داتا", displayKBps);
         }
         String text = String.format(Locale.US, "اليوم: %.1f MB · خلفيات مقفولة: %d · إعلانات: %d",
                 todayMb, bgBlocked, ads);

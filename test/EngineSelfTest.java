@@ -86,7 +86,22 @@ public final class EngineSelfTest {
         tb180.setLimitKBps(45, true);
         assertTrue(tb180.getLimitKBps() == 45, "180p mode must allow 45 KB/s");
 
-        System.out.println("ALL v3.1 ENGINE SELF-TESTS PASSED 100%! (RFC1071 checksums, MSS=1360, IPv6 AAAA NODATA, DNS AdBlock, 45KB/s 180p & 100KB/s paced 60KB in " + elapsedMs + "ms)");
+        // 7) v5.0 Phone OEM System AdBlocker (Oppo/ColorOS, Samsung, Xiaomi) + Safe Whitelist
+        assertTrue(AdBlockList.isOemSystemAdBlocked("adx.ads.oppomobile.com"), "Oppo stock app ad must be blocked");
+        assertTrue(AdBlockList.isOemSystemAdBlocked("ads.heytapmobile.com"), "HeyTap stock ad must be blocked");
+        assertTrue(AdBlockList.isOemSystemAdBlocked("samsungads.com"), "Samsung stock ad must be blocked");
+        assertTrue(AdBlockList.isOemSystemAdBlocked("api.ad.xiaomi.com"), "Xiaomi stock ad must be blocked");
+        assertTrue(!AdBlockList.isOemSystemAdBlocked("web.whatsapp.com"), "WhatsApp must stay whitelisted");
+        assertTrue(!AdBlockList.isOemSystemAdBlocked("rr1---sn.googlevideo.com"), "YouTube video playback must stay whitelisted");
+
+        // 8) v5.0 3araby Browser Pro URL AdFilter & Media Sniffer
+        assertTrue(AdBlockList.isBrowserAdUrl("https://www.youtube.com/pagead/adview?ai=123"), "YouTube ad endpoint must be blocked");
+        assertTrue(!AdBlockList.isBrowserAdUrl("https://m.youtube.com/watch?v=dQw4w9WgXcQ"), "YouTube watch page must NOT be blocked");
+        assertTrue("dQw4w9WgXcQ".equals(com.hamza.kemet.datacontrol.MediaExtractorHelper.extractYouTubeId("https://m.youtube.com/watch?v=dQw4w9WgXcQ")), "YouTube ID extraction");
+        assertTrue("abc12345678".equals(com.hamza.kemet.datacontrol.MediaExtractorHelper.extractYouTubeId("https://youtube.com/shorts/abc12345678?feature=share")), "YouTube Shorts ID extraction");
+        assertTrue(com.hamza.kemet.datacontrol.MediaExtractorHelper.isLikelyMediaUrl("https://video.fcai19.fbcdn.net/v/t42/sample.mp4"), "Facebook Reels MP4 sniffer");
+
+        System.out.println("ALL v5.0 ENGINE + BROWSER SELF-TESTS PASSED 100%! (RFC1071 checksums, MSS=1360, IPv6 AAAA NODATA, OEM AdBlock=" + AdBlockList.getTotalRuleCount() + " rules, Browser AdFilter, Snaptube Extractor, 45KB/s & 100KB/s paced 60KB in " + elapsedMs + "ms)");
     }
 
     private static byte[] buildSampleDnsQuery(String host) {

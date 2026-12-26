@@ -2,10 +2,15 @@ package com.hamza.kemet.datacontrol;
 
 import android.net.VpnService;
 import android.os.ParcelFileDescriptor;
+import java.io.ByteArrayOutputStream;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
 import java.net.InetSocketAddress;
+import java.net.URL;
 import java.nio.ByteBuffer;
 import java.nio.channels.DatagramChannel;
 import java.nio.channels.SelectionKey;
@@ -20,15 +25,16 @@ import java.util.PriorityQueue;
 import java.util.Random;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * Pure-Java NIO Layer-3/4 Userspace NAT & Per-App Token Bucket Throttler (v2.0).
- * Supports:
- * - Strict Background Lock (instantly drops/RSTs all background apps unless whitelisted)
- * - 180p Video Lock (45 KB/s TCP pacing + QUIC UDP/443 drop on social & browsers)
- * - Deep Network Freeze (kills all active sockets & refuses new ones until manually unfrozen)
- * - Instant Kill-Sockets per package (for Force-Stop / Freeze buttons)
- * - Background Data Thief Detection (#3)
+ * 3araby Data Saver v5.0 PRO — Pure-Java NIO Layer-3/4 Userspace NAT, DoH & Smart Firewall Engine.
+ *  - Instant Foreground Reconnect after Screen-Off/Unlock (zero stale background blocks!)
+ *  - Dual-Layer DNS AdBlocker + Phone OEM System AdBlocker (Oppo/Samsung/Xiaomi/Realme)
+ *  - Encrypted DNS-over-HTTPS (DoH RFC 8484) with 0ms LRU Cache & UDP fallback
+ *  - Live Firewall Connection Log with reverse DNS hostname tracking
+ *  - Gaming Ping Booster, Emergency Last-50MB, Clear Call Mode, Auto-Freeze Burst, Per-SSID & Kids Safe Mode
  */
 public final class TunProxyEngine {
 
@@ -36,9 +42,15 @@ public final class TunProxyEngine {
         String resolvePackageForConnection(int protocol, int srcIp, int srcPort, int dstIp, int dstPort);
         boolean isScreenOn();
         boolean isOnWifi();
+        boolean isInActiveCall();
+        boolean isWithinUnlockGrace();
         String getForegroundPackage();
+        String forceRefreshForegroundPackage();
+        boolean isRecentlyForeground(String pkg);
+        String getCurrentWifiSsid();
         void onQuotaAlert(String pkg, int pct);
         void onBackgroundThiefAlert(String pkg, double bgMb);
+        void onAutoFreezeBurst(String pkg, int burstMb);
     }
 
     private static final int MAX_TCP_SESSIONS = 420;
@@ -61,11 +73,13 @@ public final class TunProxyEngine {
     private volatile boolean running = false;
     private Thread readerThread;
     private Thread selectorThread;
+    private final ExecutorService dohExec = Executors.newFixedThreadPool(3);
 
     private final ConcurrentHashMap<String, TcpSession> tcpSessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, UdpSession> udpSessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, TokenBucket> bucketsByPkg = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CachedDns> dnsCache = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<Integer, String> ipToDomainCache = new ConcurrentHashMap<>();
     private final TokenBucket globalFallbackBucket;
     private final TokenBucket globalMeter = new TokenBucket(0);
 
@@ -168,6 +182,7 @@ public final class TunProxyEngine {
 
     public void stop() {
         running = false;
+        dohExec.shutdownNow();
         if (selector != null) selector.wakeup();
         if (readerThread != null) readerThread.interrupt();
         if (selectorThread != null) selectorThread.interrupt();
@@ -177,7 +192,20 @@ public final class TunProxyEngine {
         try { if (tunOut != null) tunOut.close(); } catch (Exception ignored) {}
     }
 
-    /** Immediately RST & close all active TCP/UDP connections belonging to a package (Freeze / Force-Stop!). */
+    /** Called immediately on ACTION_SCREEN_ON / ACTION_USER_PRESENT so active apps reconnect in <1ms! */
+    public void onScreenUnlocked() {
+        postToSelector(() -> {
+            while (!pausedReads.isEmpty()) {
+                ResumeEntry re = pausedReads.poll();
+                TcpSession s = re != null ? re.session : null;
+                if (s != null && !s.closed && s.selKey != null && s.selKey.isValid()) {
+                    s.readPaused = false;
+                    s.selKey.interestOps(s.selKey.interestOps() | SelectionKey.OP_READ);
+                }
+            }
+        });
+    }
+
     public void killSessionsForPackage(String targetPkg) {
         if (targetPkg == null || targetPkg.isEmpty()) return;
         postToSelector(() -> {
@@ -190,12 +218,11 @@ public final class TunProxyEngine {
         });
     }
 
-    /** Immediately RST all active connections belonging to background apps! */
     public void killAllBackgroundSessions() {
         postToSelector(() -> {
             String fg = host.getForegroundPackage();
             for (TcpSession s : new ArrayList<>(tcpSessions.values())) {
-                if (s.pkg != null && !s.pkg.isEmpty() && !s.pkg.equals(fg)) {
+                if (s.pkg != null && !s.pkg.isEmpty() && !s.pkg.equals(fg) && !host.isRecentlyForeground(s.pkg)) {
                     RuleStore.AppRule r = store.getRule(s.pkg);
                     if (r == null || !r.exemptBgLock) {
                         closeTcpSession(s, true);
@@ -228,22 +255,36 @@ public final class TunProxyEngine {
         if (selector != null) selector.wakeup();
     }
 
-    private boolean isAppInBackground(String pkg) {
+    /**
+     * Bulletproof foreground/background classifier (v5.0):
+     * Never falsely marks an open foreground app (Opera, Facebook, etc.) as background right after unlock!
+     */
+    private boolean isAppInBackground(String pkg, boolean allowFreshPoll) {
         if (!host.isScreenOn()) return true;
         if (pkg == null || pkg.isEmpty()) return false;
+        if (host.isRecentlyForeground(pkg)) return false;
         String fg = host.getForegroundPackage();
-        return fg != null && !fg.isEmpty() && !fg.equals(pkg);
+        if (fg == null || fg.isEmpty()) return false; // UsageStats unavailable or indeterminate -> NEVER block!
+        if (fg.equals(pkg)) return false;
+        if (allowFreshPoll || host.isWithinUnlockGrace()) {
+            String fresh = host.forceRefreshForegroundPackage();
+            if (fresh == null || fresh.isEmpty() || fresh.equals(pkg) || host.isRecentlyForeground(pkg)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
-     * Effective policy for package (v4.0):
-     *   -1     = BLOCK (Cut-Net / Frozen / Strict Background Lock / Auto-Updates on Mobile)
+     * Effective policy for package (v5.0 PRO):
+     *   -1     = BLOCK (Cut-Net / Frozen / Emergency-excluded / Gaming-excluded / Strict BG Lock)
      *    0     = UNLIMITED
      *   16     = WHATSAPP BACKGROUND MESSAGES-ONLY LITE (~128 kbps)
+     *   32     = CLEAR CALL BACKGROUND THROTTLE
      *   45     = VIDEO 180p LOCK (~360 kbps)
      *   >=16   = GLOBAL CUSTOM SPEED or PER-APP THROTTLE KB/s
      */
-    private int resolveEffectiveLimitKBps(String pkg) {
+    private int resolveEffectiveLimitKBps(String pkg, boolean isNewConnection) {
         RuleStore.AppRule rule = (pkg != null && !pkg.isEmpty()) ? store.getRule(pkg) : null;
 
         // 1) Permanent Cut-Internet (MODE_BLOCK) & Frozen (MODE_FROZEN) block 100% on BOTH Mobile Data & Wi-Fi!
@@ -251,8 +292,35 @@ public final class TunProxyEngine {
             return -1;
         }
 
-        // 2) Auto-Update & Google Play Services background guard on Mobile Data (#4)
-        boolean inBg = isAppInBackground(pkg);
+        // 2) Emergency "Last 50 MB" Mode (WhatsApp text 16K + Maps + Phone/Calls ONLY!)
+        if (store.emergency50mbEnabled) {
+            if (RuleStore.isWhatsAppPkg(pkg)) return RuleStore.WA_BG_LITE_KBPS;
+            if (RuleStore.isEmergencyAllowedPkg(pkg)) return 64;
+            store.incBlockedBg();
+            return -1;
+        }
+
+        boolean inBg = isAppInBackground(pkg, isNewConnection);
+
+        // 3) Gaming Ping Booster: if foreground app is a game -> give game UNLIMITED & cut all background apps!
+        if (store.gamingModeEnabled && host.isScreenOn()) {
+            String fg = host.getForegroundPackage();
+            if (RuleStore.isGamePkg(fg)) {
+                if (pkg != null && pkg.equals(fg)) return 0; // Maximum speed & zero throttle for the game!
+                if (inBg && (rule == null || !rule.exemptBgLock)) {
+                    store.incBlockedBg();
+                    return -1;
+                }
+            }
+        }
+
+        // 4) Clear Voice/Video Call Priority Mode: during active VoIP/voice call, prioritize chat/call apps!
+        if (store.clearCallModeEnabled && host.isInActiveCall()) {
+            if (RuleStore.isChatPkg(pkg)) return 0;
+            return 32; // Squeeze background/non-call apps to 32 KB/s so call stays crystal clear!
+        }
+
+        // 5) Auto-Update & Google Play Services background guard on Mobile Data
         if (!host.isOnWifi() && store.blockAutoUpdatesMobile && RuleStore.isAutoUpdatePkg(pkg)) {
             if (inBg || !pkg.equals("com.google.android.gms")) {
                 store.incBlockedBg();
@@ -260,22 +328,29 @@ public final class TunProxyEngine {
             }
         }
 
-        // 3) Independent Wi-Fi & Mobile Data switches
-        if (host.isOnWifi() && !store.throttleOnWifi) {
+        // 6) Per-Wi-Fi SSID Auto Rules (when enabled & on Wi-Fi)
+        String ssidOverride = host.isOnWifi() ? store.getSsidRule(host.getCurrentWifiSsid()) : "";
+        if ("unlimited".equals(ssidOverride)) {
+            return 0;
+        }
+
+        // 7) Independent Wi-Fi & Mobile Data switches
+        if (host.isOnWifi() && !store.throttleOnWifi && ssidOverride.isEmpty()) {
             return 0;
         }
         if (!host.isOnWifi() && !store.throttleOnMobile) {
             return 0;
         }
 
-        // 4) Strict Background Lock (ONLY foreground app gets internet!) + WhatsApp Background Messages-Only Lite (16 KB/s!)
+        // 8) Strict Background Lock + WhatsApp Background Messages-Only Lite (16 KB/s)
         boolean schedActive = store.isInsideScheduleWindow();
+        boolean ssidStrictBg = "strict_bg".equals(ssidOverride);
         if (inBg) {
             if (store.waBgLiteMode && RuleStore.isWhatsAppPkg(pkg)) {
-                return RuleStore.WA_BG_LITE_KBPS; // 16 KB/s: instant WhatsApp text alerts, blocks heavy media!
+                return RuleStore.WA_BG_LITE_KBPS;
             }
             boolean exempt = (rule != null && rule.exemptBgLock);
-            if (!exempt && (store.strictBackgroundLock || schedActive || (!host.isScreenOn() && store.screenOffBlock))) {
+            if (!exempt && (store.strictBackgroundLock || ssidStrictBg || schedActive || (!host.isScreenOn() && store.screenOffBlock))) {
                 store.incBlockedBg();
                 return -1;
             }
@@ -285,19 +360,38 @@ public final class TunProxyEngine {
             }
         }
 
-        // 5) Per-App Daily MB Quota check
+        // 9) Kids Safe Mode -> 180p video cap on all social/browsers
+        if (store.kidsSafeModeEnabled && RuleStore.isSocialOrBrowserPkg(pkg)) {
+            return RuleStore.VIDEO_180P_KBPS;
+        }
+
+        // 10) Per-App Daily MB Quota check
         if (pkg != null && store.isOverDailyCap(pkg)) {
             if (rule != null && RuleStore.CAP_ACTION_BLOCK.equals(rule.onCapAction)) return -1;
             return TokenBucket.MIN_THROTTLE_KBPS;
         }
 
-        // 6) Monthly Data Budget Guard
+        // 11) Monthly Data Budget Guard
         if (store.isOverDailyGlobalBudget()) {
             if (RuleStore.isSocialOrBrowserPkg(pkg)) return RuleStore.VIDEO_180P_KBPS;
             return TokenBucket.MIN_THROTTLE_KBPS;
         }
 
-        // 7) Global Custom Device Speed Override (user explicitly typed a speed for whole device!)
+        // 12) Per-SSID speed overrides
+        if ("video_180p".equals(ssidOverride) && RuleStore.isSocialOrBrowserPkg(pkg)) {
+            return RuleStore.VIDEO_180P_KBPS;
+        }
+        if ("throttle_100".equals(ssidOverride)) {
+            return TokenBucket.MIN_THROTTLE_KBPS;
+        }
+
+        // 13) Hotspot Cap Guard
+        if (store.hotspotGuardEnabled && store.hotspotCapKBps > 0) {
+            if (inBg) return Math.min(store.hotspotCapKBps, 64);
+            return store.hotspotCapKBps;
+        }
+
+        // 14) Global Custom Device Speed Override
         if (store.globalCustomSpeedKBps > 0) {
             int gSpd = Math.max(RuleStore.WA_BG_LITE_KBPS, store.globalCustomSpeedKBps);
             if ((store.force180pSocial || schedActive) && RuleStore.isSocialOrBrowserPkg(pkg)) {
@@ -306,7 +400,7 @@ public final class TunProxyEngine {
             return gSpd;
         }
 
-        // 8) Global 180p Video Lock for all Social & Browser apps (or active schedule window)
+        // 15) Global 180p Video Lock for Social & Browsers
         if ((store.force180pSocial || schedActive) && (RuleStore.isSocialOrBrowserPkg(pkg) || pkg == null || pkg.isEmpty())) {
             return RuleStore.VIDEO_180P_KBPS;
         }
@@ -346,12 +440,62 @@ public final class TunProxyEngine {
         if (alertPct == 80 || alertPct == 100) {
             host.onQuotaAlert(pkg, alertPct);
         }
-        if (pkg != null && !pkg.isEmpty() && isAppInBackground(pkg)) {
+        if (pkg != null && !pkg.isEmpty() && isAppInBackground(pkg, false)) {
             double stolenMb = store.recordBackgroundBytes(pkg, bytes);
             if (stolenMb > 0.0) {
                 host.onBackgroundThiefAlert(pkg, stolenMb);
             }
+            if (store.checkBackgroundBurstExceeded(pkg, bytes)) {
+                store.setRule(pkg, RuleStore.MODE_FROZEN, 100, 0, RuleStore.CAP_ACTION_BLOCK);
+                killSessionsForPackage(pkg);
+                host.onAutoFreezeBurst(pkg, store.burstLimitMB);
+            }
         }
+    }
+
+    private String formatTargetHost(int dstIp) {
+        String dom = ipToDomainCache.get(dstIp);
+        if (dom != null && !dom.isEmpty()) return dom;
+        return ((dstIp >>> 24) & 0xFF) + "." + ((dstIp >>> 16) & 0xFF) + "."
+                + ((dstIp >>> 8) & 0xFF) + "." + (dstIp & 0xFF);
+    }
+
+    /** Parses IPv4 A record answer IPs from a DNS response to populate Live Firewall Log hostnames. */
+    private void indexDnsAnswerIps(String domain, byte[] dns, int len) {
+        if (domain == null || domain.isEmpty() || dns == null || len < 28) return;
+        try {
+            int qd = PacketUtil.readU16(dns, 4);
+            int an = PacketUtil.readU16(dns, 6);
+            if (an <= 0 || qd <= 0) return;
+            int off = 12;
+            for (int q = 0; q < qd && off < len; q++) {
+                while (off < len) {
+                    int lb = dns[off] & 0xFF;
+                    if (lb == 0) { off++; break; }
+                    if ((lb & 0xC0) == 0xC0) { off += 2; break; }
+                    off += 1 + lb;
+                }
+                off += 4;
+            }
+            for (int a = 0; a < an && off + 12 <= len; a++) {
+                int lb = dns[off] & 0xFF;
+                if ((lb & 0xC0) == 0xC0) off += 2;
+                else {
+                    while (off < len && (dns[off] & 0xFF) != 0) off += 1 + (dns[off] & 0xFF);
+                    off++;
+                }
+                if (off + 10 > len) break;
+                int type = PacketUtil.readU16(dns, off);
+                int rdLen = PacketUtil.readU16(dns, off + 8);
+                off += 10;
+                if (type == 1 && rdLen == 4 && off + 4 <= len) {
+                    int ip = PacketUtil.readIpInt(dns, off);
+                    if (ipToDomainCache.size() > 600) ipToDomainCache.clear();
+                    ipToDomainCache.put(ip, domain);
+                }
+                off += rdLen;
+            }
+        } catch (Throwable ignored) {}
     }
 
     /* ==================== TUN READER LOOP ==================== */
@@ -412,7 +556,11 @@ public final class TunProxyEngine {
         if (isSyn && (flags & PacketUtil.TCP_ACK) == 0) {
             String rawPkg = host.resolvePackageForConnection(PacketUtil.PROTO_TCP, srcIp, srcPort, dstIp, dstPort);
             String pkg = (rawPkg != null && !rawPkg.isEmpty()) ? rawPkg : (host.isScreenOn() ? host.getForegroundPackage() : "");
-            int limit = resolveEffectiveLimitKBps(pkg);
+            int limit = resolveEffectiveLimitKBps(pkg, true);
+            if (store.liveFirewallLogEnabled) {
+                String act = limit < 0 ? "BLOCKED" : (limit > 0 ? "THROTTLED" : "ALLOWED");
+                store.recordConnectionEvent(pkg, formatTargetHost(dstIp), dstPort, "TCP", act, limit);
+            }
             if (limit < 0) {
                 byte[] rst = PacketUtil.buildTcpPacket(dstIp, dstPort, srcIp, srcPort, 0, (seq + 1) & 0xFFFFFFFFL,
                         PacketUtil.TCP_RST | PacketUtil.TCP_ACK, 0, null, 0, 0);
@@ -454,7 +602,7 @@ public final class TunProxyEngine {
                 s.clientNextSeq = (s.clientNextSeq + dataLen) & 0xFFFFFFFFL;
                 s.pendingUpload.add(ByteBuffer.wrap(copy));
                 recordTraffic(s.pkg, dataLen);
-                int eff = resolveEffectiveLimitKBps(s.pkg);
+                int eff = resolveEffectiveLimitKBps(s.pkg, false);
                 if (eff < 0) {
                     postToSelector(() -> closeTcpSession(s, true));
                     return;
@@ -505,35 +653,49 @@ public final class TunProxyEngine {
                 return;
             }
             String domain = PacketUtil.parseDnsQueryDomain(pkt, dataOff, dataLen);
-            boolean blockDomain = domain != null && (AdBlockList.isCustomBlocked(domain) || (store.blockAdsDns && AdBlockList.isBlocked(domain)));
-            if (blockDomain) {
-                store.incBlockedAds();
+            boolean customBlk = domain != null && AdBlockList.isCustomBlocked(domain);
+            boolean oemBlk = domain != null && (store.systemOemAdBlock || store.kidsSafeModeEnabled) && AdBlockList.isOemSystemAdBlocked(domain);
+            boolean webBlk = domain != null && store.blockAdsDns && AdBlockList.isBlocked(domain);
+            if (customBlk || oemBlk || webBlk) {
+                if (oemBlk) store.incBlockedOemAds(); else store.incBlockedAds();
+                if (store.liveFirewallLogEnabled && domain != null) {
+                    store.recordConnectionEvent(pkg, domain, 53, "DNS", "AD_BLOCKED", -1);
+                }
                 byte[] nx = PacketUtil.buildDnsNxDomainResponse(pkt, dataOff, dataLen);
                 if (nx != null) {
                     writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort, nx, 0, nx.length));
                 }
                 return;
             }
-            // Instant 0ms Local DNS Cache hit for blazing-smooth browsing & lower battery drain!
+            // Instant 0ms Local DNS Cache hit
             if (domain != null) {
                 CachedDns hit = dnsCache.get(domain);
                 if (hit != null && hit.expiresAtMs > System.currentTimeMillis() && hit.response.length >= 12) {
                     byte[] reply = hit.response.clone();
-                    reply[0] = pkt[dataOff];     // copy request TXID hi
-                    reply[1] = pkt[dataOff + 1]; // copy request TXID lo
+                    reply[0] = pkt[dataOff];
+                    reply[1] = pkt[dataOff + 1];
                     store.incDnsCacheHits();
                     writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort, reply, 0, reply.length));
                     return;
                 }
             }
+            // Encrypted DNS-over-HTTPS (DoH RFC 8484) when enabled!
+            if (store.dohEnabled && domain != null) {
+                byte[] queryCopy = new byte[dataLen];
+                System.arraycopy(pkt, dataOff, queryCopy, 0, dataLen);
+                final String qDom = domain;
+                final String effPkg = (pkg != null && !pkg.isEmpty()) ? pkg : "";
+                dohExec.execute(() -> resolveOverDohWithFallback(srcIp, srcPort, dstIp, dstPort, effPkg, qDom, queryCopy));
+                return;
+            }
         }
 
         String effPkg = (pkg != null && !pkg.isEmpty()) ? pkg : (host.isScreenOn() ? host.getForegroundPackage() : "");
-        int limit = resolveEffectiveLimitKBps(effPkg);
+        int limit = resolveEffectiveLimitKBps(effPkg, true);
         if (limit < 0) return;
 
         // Drop QUIC (UDP/443) whenever throttling OR 180p lock is active -> forces TCP/443 strict pacing!
-        if (dstPort == 443 && (store.blockQuic || store.force180pSocial) && limit > 0) {
+        if (dstPort == 443 && (store.blockQuic || store.force180pSocial || store.kidsSafeModeEnabled) && limit > 0) {
             store.incBlockedQuic();
             return;
         }
@@ -546,7 +708,58 @@ public final class TunProxyEngine {
         postToSelector(() -> sendUdpToRemote(key, srcIp, srcPort, dstIp, realDstIp, dstPort, effPkg, isDns, dnsDomain, payload));
     }
 
-    /* ==================== SELECTOR THREAD (BATTERY SAVER: DEEP IDLE SLEEP!) ==================== */
+    /** Executes RFC 8484 DNS-over-HTTPS query (app sockets bypass VPN automatically); falls back to UDP on timeout. */
+    private void resolveOverDohWithFallback(int srcIp, int srcPort, int dstIp, int dstPort,
+                                            String pkg, String domain, byte[] dnsQuery) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(store.getDohEndpointUrl());
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(2200);
+            conn.setReadTimeout(2200);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/dns-message");
+            conn.setRequestProperty("Accept", "application/dns-message");
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(dnsQuery);
+            }
+            if (conn.getResponseCode() == 200) {
+                ByteArrayOutputStream baos = new ByteArrayOutputStream();
+                byte[] tmp = new byte[1024];
+                try (InputStream is = conn.getInputStream()) {
+                    int r;
+                    while ((r = is.read(tmp)) > 0 && baos.size() < 2048) baos.write(tmp, 0, r);
+                }
+                byte[] resp = baos.toByteArray();
+                if (resp.length >= 12) {
+                    resp[0] = dnsQuery[0];
+                    resp[1] = dnsQuery[1];
+                    store.incDohQueries();
+                    int rcode = resp[3] & 0x0F;
+                    if (rcode == 0) {
+                        if (dnsCache.size() > 512) dnsCache.clear();
+                        dnsCache.put(domain, new CachedDns(resp.clone(), System.currentTimeMillis() + 300_000L));
+                        indexDnsAnswerIps(domain, resp, resp.length);
+                    }
+                    if (store.liveFirewallLogEnabled) {
+                        store.recordConnectionEvent(pkg, domain, 443, "DoH", "ALLOWED", 0);
+                    }
+                    writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort, resp, 0, resp.length));
+                    return;
+                }
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
+        }
+        // Seamless fallback to standard UDP DNS so browsing NEVER stalls!
+        final int realDstIp = store.getPrimaryDnsInt();
+        String key = srcPort + ">" + dstIp + ":" + dstPort;
+        postToSelector(() -> sendUdpToRemote(key, srcIp, srcPort, dstIp, realDstIp, dstPort, pkg, true, domain, dnsQuery));
+    }
+
+    /* ==================== SELECTOR THREAD ==================== */
     private void runSelectorLoop() {
         ByteBuffer readBuf = ByteBuffer.allocate(16384);
         long lastCleanupMs = System.currentTimeMillis();
@@ -568,8 +781,6 @@ public final class TunProxyEngine {
                     }
                 }
 
-                // BATTERY SAVER: when no channels are paused, sleep up to 5000ms (0% CPU when idle;
-                // selector.wakeup() wakes immediately in <0.1ms the instant any packet arrives!)
                 long selectTimeout = store.batterySaverMode ? 5000L : 200L;
                 if (!pausedReads.isEmpty()) {
                     long delta = pausedReads.peek().resumeAtMs - now;
@@ -608,7 +819,6 @@ public final class TunProxyEngine {
             SocketChannel ch = SocketChannel.open();
             ch.configureBlocking(false);
             ch.socket().setTcpNoDelay(true);
-            // Small 8 KB SO_RCVBUF prevents remote CDN (fbcdn/googlevideo) from bursting 200+ KB before backpressure!
             try { ch.socket().setReceiveBufferSize(8192); } catch (Exception ignored) {}
             if (!vpn.protect(ch.socket())) {
                 ch.close();
@@ -632,7 +842,7 @@ public final class TunProxyEngine {
     private void onTcpConnected(TcpSession s) {
         s.connected = true;
         s.lastActivityMs = System.currentTimeMillis();
-        int eff = resolveEffectiveLimitKBps(s.pkg);
+        int eff = resolveEffectiveLimitKBps(s.pkg, false);
         int advWin = (eff > 0 && eff <= 100) ? 8192 : 32768;
         byte[] synAck = PacketUtil.buildTcpPacket(
                 s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
@@ -694,7 +904,7 @@ public final class TunProxyEngine {
     }
 
     private void readTcpDownloadThrottled(TcpSession s, ByteBuffer readBuf) throws IOException {
-        int effKBps = resolveEffectiveLimitKBps(s.pkg);
+        int effKBps = resolveEffectiveLimitKBps(s.pkg, false);
         if (effKBps < 0) {
             closeTcpSession(s, true);
             return;
@@ -786,9 +996,10 @@ public final class TunProxyEngine {
                     byte[] copy = new byte[n];
                     System.arraycopy(readBuf.array(), 0, copy, 0, n);
                     dnsCache.put(us.dnsDomain, new CachedDns(copy, System.currentTimeMillis() + 300_000L));
+                    indexDnsAnswerIps(us.dnsDomain, copy, n);
                 }
             } else if (!us.isDns) {
-                int eff = resolveEffectiveLimitKBps(us.pkg);
+                int eff = resolveEffectiveLimitKBps(us.pkg, false);
                 if (eff < 0) return;
                 if (eff > 0) {
                     TokenBucket b = getBucketFor(us.pkg, eff);
@@ -807,9 +1018,9 @@ public final class TunProxyEngine {
     }
 
     private void closeTcpSession(TcpSession s, boolean sendRst) {
-        if (s.closed) return;
+        if (s == null || s.closed) return;
         s.closed = true;
-        tcpSessions.remove(s.key, s);
+        tcpSessions.remove(s.key);
         if (sendRst) {
             byte[] rst = PacketUtil.buildTcpPacket(
                     s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
@@ -820,10 +1031,11 @@ public final class TunProxyEngine {
         try { if (s.channel != null) s.channel.close(); } catch (Exception ignored) {}
     }
 
-    private void closeUdpSession(UdpSession u) {
-        udpSessions.remove(u.key, u);
-        try { if (u.selKey != null) u.selKey.cancel(); } catch (Exception ignored) {}
-        try { if (u.channel != null) u.channel.close(); } catch (Exception ignored) {}
+    private void closeUdpSession(UdpSession us) {
+        if (us == null) return;
+        udpSessions.remove(us.key);
+        try { if (us.selKey != null) us.selKey.cancel(); } catch (Exception ignored) {}
+        try { if (us.channel != null) us.channel.close(); } catch (Exception ignored) {}
     }
 
     private void evictOldestTcp() {
@@ -843,21 +1055,19 @@ public final class TunProxyEngine {
     }
 
     private void cleanupIdleSessions(long now) {
-        List<TcpSession> deadTcp = new ArrayList<>();
-        for (TcpSession s : tcpSessions.values()) {
-            if (now - s.lastActivityMs > TCP_IDLE_MS) deadTcp.add(s);
+        for (TcpSession s : new ArrayList<>(tcpSessions.values())) {
+            if (now - s.lastActivityMs > TCP_IDLE_MS) closeTcpSession(s, false);
         }
-        for (TcpSession s : deadTcp) closeTcpSession(s, false);
-
-        List<UdpSession> deadUdp = new ArrayList<>();
-        for (UdpSession u : udpSessions.values()) {
-            if (now - u.lastActivityMs > UDP_IDLE_MS) deadUdp.add(u);
+        for (UdpSession u : new ArrayList<>(udpSessions.values())) {
+            if (now - u.lastActivityMs > UDP_IDLE_MS) closeUdpSession(u);
         }
-        for (UdpSession u : deadUdp) closeUdpSession(u);
     }
 
     private void closeAllSessions() {
         for (TcpSession s : new ArrayList<>(tcpSessions.values())) closeTcpSession(s, false);
         for (UdpSession u : new ArrayList<>(udpSessions.values())) closeUdpSession(u);
+        tcpSessions.clear();
+        udpSessions.clear();
+        pausedReads.clear();
     }
 }

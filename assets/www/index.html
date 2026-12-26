@@ -398,17 +398,18 @@
       </div>
       <div>
         <div class="appbar-title">3araby Data Saver</div>
-        <div class="appbar-sub">v4.0 PRO · التحكم الكامل بالداتا</div>
+        <div class="appbar-sub">v5.0 PRO · محبس الداتا + متصفح 3araby</div>
       </div>
     </div>
     <div class="appbar-right">
+      <button class="icon-btn" title="متصفح 3araby Pro" onclick="callNative('openBrowser','')">🌐</button>
       <button class="icon-btn" title="تغيير الشكل (5 ثيمات)" onclick="openThemeModal()">🎨</button>
       <button id="powerBtn" class="pwr-pill off" onclick="toggleVpn()">▶ تشغيل</button>
     </div>
   </header>
 
   <main class="container">
-    <!-- Usage Permission Warning (Critical for 100% Strict Foreground-Only Lock!) -->
+    <!-- Usage Permission Warning -->
     <div id="usageWarnBar" class="alert-bar hidden">
       <span>⚠️ فعّل إذن «التطبيق المفتوح» ليمنع سحب جوجل بلاي وكل الخلفيات 100%</span>
       <button onclick="callNative('openUsageAccessSettings')">تفعيل الآن</button>
@@ -416,6 +417,17 @@
 
     <!-- TAB 1: HOME + APPS -->
     <section id="tabApps">
+      <!-- Integrated 3araby Browser Pro Launch Card -->
+      <div class="card" style="background:linear-gradient(135deg,var(--primary),#0f172a);color:#fff;border:none;cursor:pointer" onclick="callNative('openBrowser','')">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px">
+          <div>
+            <div style="font-weight:900;font-size:.98rem">🌐 متصفح 3araby Browser Pro المدمج</div>
+            <div style="font-size:.73rem;opacity:.92;margin-top:3px">مانع إعلانات يوتيوب · مدير تحميل IDM · قنّاص 4K–180p · مجلد آمن 🔒 · صوت بالخلفية</div>
+          </div>
+          <span style="background:#fff;color:#1d4ed8;font-weight:900;font-size:.76rem;padding:7px 12px;border-radius:999px;white-space:nowrap">فتح ◀</span>
+        </div>
+      </div>
+
       <!-- Compact Native Dashboard Card -->
       <div class="card">
         <div class="dash-top">
@@ -440,13 +452,17 @@
           <button id="wifiToggleBtn" class="tbtn on" onclick="toggleWifiThrottle()">📶 الواي فاي: شغال ✅</button>
           <button id="mobileToggleBtn" class="tbtn on" onclick="toggleMobileThrottle()">📡 الباقة: شغال ✅</button>
         </div>
+        <div class="grid2" style="margin-bottom:7px">
+          <button id="strictBgBtn" class="tbtn" onclick="toggleStrictBgQuick()">🔒 قفل الخلفيات: متوقف ⚪</button>
+          <button id="oemAdBtn" class="tbtn" onclick="toggleOemAdQuick()">🛡️ إعلانات الهاتف: متوقف ⚪</button>
+        </div>
         <div class="grid2">
-          <button id="strictBgBtn" class="tbtn on" onclick="toggleStrictBgQuick()">🔒 قفل الخلفيات: شغال ✅</button>
+          <button id="emergencyBtn" class="tbtn" onclick="toggleEmergencyQuick()">🆘 وضع آخر 50MB: متوقف</button>
           <button class="tbtn pri" onclick="runProfile('video_180p_all')">🎬 إجبار 180p للسوشيال</button>
         </div>
       </div>
 
-      <!-- Custom Global Device Speed Box (Requested by Ahmed!) -->
+      <!-- Custom Global Device Speed Box -->
       <div class="card">
         <div class="card-hd">
           <h2 class="card-title">🎚️ سرعة مخصصة للجهاز كله (KB/s)</h2>
@@ -476,12 +492,12 @@
           <button id="prWork" class="tbtn" onclick="runProfile('work')">💼 الشغل (باقة + واتس خفيف)</button>
           <button id="prKids" class="tbtn" onclick="runProfile('kids')">👶 الأطفال (180p + حماية)</button>
           <button id="prTravel" class="tbtn" onclick="runProfile('travel')">✈️ آخر الشهر (أقصى توفير)</button>
-          <button id="prHome" class="tbtn" onclick="runProfile('home')">🏠 البيت (مفتوح + إعلانات)</button>
+          <button id="prHome" class="tbtn" onclick="runProfile('home')">🏠 البيت (مفتوح)</button>
         </div>
       </div>
 
       <!-- Search + Filters -->
-      <input id="searchInp" class="search-box" type="text" placeholder="🔍 ابحث عن أي تطبيق (فيسبوك، جوجل بلاي، تيك توك...)" oninput="onSearchInput()" />
+      <input id="searchInp" class="search-box" type="text" placeholder="🔍 ابحث عن أي تطبيق (فيسبوك، أوبرا، جوجل بلاي، تيك توك...)" oninput="onSearchInput()" />
       <div class="filter-strip">
         <button id="fAll" class="mchip sel" onclick="setFilter('all')">الكل</button>
         <button id="fBlocked" class="mchip" onclick="setFilter('blocked')">🚫 مقطوع (<span id="blkCntChip">0</span>)</button>
@@ -516,7 +532,7 @@
       </div>
     </section>
 
-    <!-- TAB 3: LIVE USAGE & THIEF RADAR -->
+    <!-- TAB 3: LIVE USAGE, CHARTS, SPEED TEST & LIVE FIREWALL LOG -->
     <section id="tabStats" class="hidden">
       <div id="budgetBanner" class="card hidden">
         <div style="display:flex;justify-content:space-between;font-weight:900;font-size:.84rem">
@@ -525,6 +541,42 @@
         </div>
         <div class="bar-bg"><div id="budgetBar" class="bar-fill" style="width:0%"></div></div>
       </div>
+
+      <!-- 14-Day Chart & EGP Money Saved Calculator -->
+      <div class="card">
+        <div class="card-hd">
+          <h2 class="card-title">📈 سجل 14 يوم + حاسبة التوفير بالجنيه</h2>
+          <span id="egpSavedBadge" style="font-size:.76rem;font-weight:900;color:var(--green)">0 ج.م موفّرة</span>
+        </div>
+        <div class="speed-row" style="margin-bottom:8px">
+          <span style="font-size:.78rem;font-weight:800;color:var(--muted)">سعر الجيجا (جنيه):</span>
+          <input id="inpEgpPerGb" class="num-inp" style="max-width:90px" type="number" min="1" max="200" value="15" onchange="saveGlobal()" />
+        </div>
+        <div id="weeklyChartBox" style="min-height:95px;display:flex;align-items:flex-end;gap:5px;padding-top:8px"></div>
+      </div>
+
+      <!-- Built-in Real Speed & Ping Test -->
+      <div class="card">
+        <div class="card-hd">
+          <h2 class="card-title">⚡ اختبار السرعة والبنج الحقيقي</h2>
+          <button id="btnRunSpeedTest" class="btn-primary" style="padding:6px 12px;font-size:.76rem" onclick="runSpeedTestNow()">▶ ابدأ الاختبار</button>
+        </div>
+        <div id="speedTestOut" style="font-size:.8rem;color:var(--muted)">اضغط «ابدأ الاختبار» لقياس البنج الحقيقي لسيرفرات Cloudflare وGoogle وAdGuard وسرعة التحميل الفعلية.</div>
+      </div>
+
+      <!-- Live Connection Firewall Log -->
+      <div class="card">
+        <div class="card-hd">
+          <h2 class="card-title">🔥 سجل الاتصالات الحي (Firewall Log)</h2>
+          <div style="display:flex;gap:6px;align-items:center">
+            <label class="sw"><input id="swFirewallLogTop" type="checkbox" onchange="toggleFirewallLogTop()" /><span></span></label>
+            <button class="mchip" onclick="refreshFirewallLogs()">🔄</button>
+            <button class="mchip" onclick="clearFirewallLogs()">🗑️</button>
+          </div>
+        </div>
+        <div id="firewallLogList" style="max-height:240px;overflow-y:auto;font-size:.75rem;color:var(--muted)">فعّل الزرار أعلاه لمراقبة كل اتصال ودومين لحظة بلحظة وحظره بضغطة زر.</div>
+      </div>
+
       <div class="card">
         <h2 class="card-title" style="margin-bottom:10px">📊 أكثر التطبيقات سحبًا للداتا اليوم</h2>
         <div id="topConsumers" style="font-size:.83rem;color:var(--muted)">لا يوجد سحب مسجّل اليوم بعد.</div>
@@ -535,7 +587,7 @@
       </div>
     </section>
 
-    <!-- TAB 4: PRO SETTINGS, MULTI-DNS, BATTERY & 5 THEMES -->
+    <!-- TAB 4: PRO SETTINGS (ALL OPTIONAL FEATURES DEFAULT OFF!) -->
     <section id="tabSettings" class="hidden">
       <!-- 5 App Themes -->
       <div class="card">
@@ -549,27 +601,106 @@
         </div>
       </div>
 
-      <!-- Multi-DNS Fast Browsing Selector -->
+      <!-- Multi-DNS + Encrypted DoH -->
       <div class="card">
         <div class="card-hd">
-          <h2 class="card-title">⚡ محرك DNS متعدد لتصفح سلس وسريع</h2>
+          <h2 class="card-title">⚡ محرك DNS متعدد + تشفير DoH</h2>
           <span style="font-size:.71rem;color:var(--green);font-weight:800">+ كاش فوري 0ms</span>
         </div>
-        <div class="dns-grid">
+        <div class="dns-grid" style="margin-bottom:8px">
           <button id="dns_cloudflare" class="dns-opt" onclick="selectDns('cloudflare')"><b>⚡ Cloudflare Fast</b><span>1.1.1.1 · الأسرع للتصفح السلس</span></button>
           <button id="dns_adguard" class="dns-opt" onclick="selectDns('adguard')"><b>🛡️ AdGuard DNS</b><span>94.140.14.14 · منع إعلانات</span></button>
           <button id="dns_family" class="dns-opt" onclick="selectDns('family')"><b>👨‍👩‍👧 Cloudflare Family</b><span>1.1.1.3 · حماية الأطفال</span></button>
           <button id="dns_google" class="dns-opt" onclick="selectDns('google')"><b>🌐 Google DNS</b><span>8.8.8.8 · ثبات عالي بمصر</span></button>
           <button id="dns_quad9" class="dns-opt" onclick="selectDns('quad9')"><b>🔒 Quad9 Security</b><span>9.9.9.9 · حماية ضد الاختراق</span></button>
         </div>
+        <div class="trow">
+          <div><div class="ttitle">🔐 تفعيل DNS المشفّر (DoH — DNS-over-HTTPS)</div><div class="tdesc">يشفر استعلامات الـ DNS لتخطي حجب DNS ومنع تبطيء التصفح (افتراضيًا: متوقف)</div></div>
+          <label class="sw"><input id="swDoh" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
       </div>
 
-      <!-- Strict Background Lock + WhatsApp Lite + Battery Saver -->
+      <!-- Phone-Wide System & OEM AdBlocker -->
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:6px">🛡️ مانع الإعلانات الشامل للهاتف والبرامج الأساسية</h2>
+        <div class="trow">
+          <div><div class="ttitle">📱 مانع إعلانات برامج التليفون الأساسية (Oppo/Samsung/Xiaomi)</div><div class="tdesc">يحجب إعلانات برامج النظام وHeyTap وColorOS وSamsung وMIUI وشبكات إعلانات الموبايل بدون التأثير على واتساب أو يوتيوب (افتراضيًا: متوقف)</div></div>
+          <label class="sw"><input id="swOemAds" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="trow">
+          <div><div class="ttitle">🌐 مانع إعلانات الإنترنت والتتبع (Web & In-App Ads)</div><div class="tdesc">يحجب Google Ads وDoubleClick وAppLovin وUnityAds وTaboola (افتراضيًا: متوقف)</div></div>
+          <label class="sw"><input id="swAds" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+      </div>
+
+      <!-- v5.0 PRO Smart Modes (ALL Default OFF!) -->
+      <div class="card">
+        <h2 class="card-title" style="margin-bottom:6px">🚀 مميزات v5.0 الذكية (كلها متوقفة افتراضيًا — شغّل اللي تحتاجه)</h2>
+        <div class="trow">
+          <div><div class="ttitle">🎮 وضع الألعاب (Gaming Ping Booster)</div><div class="tdesc">أول ما تفتح PUBG أو Free Fire أو COD يدي اللعبة سرعة كاملة ويقطع الخلفيات لثبات البنج</div></div>
+          <label class="sw"><input id="swGaming" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="trow">
+          <div><div class="ttitle">🆘 وضع الطوارئ «آخر 50 ميجا»</div><div class="tdesc">يقفل النت عن الجهاز كله ماعدا رسائل واتساب (16K) وخرائط جوجل والمكالمات فقط</div></div>
+          <label class="sw"><input id="swEmergency" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="trow">
+          <div><div class="ttitle">📞 أولوية المكالمات (Clear Voice/Video Call)</div><div class="tdesc">وقت مكالمة واتساب أو ماسنجر يضغط باقي التطبيقات لـ 32K عشان الصوت ميقطعش</div></div>
+          <label class="sw"><input id="swClearCall" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="trow">
+          <div><div class="ttitle">🧊 التجميد التلقائي للسحب المفاجئ (Auto-Freeze Burst)</div><div class="tdesc">لو أي تطبيق خلفي سحب ميجات مفاجئة في دقيقة يتجمّد تلقائيًا فورًا</div></div>
+          <label class="sw"><input id="swBurst" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="field" style="margin:4px 0 6px"><label>حد التجميد المفاجئ (MB في الدقيقة):</label><input id="inpBurstMb" type="number" min="1" max="50" value="3" onchange="saveGlobal()" /></div>
+        <div class="trow">
+          <div><div class="ttitle">🫧 فقاعة السرعة العائمة فوق التطبيقات (Floating Pill)</div><div class="tdesc">فقاعة صغيرة قابلة للسحب — اضغط عليها لتبديل السرعة فورًا بدون الخروج</div></div>
+          <label class="sw"><input id="swPill" type="checkbox" onchange="toggleFloatingPill()" /><span></span></label>
+        </div>
+        <div class="trow">
+          <div><div class="ttitle">📶 حارس مشاركة الهوتسبوت (Hotspot Speed Cap)</div><div class="tdesc">يحدد سقف سرعة عام لحماية الباقة عند مشاركة الهوتسبوت</div></div>
+          <label class="sw"><input id="swHotspot" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="field" style="margin:4px 0 6px"><label>سقف الهوتسبوت (KB/s):</label><input id="inpHotspotKbps" type="number" min="32" max="2000" value="150" onchange="saveGlobal()" /></div>
+        <div class="trow">
+          <div><div class="ttitle">👶 وضع الأطفال المقفول (Kids Safe Mode)</div><div class="tdesc">يفعّل Family DNS + 180p + حجب إعلانات النظام تلقائيًا</div></div>
+          <label class="sw"><input id="swKids" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="trow">
+          <div><div class="ttitle">🔥 سجل الاتصالات الحي (Live Firewall Log)</div><div class="tdesc">يسجّل الاتصالات الحية في تبويب الاستهلاك مع زر حظر فوري لأي دومين</div></div>
+          <label class="sw"><input id="swFirewallLog" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+      </div>
+
+      <!-- Per-Wi-Fi SSID Auto Rules -->
+      <div class="card">
+        <div class="trow" style="border:none">
+          <div><div class="ttitle">📡 قواعد تلقائية حسب شبكة الواي فاي (Per-SSID)</div><div id="curSsidHint" class="tdesc">افتراضيًا: متوقف</div></div>
+          <label class="sw"><input id="swPerSsid" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="speed-row" style="margin-top:6px">
+          <input id="inpSsidName" class="num-inp" style="text-align:right;font-size:.82rem" type="text" placeholder="اسم شبكة الواي فاي (مثل HomeWiFi)" />
+          <select id="selSsidMode" style="padding:8px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-weight:800;font-size:.76rem">
+            <option value="unlimited">مفتوح</option>
+            <option value="throttle_100">حد 100K</option>
+            <option value="strict_bg">قفل خلفيات</option>
+            <option value="video_180p">فيديو 180p</option>
+          </select>
+          <button class="btn-primary" style="padding:8px 10px" onclick="addSsidRule()">➕</button>
+        </div>
+        <div id="ssidRulesList" style="margin-top:8px"></div>
+      </div>
+
+      <!-- Background Lock + Battery Saver -->
       <div class="card">
         <h2 class="card-title" style="margin-bottom:6px">🔒 القفل الصارم للخلفية وتوفير البطارية</h2>
         <div class="trow">
-          <div><div class="ttitle">🔒 قطع النت الصارم عن كل برامج الخلفية</div><div class="tdesc">الإنترنت يعمل فقط للتطبيق المفتوح على الشاشة أمامك حاليًا</div></div>
+          <div><div class="ttitle">🔒 قطع النت الصارم عن كل برامج الخلفية</div><div class="tdesc">الإنترنت يعمل فورًا للتطبيق المفتوح على الشاشة فقط (مُصلح بالكامل بعد قفل الشاشة!)</div></div>
           <label class="sw"><input id="swStrictBg" type="checkbox" onchange="saveGlobal()" /><span></span></label>
+        </div>
+        <div class="trow">
+          <div><div class="ttitle">🌙 قطع الخلفيات عند قفل الشاشة (Screen-Off Lock)</div><div class="tdesc">يوقف السحب والشاشة مطفية ويرجّع النت فورًا لأول تطبيق تفتحه (افتراضيًا: متوقف)</div></div>
+          <label class="sw"><input id="swScreenOff" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
         <div class="trow">
           <div><div class="ttitle">💬 استثناء واتساب (نت ضعيف للرسائل فقط `16 KB/s`)</div><div class="tdesc">يسمح بوصول رسائل واتساب في الخلفية فقط بدون تحميل فيديوهات ثقيلة</div></div>
@@ -590,10 +721,6 @@
         <div class="trow">
           <div><div class="ttitle">🎬 إجبار 180p (45 KB/s) لكل السوشيال والمتصفحات</div></div>
           <label class="sw"><input id="swForce180" type="checkbox" onchange="saveGlobal()" /><span></span></label>
-        </div>
-        <div class="trow">
-          <div><div class="ttitle">🛡️ مانع الإعلانات والـ Trackers + منع QUIC</div></div>
-          <label class="sw"><input id="swAds" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
         <div class="trow">
           <div><div class="ttitle">🚨 تنبيه سرقة الباقة في الخلفية</div></div>
@@ -650,6 +777,7 @@
 
       <div class="card">
         <button class="btn-outline" onclick="callNative('openUsageAccessSettings')">👁️ إذن «التطبيق المفتوح» (مهم جدًا للقفل الصارم)</button>
+        <button class="btn-outline" onclick="callNative('openOverlayPermissionSettings')">🫧 إذن الظهور فوق التطبيقات (لفقاعة السرعة العائمة)</button>
         <button class="btn-outline" onclick="callNative('openBatterySettings')">🔋 إعدادات البطارية بالنظام (استثناء التطبيق لمنع إغلاقه)</button>
         <button class="btn-outline" style="color:var(--red)" onclick="runProfile('clear_all')">♻️ إعادة ضبط كل القواعد</button>
       </div>
@@ -852,7 +980,7 @@
         gsb.textContent = "حسب كل تطبيق";
       }
 
-      // Wi-Fi / Mobile / Strict BG quick buttons
+      // Wi-Fi / Mobile / Strict BG / OEM AdBlock / Emergency quick buttons
       const wt = document.getElementById("wifiToggleBtn");
       const wifiOn = STATUS.throttleOnWifi !== false;
       wt.className = "tbtn " + (wifiOn ? "on" : "");
@@ -867,6 +995,18 @@
       sb.className = "tbtn " + (STATUS.strictBackgroundLock ? "on" : "");
       sb.textContent = STATUS.strictBackgroundLock ? "🔒 قفل الخلفيات: شغال ✅" : "🔒 قفل الخلفيات: متوقف ⚪";
 
+      const oa = document.getElementById("oemAdBtn");
+      if (oa) {
+        oa.className = "tbtn " + (STATUS.systemOemAdBlock ? "on" : "");
+        oa.textContent = STATUS.systemOemAdBlock ? "🛡️ إعلانات الهاتف: شغال ✅" : "🛡️ إعلانات الهاتف: متوقف ⚪";
+      }
+
+      const em = document.getElementById("emergencyBtn");
+      if (em) {
+        em.className = "tbtn " + (STATUS.emergency50mbEnabled ? "red" : "");
+        em.textContent = STATUS.emergency50mbEnabled ? "🆘 وضع آخر 50MB: شغال!" : "🆘 وضع آخر 50MB: متوقف";
+      }
+
       // DNS buttons
       ["cloudflare","adguard","family","google","quad9"].forEach((d) => {
         const el = document.getElementById("dns_" + d);
@@ -874,17 +1014,39 @@
       });
 
       // Settings switches
-      document.getElementById("swStrictBg").checked = !!STATUS.strictBackgroundLock;
-      document.getElementById("swWaLite").checked = !!STATUS.waBgLiteMode;
-      document.getElementById("swBattery").checked = !!STATUS.batterySaverMode;
-      document.getElementById("swBlockUpdates").checked = !!STATUS.blockAutoUpdatesMobile;
-      document.getElementById("swStatusSpeed").checked = !!STATUS.statusBarSpeedMeter;
-      document.getElementById("swForce180").checked = !!STATUS.force180pSocial;
-      document.getElementById("swAds").checked = !!STATUS.blockAdsDns;
-      document.getElementById("swThief").checked = !!STATUS.thiefAlertEnabled;
-      document.getElementById("swBoot").checked = !!STATUS.autoStartBoot;
-      document.getElementById("swBudget").checked = !!STATUS.monthlyBudgetEnabled;
-      document.getElementById("swSched").checked = !!STATUS.scheduleEnabled;
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+      setChk("swStrictBg", STATUS.strictBackgroundLock);
+      setChk("swScreenOff", STATUS.screenOffBlock);
+      setChk("swWaLite", STATUS.waBgLiteMode);
+      setChk("swBattery", STATUS.batterySaverMode);
+      setChk("swBlockUpdates", STATUS.blockAutoUpdatesMobile);
+      setChk("swStatusSpeed", STATUS.statusBarSpeedMeter);
+      setChk("swForce180", STATUS.force180pSocial);
+      setChk("swAds", STATUS.blockAdsDns);
+      setChk("swOemAds", STATUS.systemOemAdBlock);
+      setChk("swThief", STATUS.thiefAlertEnabled);
+      setChk("swBoot", STATUS.autoStartBoot);
+      setChk("swBudget", STATUS.monthlyBudgetEnabled);
+      setChk("swSched", STATUS.scheduleEnabled);
+      setChk("swDoh", STATUS.dohEnabled);
+      setChk("swFirewallLog", STATUS.liveFirewallLogEnabled);
+      setChk("swFirewallLogTop", STATUS.liveFirewallLogEnabled);
+      setChk("swGaming", STATUS.gamingModeEnabled);
+      setChk("swEmergency", STATUS.emergency50mbEnabled);
+      setChk("swClearCall", STATUS.clearCallModeEnabled);
+      setChk("swBurst", STATUS.autoFreezeBurstEnabled);
+      setChk("swPill", STATUS.floatingPillEnabled);
+      setChk("swHotspot", STATUS.hotspotGuardEnabled);
+      setChk("swKids", STATUS.kidsSafeModeEnabled);
+      setChk("swPerSsid", STATUS.perSsidEnabled);
+
+      const curSsidEl = document.getElementById("curSsidHint");
+      if (curSsidEl) curSsidEl.textContent = STATUS.currentSsid ? `الشبكة الحالية: ${STATUS.currentSsid}` : "افتراضيًا: متوقف";
+      if (!document.activeElement || !["inpBurstMb","inpHotspotKbps","inpEgpPerGb"].includes(document.activeElement.id)) {
+        const bm = document.getElementById("inpBurstMb"); if (bm) bm.value = STATUS.burstLimitMB || 3;
+        const hk = document.getElementById("inpHotspotKbps"); if (hk) hk.value = STATUS.hotspotCapKBps || 150;
+        const eg = document.getElementById("inpEgpPerGb"); if (eg) eg.value = STATUS.egpPerGb || 15;
+      }
 
       const calcDaily = Math.max(50, Math.floor(((STATUS.monthlyBudgetGB || 15) * 1024) / Math.max(1, STATUS.monthlyCycleDays || 30)));
       document.getElementById("budgetInfoHint").textContent = `حصتك اليومية: ${calcDaily} MB/يوم`;
@@ -1081,6 +1243,138 @@
       toast(next ? "🔒 قفل الخلفيات الصارم: شغال ✅ (+ واتساب رسائل فقط)" : "🔒 قفل الخلفيات: متوقف");
     }
 
+    function toggleOemAdQuick() {
+      const next = !STATUS.systemOemAdBlock;
+      callNative("updateGlobalSettings", JSON.stringify({ systemOemAdBlock: next, blockAdsDns: next }));
+      refreshStatus();
+      toast(next ? "🛡️ مانع إعلانات الهاتف والبرامج الأساسية: شغال ✅" : "🛡️ مانع إعلانات الهاتف: متوقف");
+    }
+
+    function toggleEmergencyQuick() {
+      const next = !STATUS.emergency50mbEnabled;
+      callNative("updateGlobalSettings", JSON.stringify({ emergency50mbEnabled: next }));
+      refreshStatus();
+      toast(next ? "🆘 وضع الطوارئ 50MB مفعّل! (واتساب وخرائط ومكالمات فقط)" : "🆘 تم إيقاف وضع الطوارئ");
+    }
+
+    function toggleFirewallLogTop() {
+      const next = document.getElementById("swFirewallLogTop").checked;
+      callNative("updateGlobalSettings", JSON.stringify({ liveFirewallLogEnabled: next }));
+      refreshStatus();
+      if (next) refreshFirewallLogs();
+      toast(next ? "🔥 سجل الاتصالات الحي: شغال ✅" : "🔥 سجل الاتصالات: متوقف");
+    }
+
+    function toggleFloatingPill() {
+      const want = document.getElementById("swPill").checked;
+      if (want && !STATUS.hasOverlayPerm) {
+        callNative("openOverlayPermissionSettings");
+        toast("🫧 فعّل إذن الظهور فوق التطبيقات ثم أعد تشغيل الفقاعة");
+      }
+      saveGlobal();
+    }
+
+    function runSpeedTestNow() {
+      const btn = document.getElementById("btnRunSpeedTest");
+      const out = document.getElementById("speedTestOut");
+      btn.disabled = true; btn.textContent = "⏳ جاري القياس...";
+      out.innerHTML = "⏳ جاري قياس البنج لـ Cloudflare وGoogle وAdGuard وسرعة التحميل...";
+      callNative("runSpeedAndPingTest");
+    }
+
+    window.__onSpeedTestResult = (r) => {
+      const btn = document.getElementById("btnRunSpeedTest");
+      const out = document.getElementById("speedTestOut");
+      if (btn) { btn.disabled = false; btn.textContent = "▶ إعادة الاختبار"; }
+      if (!out || !r) return;
+      if (!r.ok) { out.innerHTML = "❌ تعذر القياس — تأكد من الاتصال بالإنترنت."; return; }
+      const fmtP = (v) => v > 0 ? `${v} ms` : "—";
+      const dl = r.downloadKBps > 0 ? `${r.downloadKBps} KB/s (${(r.downloadKBps * 8 / 1000).toFixed(2)} Mbps)` : "—";
+      out.innerHTML = `<div class="kpi-grid" style="margin-top:6px">
+        <div class="kpi"><div class="kpi-v">${fmtP(r.cfPingMs)}</div><div class="kpi-l">Cloudflare</div></div>
+        <div class="kpi"><div class="kpi-v">${fmtP(r.ggPingMs)}</div><div class="kpi-l">Google</div></div>
+        <div class="kpi"><div class="kpi-v">${fmtP(r.agPingMs)}</div><div class="kpi-l">AdGuard</div></div>
+        <div class="kpi"><div class="kpi-v" style="color:var(--green)">${r.downloadKBps > 0 ? r.downloadKBps + "K" : "—"}</div><div class="kpi-l">التحميل</div></div>
+      </div><div style="margin-top:6px;font-weight:800;color:var(--text)">السرعة الفعلية: ${dl} · المحبس: ${r.vpnActive ? "شغال ✅" : "متوقف"}</div>`;
+    };
+
+    function refreshFirewallLogs() {
+      const raw = callNative("getConnectionLogsJson");
+      const box = document.getElementById("firewallLogList");
+      if (!box) return;
+      let list = []; try { list = JSON.parse(raw || "[]"); } catch (_) {}
+      if (!list.length) {
+        box.innerHTML = STATUS.liveFirewallLogEnabled
+          ? "⏳ في انتظار اتصالات جديدة..."
+          : "فعّل الزرار أعلاه لمراقبة كل اتصال ودومين لحظة بلحظة وحظره بضغطة زر.";
+        return;
+      }
+      box.innerHTML = list.slice(0, 60).map((e) => {
+        const col = e.action === "BLOCKED" || e.action === "AD_BLOCKED" ? "var(--red)" : (e.action === "THROTTLED" ? "var(--primary-text)" : "var(--green)");
+        const safeT = (e.target || "").replace(/'/g, "\\'");
+        const canBlk = e.target && e.target.includes(".") && !/^\d+\.\d+\.\d+\.\d+$/.test(e.target);
+        return `<div class="trow" style="padding:5px 0">
+          <div style="min-width:0;overflow:hidden">
+            <div style="font-weight:800;color:${col};direction:ltr;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${e.action} · ${e.proto}:${e.port} · ${e.target}</div>
+            <div class="tdesc">${e.pkg || "النظام"} ${e.limit > 0 ? `· حد ${e.limit}K` : ""}</div>
+          </div>
+          ${canBlk ? `<button class="cut-pill" style="padding:3px 7px;font-size:.68rem" onclick="blockLoggedDomain('${safeT}')">🚫 حظر</button>` : ""}
+        </div>`;
+      }).join("");
+    }
+    function clearFirewallLogs() { callNative("clearConnectionLogs"); refreshFirewallLogs(); }
+    function blockLoggedDomain(d) {
+      if (callNative("addCustomDomain", d)) { toast(`🚫 تم حظر ${d} فورًا!`); refreshFirewallLogs(); refreshStatus(); }
+    }
+
+    function renderWeeklyChart() {
+      const box = document.getElementById("weeklyChartBox");
+      if (!box) return;
+      const raw = callNative("getDailyHistoryJson");
+      let rows = []; try { rows = JSON.parse(raw || "[]"); } catch (_) {}
+      if (!rows.length) rows = [{ date: "اليوم", bytes: STATUS.totalTodayBytes || 0 }];
+      const maxB = Math.max(1024 * 1024, ...rows.map((r) => r.bytes || 0));
+      let totalBytes = 0;
+      box.innerHTML = rows.slice(-10).map((r) => {
+        totalBytes += (r.bytes || 0);
+        const h = Math.max(10, Math.round(((r.bytes || 0) / maxB) * 76));
+        const mb = ((r.bytes || 0) / (1024 * 1024)).toFixed(0);
+        const lbl = (r.date || "").slice(-5);
+        return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:3px">
+          <span style="font-size:.62rem;font-weight:800;color:var(--muted)">${mb}M</span>
+          <div style="width:100%;max-width:24px;height:${h}px;border-radius:6px 6px 2px 2px;background:var(--primary)"></div>
+          <span style="font-size:.6rem;color:var(--muted)">${lbl}</span>
+        </div>`;
+      }).join("");
+      // Estimate savings from blocked ads, blocked background connections & throttling (~45% data saved)
+      const estSavedGB = ((totalBytes * 0.45) + ((STATUS.blockedAds || 0) * 180 * 1024) + ((STATUS.blockedBg || 0) * 250 * 1024)) / (1024 * 1024 * 1024);
+      const egp = (estSavedGB * (STATUS.egpPerGb || 15)).toFixed(1);
+      const badge = document.getElementById("egpSavedBadge");
+      if (badge) badge.textContent = `≈ ${egp} ج.م موفّرة (${(estSavedGB * 1024).toFixed(0)} MB)`;
+    }
+
+    function loadSsidRules() {
+      const box = document.getElementById("ssidRulesList");
+      if (!box) return;
+      const raw = callNative("getSsidRulesJson");
+      let obj = {}; try { obj = JSON.parse(raw || "{}"); } catch (_) {}
+      const keys = Object.keys(obj);
+      const mapLabel = { unlimited:"مفتوح", throttle_100:"حد 100K", strict_bg:"قفل خلفيات", video_180p:"فيديو 180p" };
+      box.innerHTML = keys.length
+        ? keys.map((k) => `<span class="dom-chip">📶 ${k} (${mapLabel[obj[k]] || obj[k]}) <button onclick="delSsidRule('${k.replace(/'/g,"\\'")}')">✕</button></span>`).join("")
+        : `<span style="font-size:.75rem;color:var(--muted)">لا توجد قواعد واي فاي محفوظة بعد.</span>`;
+    }
+    function addSsidRule() {
+      const name = (document.getElementById("inpSsidName").value || STATUS.currentSsid || "").trim();
+      const mode = document.getElementById("selSsidMode").value;
+      if (!name) { toast("⚠️ اكتب اسم شبكة الواي فاي أولاً"); return; }
+      callNative("setSsidRule", name, mode);
+      document.getElementById("inpSsidName").value = "";
+      loadSsidRules();
+      toast(`📶 تم حفظ قاعدة شبكة ${name}`);
+    }
+    function delSsidRule(k) { callNative("setSsidRule", k, "default"); loadSsidRules(); }
+
     function toggleVpn() {
       if (STATUS.running) { callNative("stopVpn"); toast("⏹ تم إيقاف المحبس"); }
       else { callNative("startVpn"); toast("🛡️ جاري التشغيل..."); }
@@ -1146,6 +1440,8 @@
     function delBlockedDomain(d) { callNative("removeCustomDomain", d); loadDomains(); refreshStatus(); }
 
     function renderStats() {
+      renderWeeklyChart();
+      refreshFirewallLogs();
       const used = APPS.filter((a) => (a.todayBytes || 0) > 0).sort((a, b) => b.todayBytes - a.todayBytes).slice(0, 15);
       document.getElementById("topConsumers").innerHTML = used.length
         ? used.map((a) => {
@@ -1196,24 +1492,42 @@
     function forceStopCurrentModal() { if (EDIT_PKG) { callNative("forceStopApp", EDIT_PKG, true); closeModal(); } }
 
     function saveGlobal() {
+      const chk = (id) => { const el = document.getElementById(id); return el ? !!el.checked : false; };
+      const num = (id, def) => { const el = document.getElementById(id); return el ? (parseInt(el.value, 10) || def) : def; };
       callNative("updateGlobalSettings", JSON.stringify({
-        strictBackgroundLock: document.getElementById("swStrictBg").checked,
-        waBgLiteMode: document.getElementById("swWaLite").checked,
-        batterySaverMode: document.getElementById("swBattery").checked,
-        blockAutoUpdatesMobile: document.getElementById("swBlockUpdates").checked,
-        statusBarSpeedMeter: document.getElementById("swStatusSpeed").checked,
-        force180pSocial: document.getElementById("swForce180").checked,
-        blockAdsDns: document.getElementById("swAds").checked,
-        thiefAlertEnabled: document.getElementById("swThief").checked,
-        autoStartBoot: document.getElementById("swBoot").checked,
-        monthlyBudgetEnabled: document.getElementById("swBudget").checked,
-        monthlyBudgetGB: Math.max(1, parseInt(document.getElementById("inpBudgetGb").value, 10) || 15),
-        monthlyCycleDays: Math.max(1, parseInt(document.getElementById("inpBudgetDays").value, 10) || 30),
-        scheduleEnabled: document.getElementById("swSched").checked,
-        scheduleStartHour: parseInt(document.getElementById("inpSchedStart").value, 10) || 0,
-        scheduleEndHour: parseInt(document.getElementById("inpSchedEnd").value, 10) || 7,
+        strictBackgroundLock: chk("swStrictBg"),
+        screenOffBlock: chk("swScreenOff"),
+        waBgLiteMode: chk("swWaLite"),
+        batterySaverMode: chk("swBattery"),
+        blockAutoUpdatesMobile: chk("swBlockUpdates"),
+        statusBarSpeedMeter: chk("swStatusSpeed"),
+        force180pSocial: chk("swForce180"),
+        blockAdsDns: chk("swAds"),
+        systemOemAdBlock: chk("swOemAds"),
+        thiefAlertEnabled: chk("swThief"),
+        autoStartBoot: chk("swBoot"),
+        monthlyBudgetEnabled: chk("swBudget"),
+        monthlyBudgetGB: Math.max(1, num("inpBudgetGb", 15)),
+        monthlyCycleDays: Math.max(1, num("inpBudgetDays", 30)),
+        scheduleEnabled: chk("swSched"),
+        scheduleStartHour: num("inpSchedStart", 0),
+        scheduleEndHour: num("inpSchedEnd", 7),
+        dohEnabled: chk("swDoh"),
+        liveFirewallLogEnabled: chk("swFirewallLog"),
+        gamingModeEnabled: chk("swGaming"),
+        emergency50mbEnabled: chk("swEmergency"),
+        clearCallModeEnabled: chk("swClearCall"),
+        autoFreezeBurstEnabled: chk("swBurst"),
+        burstLimitMB: Math.max(1, num("inpBurstMb", 3)),
+        floatingPillEnabled: chk("swPill"),
+        hotspotGuardEnabled: chk("swHotspot"),
+        hotspotCapKBps: Math.max(32, num("inpHotspotKbps", 150)),
+        kidsSafeModeEnabled: chk("swKids"),
+        perSsidEnabled: chk("swPerSsid"),
+        egpPerGb: Math.max(1, num("inpEgpPerGb", 15)),
       }));
       refreshStatus();
+      if (ACTIVE_TAB === "stats") renderWeeklyChart();
       toast("💾 تم حفظ الإعدادات");
     }
 
@@ -1260,7 +1574,8 @@
         document.getElementById("nav" + k.charAt(0).toUpperCase() + k.slice(1)).classList.toggle("active", t === k);
       });
       if (t === "freeze") { loadDomains(); renderFrozenAndBlocked(); }
-      else if (t === "stats") { loadApps(); }
+      else if (t === "stats") { loadApps(); renderStats(); }
+      else if (t === "settings") { loadSsidRules(); }
       else if (t === "apps" && !APPS.length) { loadApps(); }
     }
 

@@ -287,9 +287,12 @@ public final class MainActivity extends Activity {
                 j.put("totalLiveKBps", trueKBps);
                 j.put("totalTodayBytes", store.getTotalTodayBytes());
                 j.put("blockedAds", store.getBlockedAdsCount());
+                j.put("blockedOemAds", store.getBlockedOemAdsCount());
+                j.put("adBlockRuleCount", AdBlockList.getTotalRuleCount());
                 j.put("blockedQuic", store.getBlockedQuicCount());
                 j.put("blockedBg", store.getBlockedBgCount());
                 j.put("dnsCacheHits", store.getDnsCacheHits());
+                j.put("dohQueries", store.getDohQueriesCount());
                 j.put("mobileDataOnly", !store.throttleOnWifi);
                 j.put("throttleOnWifi", store.throttleOnWifi);
                 j.put("throttleOnMobile", store.throttleOnMobile);
@@ -305,6 +308,7 @@ public final class MainActivity extends Activity {
                 j.put("thiefThresholdMB", store.thiefThresholdMB);
                 j.put("blockQuic", store.blockQuic);
                 j.put("blockAdsDns", store.blockAdsDns);
+                j.put("systemOemAdBlock", store.systemOemAdBlock);
                 j.put("autoStartBoot", store.autoStartBoot);
                 j.put("defaultThrottleKBps", store.defaultThrottleKBps);
                 j.put("activeProfile", store.activeProfile);
@@ -321,6 +325,21 @@ public final class MainActivity extends Activity {
                 j.put("scheduleActiveNow", store.isInsideScheduleWindow());
                 j.put("hasPinLock", store.hasPinLock());
                 j.put("blockAutoUpdatesMobile", store.blockAutoUpdatesMobile);
+                j.put("dohEnabled", store.dohEnabled);
+                j.put("liveFirewallLogEnabled", store.liveFirewallLogEnabled);
+                j.put("gamingModeEnabled", store.gamingModeEnabled);
+                j.put("emergency50mbEnabled", store.emergency50mbEnabled);
+                j.put("clearCallModeEnabled", store.clearCallModeEnabled);
+                j.put("autoFreezeBurstEnabled", store.autoFreezeBurstEnabled);
+                j.put("burstLimitMB", store.burstLimitMB);
+                j.put("floatingPillEnabled", store.floatingPillEnabled);
+                j.put("hasOverlayPerm", Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(MainActivity.this));
+                j.put("hotspotGuardEnabled", store.hotspotGuardEnabled);
+                j.put("hotspotCapKBps", store.hotspotCapKBps);
+                j.put("kidsSafeModeEnabled", store.kidsSafeModeEnabled);
+                j.put("perSsidEnabled", store.perSsidEnabled);
+                j.put("currentSsid", store.getLastKnownSsid());
+                j.put("egpPerGb", store.egpPerGb);
                 j.put("customDomainsCount", store.getCustomDomains().size());
                 j.put("hasUsagePerm", hasUsageStatsPermission());
                 j.put("appsIndexed", !cachedApps.isEmpty());
@@ -550,7 +569,8 @@ public final class MainActivity extends Activity {
                 if (j.has("thiefAlertEnabled")) store.thiefAlertEnabled = j.optBoolean("thiefAlertEnabled", true);
                 if (j.has("thiefThresholdMB")) store.thiefThresholdMB = Math.max(2, j.optInt("thiefThresholdMB", 10));
                 if (j.has("blockQuic")) store.blockQuic = j.optBoolean("blockQuic", true);
-                if (j.has("blockAdsDns")) store.blockAdsDns = j.optBoolean("blockAdsDns", true);
+                if (j.has("blockAdsDns")) store.blockAdsDns = j.optBoolean("blockAdsDns", false);
+                if (j.has("systemOemAdBlock")) store.systemOemAdBlock = j.optBoolean("systemOemAdBlock", false);
                 if (j.has("autoStartBoot")) store.autoStartBoot = j.optBoolean("autoStartBoot", false);
                 if (j.has("defaultThrottleKBps")) store.defaultThrottleKBps = Math.max(100, j.optInt("defaultThrottleKBps", 100));
                 if (j.has("dnsProvider")) store.dnsProvider = j.optString("dnsProvider", "cloudflare");
@@ -564,11 +584,159 @@ public final class MainActivity extends Activity {
                 if (j.has("scheduleEnabled")) store.scheduleEnabled = j.optBoolean("scheduleEnabled", false);
                 if (j.has("scheduleStartHour")) store.scheduleStartHour = Math.max(0, Math.min(23, j.optInt("scheduleStartHour", 0)));
                 if (j.has("scheduleEndHour")) store.scheduleEndHour = Math.max(0, Math.min(23, j.optInt("scheduleEndHour", 7)));
-                if (j.has("blockAutoUpdatesMobile")) store.blockAutoUpdatesMobile = j.optBoolean("blockAutoUpdatesMobile", true);
+                if (j.has("blockAutoUpdatesMobile")) store.blockAutoUpdatesMobile = j.optBoolean("blockAutoUpdatesMobile", false);
+                if (j.has("dohEnabled")) store.dohEnabled = j.optBoolean("dohEnabled", false);
+                if (j.has("liveFirewallLogEnabled")) store.liveFirewallLogEnabled = j.optBoolean("liveFirewallLogEnabled", false);
+                if (j.has("gamingModeEnabled")) store.gamingModeEnabled = j.optBoolean("gamingModeEnabled", false);
+                if (j.has("emergency50mbEnabled")) store.emergency50mbEnabled = j.optBoolean("emergency50mbEnabled", false);
+                if (j.has("clearCallModeEnabled")) store.clearCallModeEnabled = j.optBoolean("clearCallModeEnabled", false);
+                if (j.has("autoFreezeBurstEnabled")) store.autoFreezeBurstEnabled = j.optBoolean("autoFreezeBurstEnabled", false);
+                if (j.has("burstLimitMB")) store.burstLimitMB = Math.max(1, j.optInt("burstLimitMB", 3));
+                if (j.has("floatingPillEnabled")) store.floatingPillEnabled = j.optBoolean("floatingPillEnabled", false);
+                if (j.has("hotspotGuardEnabled")) store.hotspotGuardEnabled = j.optBoolean("hotspotGuardEnabled", false);
+                if (j.has("hotspotCapKBps")) store.hotspotCapKBps = Math.max(32, j.optInt("hotspotCapKBps", 150));
+                if (j.has("kidsSafeModeEnabled")) store.kidsSafeModeEnabled = j.optBoolean("kidsSafeModeEnabled", false);
+                if (j.has("perSsidEnabled")) store.perSsidEnabled = j.optBoolean("perSsidEnabled", false);
+                if (j.has("egpPerGb")) store.egpPerGb = Math.max(1, j.optInt("egpPerGb", 15));
                 store.saveSettings();
                 if (DataThrottleVpnService.isRunning) launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
             } catch (Exception ignored) {}
             return getStatusJson();
+        }
+
+        @JavascriptInterface
+        public String getConnectionLogsJson() {
+            JSONArray arr = new JSONArray();
+            List<RuleStore.ConnectionLogEntry> list = store.getConnectionLogsSnapshot();
+            for (RuleStore.ConnectionLogEntry e : list) {
+                JSONObject o = new JSONObject();
+                try {
+                    o.put("t", e.timeMs);
+                    o.put("pkg", e.pkg);
+                    o.put("target", e.target);
+                    o.put("port", e.port);
+                    o.put("proto", e.proto);
+                    o.put("action", e.action);
+                    o.put("limit", e.limitKBps);
+                    arr.put(o);
+                } catch (Exception ignored) {}
+            }
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public void clearConnectionLogs() { store.clearConnectionLogs(); }
+
+        @JavascriptInterface
+        public String getDailyHistoryJson() {
+            JSONArray arr = new JSONArray();
+            for (java.util.Map.Entry<String, Long> e : store.getDailyHistorySnapshot().entrySet()) {
+                JSONObject o = new JSONObject();
+                try {
+                    o.put("date", e.getKey());
+                    o.put("bytes", e.getValue());
+                } catch (Exception ignored) {}
+                arr.put(o);
+            }
+            return arr.toString();
+        }
+
+        @JavascriptInterface
+        public String getSsidRulesJson() {
+            JSONObject obj = new JSONObject();
+            for (java.util.Map.Entry<String, String> e : store.getSsidRulesSnapshot().entrySet()) {
+                try { obj.put(e.getKey(), e.getValue()); } catch (Exception ignored) {}
+            }
+            return obj.toString();
+        }
+
+        @JavascriptInterface
+        public void setSsidRule(String ssid, String mode) {
+            store.setSsidRule(ssid, mode);
+            if (DataThrottleVpnService.isRunning) launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
+        }
+
+        /** Real on-demand TCP Ping + HTTP Download Speed Test executed cleanly on background thread. */
+        @JavascriptInterface
+        public void runSpeedAndPingTest() {
+            bgExec.execute(() -> {
+                JSONObject res = new JSONObject();
+                try {
+                    long cfPing = tcpPingMs("1.1.1.1", 443);
+                    long ggPing = tcpPingMs("8.8.8.8", 443);
+                    long agPing = tcpPingMs("94.140.14.14", 443);
+                    long dlKBps = measureHttpDownloadKBps();
+                    res.put("ok", true);
+                    res.put("cfPingMs", cfPing);
+                    res.put("ggPingMs", ggPing);
+                    res.put("agPingMs", agPing);
+                    res.put("downloadKBps", dlKBps);
+                    res.put("vpnActive", DataThrottleVpnService.isRunning);
+                } catch (Throwable t) {
+                    try { res.put("ok", false); res.put("error", t.getMessage()); } catch (Exception ignored) {}
+                }
+                final String jsPayload = res.toString();
+                if (webView != null) {
+                    webView.post(() -> webView.evaluateJavascript(
+                            "window.__onSpeedTestResult && window.__onSpeedTestResult(" + jsPayload + ")", null));
+                }
+            });
+        }
+
+        private long tcpPingMs(String host, int port) {
+            long t0 = System.nanoTime();
+            try (java.net.Socket s = new java.net.Socket()) {
+                s.connect(new java.net.InetSocketAddress(host, port), 2500);
+                return Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
+            } catch (Throwable ignored) {
+                return -1L;
+            }
+        }
+
+        private long measureHttpDownloadKBps() {
+            java.net.HttpURLConnection conn = null;
+            try {
+                java.net.URL u = new java.net.URL("https://speed.cloudflare.com/__down?bytes=500000");
+                conn = (java.net.HttpURLConnection) u.openConnection();
+                conn.setConnectTimeout(4000);
+                conn.setReadTimeout(6000);
+                long t0 = System.nanoTime();
+                long total = 0;
+                byte[] buf = new byte[8192];
+                try (java.io.InputStream is = conn.getInputStream()) {
+                    int r;
+                    while ((r = is.read(buf)) > 0) total += r;
+                }
+                long elapsedMs = Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
+                return (total * 1000L) / (elapsedMs * 1024L);
+            } catch (Throwable ignored) {
+                return -1L;
+            } finally {
+                if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
+            }
+        }
+
+        @JavascriptInterface
+        public void openOverlayPermissionSettings() {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()));
+                        startActivity(i);
+                    }
+                } catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void openBrowser(String url) {
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(MainActivity.this, BrowserActivity.class);
+                    if (url != null && !url.trim().isEmpty()) i.putExtra("url", url.trim());
+                    startActivity(i);
+                } catch (Exception ignored) {}
+            });
         }
 
         @JavascriptInterface
@@ -623,7 +791,7 @@ public final class MainActivity extends Activity {
                 try {
                     Intent send = new Intent(Intent.ACTION_SEND);
                     send.setType("text/plain");
-                    send.putExtra(Intent.EXTRA_SUBJECT, "نسخة احتياطية — 3araby Data Saver v4.0");
+                    send.putExtra(Intent.EXTRA_SUBJECT, "نسخة احتياطية — 3araby Data Saver v5.0 PRO");
                     send.putExtra(Intent.EXTRA_TEXT, backup);
                     startActivity(Intent.createChooser(send, "مشاركة إعدادات 3araby Data Saver"));
                 } catch (Exception ignored) {}

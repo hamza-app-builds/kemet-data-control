@@ -1,0 +1,703 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3araby Browser Pro</title>
+  <style>
+    :root {
+      --bg:#f4f7fc; --card:#ffffff; --text:#0f172a; --muted:#64748b; --border:#e2e8f0;
+      --primary:#2563eb; --primary-soft:#eff6ff; --green:#059669; --red:#dc2626; --amber:#d97706;
+    }
+    body.th-royal_dark { --bg:#070d19; --card:#0f172a; --text:#f8fafc; --muted:#94a3b8; --border:#1e293b; --primary:#3b82f6; --primary-soft:#172554; }
+    body.th-amoled_black { --bg:#000000; --card:#0e0e0e; --text:#ffffff; --muted:#9ca3af; --border:#222; --primary:#0ea5e9; --primary-soft:#082f49; }
+    body.th-emerald_light { --bg:#eef7f3; --card:#ffffff; --text:#064e3b; --muted:#4b6b61; --border:#cce6dc; --primary:#059669; --primary-soft:#ecfdf5; }
+    body.th-violet_dark { --bg:#120b2b; --card:#1f1347; --text:#f5f3ff; --muted:#c4b5fd; --border:#3b2778; --primary:#8b5cf6; --primary-soft:#2e1065; }
+    body.th-opera_crimson { --bg:#16080f; --card:#26101b; --text:#fff1f2; --muted:#fda4af; --border:#4c1d31; --primary:#e11d48; --primary-soft:#4c0519; }
+    body.th-brave_orange { --bg:#17100d; --card:#261a14; --text:#fff7ed; --muted:#fdba74; --border:#4a3022; --primary:#ea580c; --primary-soft:#431407; }
+    body.th-paper_sepia { --bg:#f5eedc; --card:#fbf7ec; --text:#292524; --muted:#78716c; --border:#e2d5bc; --primary:#b45309; --primary-soft:#fef3c7; }
+
+    * { box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; }
+    html, body { width:100%; max-width:100%; overflow-x:hidden; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,sans-serif; }
+    body { padding:10px 10px 24px; }
+    .hidden { display:none !important; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:16px; padding:12px; margin-bottom:10px; box-shadow:0 2px 10px rgba(0,0,0,.04); }
+    .hd { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+    .hd h2 { font-size:.95rem; font-weight:900; }
+    .row { display:flex; gap:7px; align-items:center; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:7px; }
+    .grid4 { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; }
+    .btn { border:none; border-radius:11px; padding:9px 12px; font-weight:800; font-size:.78rem; cursor:pointer; background:var(--primary); color:#fff; }
+    .btn.sec { background:var(--primary-soft); color:var(--primary); border:1px solid var(--border); }
+    .btn.red { background:var(--red); color:#fff; }
+    .btn.grn { background:var(--green); color:#fff; }
+    .btn.out { background:transparent; color:var(--text); border:1px solid var(--border); }
+    .inp, select, textarea { width:100%; padding:9px 11px; border-radius:11px; border:1px solid var(--border); background:var(--bg); color:var(--text); font-size:.84rem; font-weight:700; outline:none; }
+    .pill-nav { display:flex; gap:6px; overflow-x:auto; padding-bottom:8px; margin-bottom:8px; }
+    .pnav { border:1px solid var(--border); background:var(--card); color:var(--text); padding:7px 11px; border-radius:999px; font-weight:800; font-size:.75rem; white-space:nowrap; cursor:pointer; }
+    .pnav.act { background:var(--primary); color:#fff; border-color:var(--primary); }
+
+    .hero { background:linear-gradient(135deg,var(--primary),#0f172a); color:#fff; border:none; }
+    .dial-btn { background:var(--bg); border:1px solid var(--border); border-radius:14px; padding:10px 4px; text-align:center; cursor:pointer; }
+    .dial-ic { font-size:1.45rem; }
+    .dial-lb { font-size:.7rem; font-weight:800; margin-top:4px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+    .kpi-row { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
+    .kpi { background:rgba(255,255,255,.14); border-radius:10px; padding:7px; text-align:center; }
+    .kpi b { display:block; font-size:.95rem; }
+    .kpi span { font-size:.65rem; opacity:.9; }
+
+    .trow { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:8px 0; border-bottom:1px solid var(--border); }
+    .trow:last-child { border-bottom:none; }
+    .tt { font-weight:800; font-size:.82rem; }
+    .td { font-size:.71rem; color:var(--muted); margin-top:2px; }
+
+    .sw { position:relative; display:inline-block; width:44px; height:24px; flex-shrink:0; }
+    .sw input { opacity:0; width:0; height:0; }
+    .sw span { position:absolute; inset:0; background:#94a3b8; border-radius:24px; transition:.2s; cursor:pointer; }
+    .sw span:before { content:""; position:absolute; height:18px; width:18px; right:3px; bottom:3px; background:#fff; border-radius:50%; transition:.2s; }
+    .sw input:checked + span { background:var(--primary); }
+    .sw input:checked + span:before { transform:translateX(-20px); }
+
+    .bar-bg { width:100%; height:7px; background:var(--border); border-radius:99px; overflow:hidden; margin-top:6px; }
+    .bar-fill { height:100%; background:var(--primary); transition:width .3s; }
+    .th-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
+    .th-item { border:2px solid var(--border); border-radius:12px; padding:8px 4px; text-align:center; font-size:.68rem; font-weight:800; background:var(--bg); color:var(--text); cursor:pointer; }
+    .th-item.sel { border-color:var(--primary); }
+    .th-dot { width:26px; height:26px; border-radius:50%; margin:0 auto 4px; border:1px solid rgba(0,0,0,.15); }
+
+    .tab-card { background:var(--bg); border:2px solid var(--border); border-radius:14px; padding:10px; position:relative; cursor:pointer; }
+    .tab-card.act { border-color:var(--primary); }
+    .toast { position:fixed; top:12px; left:50%; transform:translateX(-50%); background:#0f172a; color:#fff; padding:8px 16px; border-radius:999px; font-weight:800; font-size:.76rem; z-index:999; opacity:0; transition:.2s; pointer-events:none; }
+    .toast.show { opacity:1; }
+  </style>
+</head>
+<body>
+  <div id="toast" class="toast"></div>
+
+  <!-- Top Navigation Strip inside Panel -->
+  <div class="pill-nav">
+    <button id="pn_home" class="pnav act" onclick="__openSection('home')">🏠 الرئيسية</button>
+    <button id="pn_snaptube" class="pnav" onclick="__openSection('snaptube')">🎬 تحميل فيديو/ريلز</button>
+    <button id="pn_downloads" class="pnav" onclick="__openSection('downloads')">⬇️ مدير IDM</button>
+    <button id="pn_vault" class="pnav" onclick="__openSection('vault')">🔒 المجلد الآمن</button>
+    <button id="pn_extensions" class="pnav" onclick="__openSection('extensions')">🧩 الإضافات</button>
+    <button id="pn_tabs" class="pnav" onclick="__openSection('tabs')">🗂️ التبويبات</button>
+    <button id="pn_menu" class="pnav" onclick="__openSection('menu')">☰ أدوات وثيمات</button>
+    <button id="pn_backWeb" class="pnav hidden" style="background:var(--green);color:#fff" onclick="B('closePanel')">↩️ العودة للصفحة</button>
+  </div>
+
+  <!-- 1) HOME / SPEED DIAL -->
+  <section id="sec_home">
+    <div class="card hero">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <div>
+          <div style="font-size:1.05rem;font-weight:900">🌐 3araby Browser Pro</div>
+          <div style="font-size:.72rem;opacity:.92">متكامل مع 3araby Data Saver · مانع إعلانات يوتيوب · IDM · مجلد آمن</div>
+        </div>
+        <button class="btn" style="background:#fff;color:#1d4ed8;padding:6px 10px" onclick="B('openDataSaverApp')">🛡️ المحبس</button>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <input id="homeSearchInp" class="inp" style="background:rgba(255,255,255,.95);color:#0f172a" placeholder="🔍 ابحث في جوجل أو الصق رابط موقع أو يوتيوب..." onkeydown="if(event.key==='Enter')goHomeSearch()" />
+        <button class="btn" style="background:#facc15;color:#0f172a" onclick="goHomeSearch()">انطلق</button>
+      </div>
+      <div class="kpi-row">
+        <div class="kpi"><b id="kAds">0</b><span>إعلانات محجوبة</span></div>
+        <div class="kpi"><b id="kPops">0</b><span>نوافذ منبثقة</span></div>
+        <div class="kpi"><b id="kSaved">0 MB</b><span>توفير المتصفح</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hd">
+        <h2>⭐ الوصول السريع (Speed Dial)</h2>
+        <button class="btn sec" style="padding:5px 9px;font-size:.72rem" onclick="addQuickBookmark()">➕ إضافة</button>
+      </div>
+      <div id="speedDialGrid" class="grid4"></div>
+    </div>
+
+    <div class="card">
+      <div class="hd"><h2>⚡ تحكم فوري بضغطة زر</h2></div>
+      <div class="grid2">
+        <button id="hqAd" class="btn sec" onclick="toggleQuick('adBlockEnabled')">🛡️ مانع إعلانات: شغال</button>
+        <button id="hqSaver" class="btn sec" onclick="toggleQuick('dataSaverEnabled')">💧 توفير البيانات: متوقف</button>
+        <button id="hqBgAudio" class="btn sec" onclick="toggleQuick('backgroundAudioEnabled')">🎧 صوت بالخلفية: شغال</button>
+        <button id="hqDoh" class="btn sec" onclick="toggleDohQuick()">🌐 تخطي حجب DNS: متوقف</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="hd">
+        <h2>🕒 آخر الصفحات (سجل التصفح)</h2>
+        <button class="btn out" style="padding:4px 8px;font-size:.7rem" onclick="clearHist()">🗑️ مسح</button>
+      </div>
+      <div id="historyBox" style="font-size:.78rem;color:var(--muted)">لا يوجد سجل تصفح.</div>
+    </div>
+  </section>
+
+  <!-- 2) SNAPTUBE PREMIUM VIDEO & REELS DOWNLOADER (4K -> 180p + AUDIO + VAULT/FOLDER PICKER) -->
+  <section id="sec_snaptube" class="hidden">
+    <div class="card">
+      <div class="hd">
+        <h2>🎬 قنّاص التحميل (YouTube · Reels · 4K حتى 180p)</h2>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <input id="snapUrlInp" class="inp" style="direction:ltr;text-align:left" placeholder="الصق رابط يوتيوب أو ريلز فيسبوك/إنستجرام/تيك توك..." />
+        <button class="btn" onclick="extractFromInput()">🔍 فحص</button>
+      </div>
+      <div class="grid2" style="margin-bottom:8px">
+        <div>
+          <label style="font-size:.72rem;font-weight:800;color:var(--muted)">مجلد الحفظ:</label>
+          <select id="snapTargetSel">
+            <option value="downloads">📂 التحميلات (Downloads/3arabyDownloads)</option>
+            <option value="vault">🔒 المجلد الآمن المخفي (لا يظهر بالاستوديو!)</option>
+            <option value="custom">📁 مجلد مخصص داخل Downloads</option>
+          </select>
+        </div>
+        <div>
+          <label style="font-size:.72rem;font-weight:800;color:var(--muted)">تقسيم IDM (أجزاء متوازية):</label>
+          <select id="snapThreadsSel">
+            <option value="4">4 أجزاء</option>
+            <option value="8" selected>8 أجزاء (سريع)</option>
+            <option value="12">12 جزء</option>
+            <option value="16">16 جزء (أقصى سرعة)</option>
+          </select>
+        </div>
+      </div>
+      <div id="snapStatus" style="font-size:.78rem;color:var(--muted);margin-bottom:8px">افتح أي فيديو على يوتيوب أو ريلز واضغط ⬇️، أو الصق الرابط أعلاه لاختيار الجودة من 4K حتى 180p أو صوت فقط!</div>
+      <div id="snapFormatsList"></div>
+    </div>
+  </section>
+
+  <!-- 3) IDM MULTI-THREADED SEGMENTED DOWNLOAD MANAGER -->
+  <section id="sec_downloads" class="hidden">
+    <div class="card">
+      <div class="hd">
+        <h2>⬇️ مدير التحميل الخارق (IDM Multi-Part)</h2>
+        <button class="btn sec" style="padding:5px 9px" onclick="renderDownloads()">🔄 تحديث</button>
+      </div>
+      <div id="idmList" style="font-size:.8rem;color:var(--muted)">لا توجد تحميلات حاليًا. أي تحميل من المتصفح أو قنّاص الفيديو هيظهر هنا فورًا!</div>
+    </div>
+  </section>
+
+  <!-- 4) PRIVATE HIDDEN VAULT (INVISIBLE TO GALLERY + BUILT-IN MEDIA PLAYER) -->
+  <section id="sec_vault" class="hidden">
+    <div id="vaultPinGate" class="card hidden" style="text-align:center;padding:22px">
+      <div style="font-size:2.4rem">🔒</div>
+      <h2 style="margin:6px 0">المجلد الآمن المخفي مقفول</h2>
+      <p style="font-size:.78rem;color:var(--muted);margin-bottom:10px">الملفات هنا مخفية 100% عن الاستوديو ومدير الملفات ولا تُمسح بمسح الأثر</p>
+      <input id="vaultUnlockInp" class="inp" type="password" inputmode="numeric" placeholder="أدخل الرقم السري للمجلد الآمن" style="text-align:center;letter-spacing:6px" />
+      <button class="btn" style="width:100%;margin-top:10px" onclick="doUnlockVault()">🔓 فتح المجلد الآمن</button>
+    </div>
+
+    <div id="vaultBody">
+      <div class="card">
+        <div class="hd">
+          <h2>🔒 المجلد الآمن المخفي (لا يظهر بالاستوديو!)</h2>
+          <button class="btn sec" style="padding:5px 9px" onclick="renderVault()">🔄</button>
+        </div>
+        <div id="vaultPlayerBox" class="hidden" style="margin-bottom:10px;background:#000;border-radius:12px;overflow:hidden;padding:6px">
+          <div style="display:flex;justify-content:space-between;align-items:center;color:#fff;padding:4px 6px;font-size:.78rem">
+            <b id="vpTitle">مشغّل المجلد الآمن</b>
+            <button class="btn red" style="padding:3px 9px;font-size:.7rem" onclick="closeVaultPlayer()">✕ إغلاق</button>
+          </div>
+          <div id="vpMediaSlot" style="text-align:center"></div>
+        </div>
+        <div id="vaultList" style="font-size:.8rem;color:var(--muted)">المجلد الآمن فارغ حاليًا. عند تحميل أي فيديو أو صورة اختر «🔒 المجلد الآمن المخفي»!</div>
+      </div>
+
+      <div class="card">
+        <h2 style="font-size:.88rem;font-weight:900;margin-bottom:8px">🔐 قفل المجلد الآمن برقم سري (PIN)</h2>
+        <div class="grid2" style="margin-bottom:7px">
+          <input id="vpNew" class="inp" type="password" inputmode="numeric" placeholder="رقم سري جديد (4+)" />
+          <input id="vpOld" class="inp" type="password" inputmode="numeric" placeholder="الحالي (لو موجود)" />
+        </div>
+        <div class="grid2">
+          <button class="btn" onclick="saveVaultPin()">🔐 حفظ القفل</button>
+          <button class="btn red" onclick="clearVaultPin()">🔓 إلغاء القفل</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5) BUILT-IN EXTENSIONS STORE + CUSTOM .user.js -->
+  <section id="sec_extensions" class="hidden">
+    <div class="card">
+      <div class="hd">
+        <h2>🧩 متجر الإضافات المدمج (Userscripts Engine)</h2>
+      </div>
+      <div style="font-size:.73rem;color:var(--muted);margin-bottom:8px">
+        محرك خفيف فائق السرعة مناسب لتابلت 4 جيجا رام (الهيكل المعزول جاهز للتبديل لمحرك GeckoView الأثقل مستقبلًا لو حبيت).
+      </div>
+      <div id="extList"></div>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:.88rem;font-weight:900;margin-bottom:6px">➕ إضافة Userscript خارجي (.user.js)</h2>
+      <input id="custExtName" class="inp" placeholder="اسم الإضافة (مثلاً: تحسين قراءة موقع معين)" style="margin-bottom:6px" />
+      <textarea id="custExtCode" rows="3" style="direction:ltr;text-align:left" placeholder="// الصق كود JavaScript الخاص بالإضافة هنا..."></textarea>
+      <button class="btn" style="width:100%;margin-top:7px" onclick="installCustomExt()">➕ تثبيت وتفعيل الإضافة</button>
+    </div>
+  </section>
+
+  <!-- 6) GRID TAB SWITCHER -->
+  <section id="sec_tabs" class="hidden">
+    <div class="card">
+      <div class="hd">
+        <h2>🗂️ التبويبات المفتوحة</h2>
+        <div class="row">
+          <button class="btn" style="padding:6px 10px" onclick="B('newTab',false,'')">➕ تبويب جديد</button>
+          <button class="btn sec" style="padding:6px 10px" onclick="B('newTab',true,'')">🕵️ خفي</button>
+        </div>
+      </div>
+      <div id="tabsGrid" class="grid2"></div>
+    </div>
+  </section>
+
+  <!-- 7) BATCH GRABBER -->
+  <section id="sec_batch" class="hidden">
+    <div class="card">
+      <div class="hd">
+        <h2>🖼️ ساحب الصور والملفات من الصفحة</h2>
+        <button class="btn sec" style="padding:5px 9px" onclick="B('runBatchGrabber')">🔄 فحص الصفحة</button>
+      </div>
+      <div id="batchList" style="font-size:.8rem;color:var(--muted)">افتح أي صفحة واضغط «سحب الصور والملفات» من القائمة.</div>
+    </div>
+  </section>
+
+  <!-- 8) PRO MENU, 8 THEMES, EXTRA TOOLS & TRACE ERASER SETTINGS -->
+  <section id="sec_menu" class="hidden">
+    <div class="card">
+      <h2 style="font-size:.9rem;font-weight:900;margin-bottom:8px">🎨 ثيمات المتصفح (8 أشكال — Aloha · Edge · Brave · Opera)</h2>
+      <div class="th-grid">
+        <div id="bt_blue_light" class="th-item" onclick="setBTheme('blue_light')"><div class="th-dot" style="background:linear-gradient(135deg,#2563eb,#fff)"></div>أزرق أبيض</div>
+        <div id="bt_royal_dark" class="th-item" onclick="setBTheme('royal_dark')"><div class="th-dot" style="background:linear-gradient(135deg,#0d182d,#3b82f6)"></div>ملكي داكن</div>
+        <div id="bt_amoled_black" class="th-item" onclick="setBTheme('amoled_black')"><div class="th-dot" style="background:linear-gradient(135deg,#000,#0ea5e9)"></div>AMOLED</div>
+        <div id="bt_emerald_light" class="th-item" onclick="setBTheme('emerald_light')"><div class="th-dot" style="background:linear-gradient(135deg,#059669,#ecfdf5)"></div>زمردي</div>
+        <div id="bt_violet_dark" class="th-item" onclick="setBTheme('violet_dark')"><div class="th-dot" style="background:linear-gradient(135deg,#5b21b6,#c4b5fd)"></div>بنفسجي</div>
+        <div id="bt_opera_crimson" class="th-item" onclick="setBTheme('opera_crimson')"><div class="th-dot" style="background:linear-gradient(135deg,#be123c,#16080f)"></div>أوبرا قرمزي</div>
+        <div id="bt_brave_orange" class="th-item" onclick="setBTheme('brave_orange')"><div class="th-dot" style="background:linear-gradient(135deg,#ea580c,#17100d)"></div>بريف برتقالي</div>
+        <div id="bt_paper_sepia" class="th-item" onclick="setBTheme('paper_sepia')"><div class="th-dot" style="background:linear-gradient(135deg,#b45309,#f5eedc)"></div>ورقي قراءة</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:.9rem;font-weight:900;margin-bottom:8px">🧰 أدوات احترافية للصفحة الحالية</h2>
+      <div class="grid2">
+        <button class="btn sec" onclick="B('runReaderMode')">📖 وضع القراءة الصافي</button>
+        <button class="btn sec" onclick="B('speakCurrentPage')">🔊 قارئ الصفحة الصوتي</button>
+        <button class="btn sec" onclick="B('translateCurrentPage')">🌍 ترجمة الصفحة للعربي</button>
+        <button class="btn sec" onclick="B('runBatchGrabber')">🖼️ سحب كل الصور/الملفات</button>
+        <button class="btn sec" onclick="toggleQuick('desktopMode')">💻 تبديل وضع الكمبيوتر</button>
+        <button class="btn red" onclick="B('panicShred')">⚡ زر التمويه والمسح الفوري</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:.9rem;font-weight:900;margin-bottom:6px">🧹 مسح الأثر عند الخروج (يحفظ المجلد الآمن دائمًا 🔒)</h2>
+      <div style="margin-bottom:8px">
+        <label style="font-size:.74rem;font-weight:800;color:var(--muted)">سلوك الخروج من المتصفح:</label>
+        <select id="selEraseMode" onchange="saveBSettings()">
+          <option value="ask">اسألني كل مرة عند الخروج (تحديد الخيارات كل مرة)</option>
+          <option value="auto">مسح تلقائي فوري عند كل خروج (تحدد مرة واحدة)</option>
+          <option value="off">إيقاف المسح التلقائي</option>
+        </select>
+      </div>
+      <div class="trow"><div class="tt">مسح سجل البحث والتصفح</div><label class="sw"><input id="swEHist" type="checkbox" onchange="saveBSettings()" /><span></span></label></div>
+      <div class="trow"><div class="tt">مسح الكوكيز وبيانات المواقع</div><label class="sw"><input id="swECook" type="checkbox" onchange="saveBSettings()" /><span></span></label></div>
+      <div class="trow"><div class="tt">مسح الكاش والملفات المؤقتة</div><label class="sw"><input id="swECache" type="checkbox" onchange="saveBSettings()" /><span></span></label></div>
+      <div class="trow"><div class="tt">إغلاق جميع التبويبات المفتوحة</div><label class="sw"><input id="swETabs" type="checkbox" onchange="saveBSettings()" /><span></span></label></div>
+      <button class="btn red" style="width:100%;margin-top:8px" onclick="eraseNowKeepOpen()">🧹 مسح الأثر الآن (مع الاحتفاظ بالمجلد الآمن 🔒)</button>
+    </div>
+
+    <div class="card">
+      <h2 style="font-size:.9rem;font-weight:900;margin-bottom:6px">⚙️ إعدادات المتصفح والتصفح</h2>
+      <div class="trow"><div><div class="tt">⬇️ شريط العنوان بالأسفل (وضع Edge / Opera بيد واحدة)</div></div><label class="sw"><input id="swBottomBar" type="checkbox" onchange="saveBSettings()" /><span></span></label></div>
+      <div class="trow"><div><div class="tt">🎧 استمرار الصوت بعد قفل الشاشة أو تصغير المتصفح</div><div class="td">يعمل على يوتيوب وفيسبوك وأي منصة فيديو</div></div><label class="sw"><input id="swBgAudio" type="checkbox" onchange="saveBSettings()" /><span></span></label></div>
+      <div class="trow"><div><div class="tt">💧 حجب الصور تلقائيًا عند تشغيل توفير البيانات</div></div><label class="sw"><input id="swSaverImg" type="checkbox" onchange="saveBSettings()" /><span></span></label></div>
+      <div style="margin-top:8px">
+        <label style="font-size:.74rem;font-weight:800;color:var(--muted)">محرك البحث الافتراضي:</label>
+        <select id="selSearchEng" onchange="saveBSettings()">
+          <option value="google">🔍 Google</option>
+          <option value="duckduckgo">🦆 DuckDuckGo (خصوصية)</option>
+          <option value="brave">🦁 Brave Search</option>
+          <option value="bing">🌐 Bing</option>
+        </select>
+      </div>
+      <div style="margin-top:8px">
+        <label style="font-size:.74rem;font-weight:800;color:var(--muted)">اسم المجلد المخصص داخل Downloads:</label>
+        <input id="inpCustomSub" class="inp" value="3arabyDownloads" onchange="saveBSettings()" />
+      </div>
+    </div>
+  </section>
+
+  <!-- 9) EXIT SMART TRACE ERASER PROMPT -->
+  <section id="sec_exit_eraser" class="hidden">
+    <div class="card" style="border:2px solid var(--red)">
+      <h2 style="font-size:1rem;font-weight:900;color:var(--red);margin-bottom:6px">🧹 مسح الأثر قبل الخروج من المتصفح</h2>
+      <p style="font-size:.76rem;color:var(--green);font-weight:800;margin-bottom:10px">🔒 تطمين: ملفات المجلد الآمن المخفي والتحميلات محفوظة ولن تُحذف أبدًا!</p>
+      <div class="trow"><div class="tt">مسح سجل التصفح والبحث</div><label class="sw"><input id="exHist" type="checkbox" checked /><span></span></label></div>
+      <div class="trow"><div class="tt">مسح الكوكيز والجلسات</div><label class="sw"><input id="exCook" type="checkbox" checked /><span></span></label></div>
+      <div class="trow"><div class="tt">مسح الكاش</div><label class="sw"><input id="exCache" type="checkbox" checked /><span></span></label></div>
+      <div class="trow"><div class="tt">إغلاق كل التبويبات المفتوحة</div><label class="sw"><input id="exTabs" type="checkbox" checked /><span></span></label></div>
+      <div class="grid2" style="margin-top:12px">
+        <button class="btn red" onclick="confirmExitErase()">🧹 مسح وخروج</button>
+        <button class="btn out" onclick="B('exitWithoutErase')">خروج بدون مسح</button>
+      </div>
+      <button class="btn sec" style="width:100%;margin-top:7px" onclick="__openSection('home')">إلغاء والبقاء</button>
+    </div>
+  </section>
+
+  <script>
+    const hasB = typeof window.ArabyBrowserUI !== "undefined";
+    let ST = { prefs:{ themeId:"blue_light", adBlockEnabled:true, dataSaverEnabled:false, backgroundAudioEnabled:true, bottomBarMode:true, traceEraseMode:"ask", eraseHistory:true, eraseCookies:true, eraseCache:true, eraseTabs:true, idmThreads:8 }, tabs:[], vaultUnlocked:true };
+    let CURRENT_SECTION = "home";
+    let SNAP_TITLE = "3araby_video";
+    let SNAP_ITEMS = [];
+
+    function B(fn, ...args) {
+      if (!hasB || typeof window.ArabyBrowserUI[fn] !== "function") return null;
+      return window.ArabyBrowserUI[fn](...args);
+    }
+    function toast(msg) {
+      const t = document.getElementById("toast");
+      t.textContent = msg; t.classList.add("show");
+      clearTimeout(window.__tt); window.__tt = setTimeout(() => t.classList.remove("show"), 2000);
+    }
+    function fmtSize(b) {
+      if (!b || b <= 0) return "";
+      if (b >= 1073741824) return (b / 1073741824).toFixed(2) + " GB";
+      if (b >= 1048576) return (b / 1048576).toFixed(1) + " MB";
+      return Math.round(b / 1024) + " KB";
+    }
+
+    window.__applyBrowserTheme = (id) => {
+      document.body.className = "th-" + (id || "blue_light");
+      document.querySelectorAll(".th-item").forEach((el) => el.classList.toggle("sel", el.id === "bt_" + id));
+    };
+
+    function refreshState() {
+      const raw = B("getStateJson");
+      if (raw) { try { ST = JSON.parse(raw); } catch (_) {} }
+      const p = ST.prefs || {};
+      window.__applyBrowserTheme(p.themeId || "blue_light");
+      document.getElementById("pn_backWeb").classList.toggle("hidden", !ST.currentUrl);
+      document.getElementById("kAds").textContent = p.browserAdsBlocked || 0;
+      document.getElementById("kPops").textContent = p.browserPopupsBlocked || 0;
+      document.getElementById("kSaved").textContent = ((p.browserDataSavedKB || 0) / 1024).toFixed(1) + " MB";
+
+      const setBtn = (id, on, lblOn, lblOff) => {
+        const el = document.getElementById(id); if (!el) return;
+        el.className = on ? "btn grn" : "btn sec";
+        el.textContent = on ? lblOn : lblOff;
+      };
+      setBtn("hqAd", p.adBlockEnabled, "🛡️ مانع إعلانات: شغال ✅", "🛡️ مانع إعلانات: متوقف");
+      setBtn("hqSaver", p.dataSaverEnabled, "💧 توفير البيانات: شغال ✅", "💧 توفير البيانات: متوقف");
+      setBtn("hqBgAudio", p.backgroundAudioEnabled, "🎧 صوت بالخلفية: شغال ✅", "🎧 صوت بالخلفية: متوقف");
+      setBtn("hqDoh", ST.dohEnabled, "🌐 تخطي حجب DNS: شغال ✅", "🌐 تخطي حجب DNS: متوقف");
+
+      const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+      const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+      setVal("selEraseMode", p.traceEraseMode || "ask");
+      setChk("swEHist", p.eraseHistory); setChk("swECook", p.eraseCookies);
+      setChk("swECache", p.eraseCache); setChk("swETabs", p.eraseTabs);
+      setChk("swBottomBar", p.bottomBarMode); setChk("swBgAudio", p.backgroundAudioEnabled);
+      setChk("swSaverImg", p.dataSaverBlockImages);
+      setVal("selSearchEng", p.searchEngine || "google");
+      setVal("inpCustomSub", p.customSubfolder || "3arabyDownloads");
+      setVal("snapThreadsSel", String(p.idmThreads || 8));
+    }
+
+    window.__openSection = (sec) => {
+      CURRENT_SECTION = sec;
+      refreshState();
+      ["home","snaptube","downloads","vault","extensions","tabs","batch","menu","exit_eraser"].forEach((s) => {
+        const el = document.getElementById("sec_" + s);
+        if (el) el.classList.toggle("hidden", s !== sec);
+        const nav = document.getElementById("pn_" + s);
+        if (nav) nav.classList.toggle("act", s === sec);
+      });
+      if (sec === "home") { renderSpeedDial(); renderHistory(); }
+      else if (sec === "downloads") renderDownloads();
+      else if (sec === "vault") renderVault();
+      else if (sec === "extensions") renderExtensions();
+      else if (sec === "tabs") renderTabs();
+      else if (sec === "snaptube" && ST.currentUrl && !document.getElementById("snapUrlInp").value) {
+        document.getElementById("snapUrlInp").value = ST.currentUrl;
+      }
+    };
+
+    function goHomeSearch() {
+      const q = (document.getElementById("homeSearchInp").value || "").trim();
+      if (!q) return;
+      document.getElementById("homeSearchInp").value = "";
+      B("navigate", q);
+    }
+
+    function renderSpeedDial() {
+      let arr = []; try { arr = JSON.parse(B("getBookmarksJson") || "[]"); } catch (_) {}
+      document.getElementById("speedDialGrid").innerHTML = arr.map((b) =>
+        `<div class="dial-btn" onclick="B('navigate','${(b.url||'').replace(/'/g,"\\'")}')">
+          <div class="dial-ic">${b.icon || "🌐"}</div>
+          <div class="dial-lb">${b.title || "موقع"}</div>
+        </div>`
+      ).join("");
+    }
+
+    function addQuickBookmark() {
+      const u = prompt("رابط الموقع (مثلاً https://m.youtube.com):", ST.currentUrl || "https://");
+      if (!u) return;
+      const t = prompt("اسم الاختصار:", ST.currentTitle || "موقع مفضل") || u;
+      B("addBookmark", t, u);
+      renderSpeedDial();
+      toast("⭐ تمت الإضافة للوصول السريع");
+    }
+
+    function renderHistory() {
+      let arr = []; try { arr = JSON.parse(B("getHistoryJson") || "[]"); } catch (_) {}
+      document.getElementById("historyBox").innerHTML = arr.length
+        ? arr.slice(0, 10).map((h) => `<div class="trow" style="cursor:pointer" onclick="B('navigate','${(h.url||'').replace(/'/g,"\\'")}')">
+            <div style="min-width:0;overflow:hidden"><div class="tt" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${h.title || h.url}</div>
+            <div class="td" style="direction:ltr;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${h.url}</div></div>
+          </div>`).join("")
+        : "لا يوجد سجل تصفح.";
+    }
+    function clearHist() { B("clearHistoryNow"); renderHistory(); toast("🗑️ تم مسح السجل"); }
+
+    function toggleQuick(key) {
+      const next = !(ST.prefs && ST.prefs[key]);
+      const obj = {}; obj[key] = next;
+      B("updatePrefs", JSON.stringify(obj));
+      refreshState();
+      toast(next ? "✅ تم التفعيل" : "⚪ تم الإيقاف");
+    }
+    function toggleDohQuick() {
+      const next = !ST.dohEnabled;
+      B("updatePrefs", JSON.stringify({ dohEnabled: next }));
+      refreshState();
+      toast(next ? "🌐 تم تفعيل DNS المشفر DoH!" : "🌐 تم إيقاف DoH");
+    }
+    function setBTheme(id) {
+      B("updatePrefs", JSON.stringify({ themeId: id }));
+      refreshState();
+      toast("🎨 تم تغيير ثيم المتصفح!");
+    }
+    function saveBSettings() {
+      B("updatePrefs", JSON.stringify({
+        traceEraseMode: document.getElementById("selEraseMode").value,
+        eraseHistory: document.getElementById("swEHist").checked,
+        eraseCookies: document.getElementById("swECook").checked,
+        eraseCache: document.getElementById("swECache").checked,
+        eraseTabs: document.getElementById("swETabs").checked,
+        bottomBarMode: document.getElementById("swBottomBar").checked,
+        backgroundAudioEnabled: document.getElementById("swBgAudio").checked,
+        dataSaverBlockImages: document.getElementById("swSaverImg").checked,
+        searchEngine: document.getElementById("selSearchEng").value,
+        customSubfolder: document.getElementById("inpCustomSub").value || "3arabyDownloads"
+      }));
+      refreshState();
+      toast("💾 تم الحفظ");
+    }
+
+    /* ----- Snaptube Media Extractor & IDM Download Launch ----- */
+    function extractFromInput() {
+      const u = (document.getElementById("snapUrlInp").value || "").trim();
+      if (!u) { toast("⚠️ الصق رابط الفيديو أولاً"); return; }
+      B("extractMediaUrl", u);
+    }
+    window.__setSnaptubeLoading = (u) => {
+      document.getElementById("snapUrlInp").value = u || "";
+      document.getElementById("snapStatus").textContent = "⏳ جاري فحص جميع الجودات المتاحة (4K حتى 180p + صوت)...";
+      document.getElementById("snapFormatsList").innerHTML = "";
+    };
+    window.__onSnaptubeExtracted = (res) => {
+      SNAP_TITLE = (res && res.title) ? res.title : "3araby_video";
+      SNAP_ITEMS = (res && res.items) ? res.items : [];
+      document.getElementById("snapStatus").textContent = SNAP_ITEMS.length
+        ? `✅ تم اكتشاف ${SNAP_ITEMS.length} جودة متاحة لـ «${SNAP_TITLE}» — اختر الجودة ومجلد الحفظ:`
+        : "⚠️ لم يتم العثور على رابط مباشر في هذه الصفحة بعد — شغّل الفيديو لثانيتين ثم اضغط ⬇️ مجددًا!";
+      document.getElementById("snapFormatsList").innerHTML = SNAP_ITEMS.map((f, idx) => {
+        const sz = f.size > 0 ? ` · ${fmtSize(f.size)}` : "";
+        return `<div class="trow">
+          <div><div class="tt">${f.label}</div><div class="td">${f.mime || "MP4"}${sz}${f.audioUrl ? " · دمج صوت+صورة تلقائي" : ""}</div></div>
+          <button class="btn grn" onclick="startSnapDl(${idx})">⬇️ تحميل</button>
+        </div>`;
+      }).join("");
+    };
+    window.__openDirectDownloadPrompt = (info) => {
+      SNAP_TITLE = info.fileName || "download";
+      SNAP_ITEMS = [{ label: "📦 " + SNAP_TITLE, url: info.url, audioUrl: info.audioUrl || "", mime: info.mime || "", size: info.size || -1, isAudio: false, directName: SNAP_TITLE }];
+      document.getElementById("snapUrlInp").value = info.url || "";
+      window.__onSnaptubeExtracted({ title: SNAP_TITLE, items: SNAP_ITEMS });
+    };
+    function startSnapDl(idx) {
+      const f = SNAP_ITEMS[idx]; if (!f) return;
+      const target = document.getElementById("snapTargetSel").value;
+      const threads = parseInt(document.getElementById("snapThreadsSel").value, 10) || 8;
+      const ext = f.isAudio ? ".m4a" : ".mp4";
+      const fname = f.directName || (SNAP_TITLE.slice(0, 50) + (f.height ? "_" + f.height + "p" : "") + ext);
+      B("startIdmDownload", f.url, f.audioUrl || "", fname, f.mime || "", target, f.label || "", threads);
+      __openSection("downloads");
+    }
+
+    /* ----- IDM Multi-Thread Downloads ----- */
+    function renderDownloads() {
+      let arr = []; try { arr = JSON.parse(B("getDownloadsJson") || "[]"); } catch (_) {}
+      const box = document.getElementById("idmList");
+      if (!arr.length) { box.innerHTML = "لا توجد تحميلات حاليًا."; return; }
+      const stLbl = { queued:"⏳ في الانتظار", running:"⬇️ جاري التحميل", paused:"⏸ متوقف مؤقتًا", muxing:"🎬 جاري دمج الصوت والصورة...", done:"✅ مكتمل", error:"❌ خطأ", canceled:"🚫 ملغي" };
+      box.innerHTML = arr.map((d) => {
+        const pct = d.progress || 0;
+        const spd = d.state === "running" ? ` · ⚡ ${d.speedKBps || 0} KB/s · ${d.activeSegments || 1} أجزاء` : "";
+        const sz = d.totalBytes > 0 ? `${fmtSize(d.downloadedBytes)} / ${fmtSize(d.totalBytes)}` : fmtSize(d.downloadedBytes);
+        return `<div class="card" style="padding:10px;margin-bottom:8px;background:var(--bg)">
+          <div style="font-weight:900;font-size:.82rem;word-break:break-word">${d.saveTarget === "vault" ? "🔒 " : "📄 "}${d.fileName}</div>
+          <div class="td">${stLbl[d.state] || d.state}${spd} · ${sz} (${pct}%)</div>
+          ${d.savedPath ? `<div class="td" style="color:var(--green);font-weight:800">${d.savedPath}</div>` : ""}
+          ${d.error ? `<div class="td" style="color:var(--red)">${d.error}</div>` : ""}
+          <div class="bar-bg"><div class="bar-fill" style="width:${pct}%"></div></div>
+          <div class="row" style="margin-top:8px">
+            ${d.state === "running" ? `<button class="btn sec" onclick="B('pauseDownload','${d.id}')">⏸ إيقاف مؤقت</button>` : ""}
+            ${(d.state === "paused" || d.state === "error") ? `<button class="btn grn" onclick="B('resumeDownload','${d.id}')">▶ استئناف</button>` : ""}
+            ${d.state === "done" && d.vaultId ? `<button class="btn" onclick="__openSection('vault');playVaultItem('${d.vaultId}')">▶ تشغيل من الآمن</button>` : ""}
+            <button class="btn out" style="color:var(--red)" onclick="B('removeDownload','${d.id}')">🗑️ حذف</button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+    window.__onDownloadsUpdated = () => { if (CURRENT_SECTION === "downloads") renderDownloads(); };
+
+    /* ----- Private Hidden Vault + Built-In Media Player ----- */
+    function renderVault() {
+      const unlocked = ST.vaultUnlocked !== false;
+      document.getElementById("vaultPinGate").classList.toggle("hidden", unlocked);
+      document.getElementById("vaultBody").classList.toggle("hidden", !unlocked);
+      if (!unlocked) return;
+      let arr = []; try { arr = JSON.parse(B("getVaultItemsJson") || "[]"); } catch (_) {}
+      const box = document.getElementById("vaultList");
+      if (!arr.length) { box.innerHTML = "المجلد الآمن فارغ حاليًا. اختر «🔒 المجلد الآمن المخفي» عند أي تحميل لإخفائه تمامًا عن الاستوديو!"; return; }
+      box.innerHTML = arr.map((it) => {
+        const isVid = (it.mime || "").startsWith("video/");
+        const isAud = (it.mime || "").startsWith("audio/");
+        const isImg = (it.mime || "").startsWith("image/");
+        const ic = isVid ? "🎬" : (isAud ? "🎵" : (isImg ? "🖼️" : "📄"));
+        return `<div class="trow">
+          <div style="min-width:0;overflow:hidden">
+            <div class="tt" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${ic} ${it.name}</div>
+            <div class="td">${fmtSize(it.size)} · مخفي عن الاستوديو 🔒</div>
+          </div>
+          <div class="row">
+            ${(isVid || isAud || isImg) ? `<button class="btn" style="padding:6px 9px" onclick="playVaultItem('${it.id}','${(it.mime||'').replace(/'/g,'')}','${(it.name||'').replace(/'/g,'')}')">▶</button>` : ""}
+            <button class="btn sec" style="padding:6px 8px" title="تصدير للاستوديو" onclick="exportVault('${it.id}')">📤</button>
+            <button class="btn red" style="padding:6px 8px" onclick="delVault('${it.id}')">🗑️</button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+    function playVaultItem(id, mime, name) {
+      const url = B("getVaultMediaUrl", id);
+      document.getElementById("vaultPlayerBox").classList.remove("hidden");
+      document.getElementById("vpTitle").textContent = name || "مشغّل المجلد الآمن";
+      const slot = document.getElementById("vpMediaSlot");
+      if ((mime || "").startsWith("image/")) {
+        slot.innerHTML = `<img src="${url}" style="max-width:100%;max-height:360px;border-radius:8px" />`;
+      } else if ((mime || "").startsWith("audio/")) {
+        slot.innerHTML = `<audio src="${url}" controls autoplay style="width:100%;margin:10px 0"></audio>`;
+      } else {
+        slot.innerHTML = `<video src="${url}" controls autoplay playsinline style="width:100%;max-height:320px;background:#000"></video>`;
+      }
+    }
+    function closeVaultPlayer() {
+      document.getElementById("vpMediaSlot").innerHTML = "";
+      document.getElementById("vaultPlayerBox").classList.add("hidden");
+    }
+    function doUnlockVault() {
+      const pin = (document.getElementById("vaultUnlockInp").value || "").trim();
+      if (B("unlockVault", pin)) { document.getElementById("vaultUnlockInp").value = ""; refreshState(); renderVault(); toast("🔓 تم فتح المجلد الآمن"); }
+      else toast("❌ الرقم السري خطأ");
+    }
+    function saveVaultPin() {
+      const np = (document.getElementById("vpNew").value || "").trim();
+      const op = (document.getElementById("vpOld").value || "").trim();
+      if (np.length < 4) { toast("⚠️ الرقم السري 4 أرقام على الأقل"); return; }
+      if (B("setVaultPin", np, op)) { document.getElementById("vpNew").value = ""; document.getElementById("vpOld").value = ""; refreshState(); toast("🔐 تم قفل المجلد الآمن!"); }
+      else toast("❌ الرقم الحالي خطأ");
+    }
+    function clearVaultPin() {
+      const op = (document.getElementById("vpOld").value || "").trim();
+      if (B("clearVaultPin", op)) { document.getElementById("vpOld").value = ""; refreshState(); toast("🔓 تم إلغاء القفل"); }
+      else toast("❌ اكتب الرقم الحالي أولاً");
+    }
+    function delVault(id) { B("deleteVaultItem", id); renderVault(); toast("🗑️ تم الحذف نهائيًا"); }
+    function exportVault(id) {
+      const p = B("exportVaultItem", id);
+      toast(p ? "📤 تم التصدير إلى " + p : "❌ تعذر التصدير");
+    }
+
+    /* ----- Extensions Store ----- */
+    function renderExtensions() {
+      let arr = []; try { arr = JSON.parse(B("getExtensionsJson") || "[]"); } catch (_) {}
+      document.getElementById("extList").innerHTML = arr.map((e) => `<div class="trow">
+        <div><div class="tt">${e.name}</div><div class="td">${e.desc || ""}</div></div>
+        <div class="row">
+          ${!e.builtin ? `<button class="btn out" style="padding:4px 7px;color:var(--red)" onclick="B('deleteCustomExtension','${e.id}');renderExtensions()">🗑️</button>` : ""}
+          <label class="sw"><input type="checkbox" ${e.enabled ? "checked" : ""} onchange="B('toggleExtension','${e.id}',this.checked);refreshState();toast('✅ تم التحديث')" /><span></span></label>
+        </div>
+      </div>`).join("");
+    }
+    function installCustomExt() {
+      const n = (document.getElementById("custExtName").value || "").trim();
+      const c = (document.getElementById("custExtCode").value || "").trim();
+      if (!n || !c) { toast("⚠️ اكتب اسم وكود الإضافة"); return; }
+      if (B("addCustomExtension", n, c)) {
+        document.getElementById("custExtName").value = "";
+        document.getElementById("custExtCode").value = "";
+        renderExtensions(); toast("🧩 تم تثبيت الإضافة بنجاح!");
+      }
+    }
+
+    /* ----- Tabs Switcher ----- */
+    function renderTabs() {
+      const arr = ST.tabs || [];
+      document.getElementById("tabsGrid").innerHTML = arr.map((t) => `<div class="tab-card ${t.active ? "act" : ""}" onclick="B('selectTab',${t.index})">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+          <span style="font-size:.7rem;font-weight:900;color:var(--primary)">${t.incognito ? "🕵️ خفي" : "🌐 تبويب #" + (t.index + 1)}</span>
+          <button class="btn out" style="padding:2px 7px;font-size:.7rem" onclick="event.stopPropagation();B('closeTab',${t.index});setTimeout(()=>__openSection('tabs'),80)">✕</button>
+        </div>
+        <div style="font-weight:800;font-size:.8rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.title || "صفحة البداية"}</div>
+        <div style="font-size:.68rem;color:var(--muted);direction:ltr;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t.url || ""}</div>
+      </div>`).join("");
+    }
+
+    /* ----- Batch Grabber ----- */
+    window.__onBatchReady = (items) => {
+      const box = document.getElementById("batchList");
+      if (!items || !items.length) { box.innerHTML = "لم يتم العثور على صور كبيرة أو ملفات في هذه الصفحة."; return; }
+      box.innerHTML = items.map((it, i) => `<div class="trow">
+        <div style="min-width:0;overflow:hidden"><div class="tt">${it.type === "image" ? "🖼️" : "📦"} ${it.name}</div><div class="td" style="direction:ltr;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${it.url}</div></div>
+        <button class="btn grn" style="padding:6px 9px" onclick="B('startIdmDownload','${(it.url||'').replace(/'/g,"\\'")}','','${(it.name||'file').replace(/'/g,"\\'")}','','downloads','سحب جماعي',4);toast('⬇️ بدأ التحميل!')">⬇️</button>
+      </div>`).join("");
+    };
+
+    /* ----- Trace Eraser ----- */
+    function eraseNowKeepOpen() {
+      B("runTraceEraserNow",
+        document.getElementById("swEHist").checked,
+        document.getElementById("swECook").checked,
+        document.getElementById("swECache").checked,
+        document.getElementById("swETabs").checked, false);
+      renderHistory();
+    }
+    function confirmExitErase() {
+      B("runTraceEraserNow",
+        document.getElementById("exHist").checked,
+        document.getElementById("exCook").checked,
+        document.getElementById("exCache").checked,
+        document.getElementById("exTabs").checked, true);
+    }
+
+    __openSection("home");
+    setInterval(() => { if (CURRENT_SECTION === "downloads") renderDownloads(); }, 1200);
+  </script>
+</body>
+</html>

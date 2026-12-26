@@ -398,15 +398,46 @@
       </div>
       <div>
         <div class="appbar-title">3araby Data Saver</div>
-        <div class="appbar-sub">v5.0 PRO · محبس الداتا + متصفح 3araby</div>
+        <div class="appbar-sub">v5.1 PRO · محبس الداتا + متصفح 3araby</div>
       </div>
     </div>
     <div class="appbar-right">
+      <button class="icon-btn" title="صلاحيات التشغيل الكامل" onclick="openPermWizard(true)">🔑</button>
       <button class="icon-btn" title="متصفح 3araby Pro" onclick="callNative('openBrowser','')">🌐</button>
       <button class="icon-btn" title="تغيير الشكل (5 ثيمات)" onclick="openThemeModal()">🎨</button>
       <button id="powerBtn" class="pwr-pill off" onclick="toggleVpn()">▶ تشغيل</button>
     </div>
   </header>
+
+  <!-- First-Launch Permissions Wizard Modal (Battery Exemption, Notifications, Usage Access, VPN, Overlay) -->
+  <div id="permModalBg" class="modal-bg" onclick="if(event.target===this) dismissPermWizard()">
+    <div class="modal">
+      <h3 style="margin:0 0 4px;color:var(--primary-text)">🔑 صلاحيات التشغيل الكامل (أول فتح)</h3>
+      <p style="font-size:.76rem;color:var(--muted);margin-bottom:10px">امنح الصلاحيات الأساسية مرة واحدة فقط عشان البرنامج يشتغل 100% وميقفلش من حماية بطارية أوبو وسامسونج:</p>
+      <div class="trow">
+        <div><div class="ttitle">🔋 تخطي قفل حماية البطارية بالنظام (مهم جدًا)</div><div class="tdesc">يمنع النظام من إغلاق محبس الداتا أو قطع الصوت في الخلفية</div></div>
+        <button id="pmBatBtn" class="btn-primary" style="padding:6px 10px;font-size:.72rem" onclick="callNative('openBatterySettings')">تفعيل</button>
+      </div>
+      <div class="trow">
+        <div><div class="ttitle">🔔 إذن الإشعارات وعداد السرعة</div><div class="tdesc">لعرض عداد السرعة العلوي وتنبيهات الباقة</div></div>
+        <button id="pmNotifBtn" class="btn-primary" style="padding:6px 10px;font-size:.72rem" onclick="callNative('requestNotificationPermission')">تفعيل</button>
+      </div>
+      <div class="trow">
+        <div><div class="ttitle">👁️ إذن معرفة التطبيق المفتوح</div><div class="tdesc">للقفل الصارم للخلفية ووضع الألعاب بدقة 100%</div></div>
+        <button id="pmUsageBtn" class="btn-primary" style="padding:6px 10px;font-size:.72rem" onclick="callNative('openUsageAccessSettings')">تفعيل</button>
+      </div>
+      <div class="trow">
+        <div><div class="ttitle">🛡️ إذن محبس الـ VPN المحلي</div><div class="tdesc">مطلوب للتحكم في سرعة الداتا وحجب الإعلانات محليًا</div></div>
+        <button id="pmVpnBtn" class="btn-primary" style="padding:6px 10px;font-size:.72rem" onclick="callNative('startVpn')">تفعيل</button>
+      </div>
+      <div class="trow">
+        <div><div class="ttitle">🫧 الظهور فوق التطبيقات (اختياري)</div><div class="tdesc">مطلوب فقط لو حبيت تشغّل فقاعة السرعة العائمة</div></div>
+        <button id="pmOvBtn" class="tbtn" style="padding:5px 10px;font-size:.72rem" onclick="callNative('openOverlayPermissionSettings')">اختياري</button>
+      </div>
+      <button class="btn-primary" style="width:100%;margin-top:10px" onclick="grantNextMissingPerm()">⚡ منح الصلاحية التالية تلقائيًا</button>
+      <button class="btn-outline" onclick="dismissPermWizard()">إغلاق / لاحقًا</button>
+    </div>
+  </div>
 
   <main class="container">
     <!-- Usage Permission Warning -->
@@ -1579,10 +1610,50 @@
       else if (t === "apps" && !APPS.length) { loadApps(); }
     }
 
-    window.__onNativeRefresh = () => { refreshStatus(); };
+    let PERM_DISMISSED = false;
+    function syncPermWizardUi() {
+      const setSt = (id, ok, txtOff) => {
+        const el = document.getElementById(id); if (!el) return;
+        el.textContent = ok ? "✅ جاهز" : txtOff;
+        el.style.background = ok ? "var(--green)" : "";
+        el.style.color = ok ? "#fff" : "";
+      };
+      setSt("pmBatBtn", !!STATUS.isBatteryExempt, "تفعيل الآن");
+      setSt("pmNotifBtn", !!STATUS.hasNotifPerm, "تفعيل الآن");
+      setSt("pmUsageBtn", !!STATUS.hasUsagePerm, "تفعيل الآن");
+      setSt("pmVpnBtn", !!(STATUS.hasVpnConsent || STATUS.running), "تفعيل الآن");
+      setSt("pmOvBtn", !!STATUS.hasOverlayPerm, "اختياري");
+      const allCoreOk = !!(STATUS.isBatteryExempt && STATUS.hasNotifPerm && STATUS.hasUsagePerm && (STATUS.hasVpnConsent || STATUS.running));
+      const modal = document.getElementById("permModalBg");
+      if (allCoreOk && modal && modal.classList.contains("open")) {
+        modal.classList.remove("open");
+        toast("✅ ممتاز! تم تفعيل جميع الصلاحيات الأساسية بنجاح!");
+      }
+      return allCoreOk;
+    }
+    function openPermWizard(force) {
+      const allOk = syncPermWizardUi();
+      if (!force && (allOk || PERM_DISMISSED)) return;
+      if (STATUS.hasPinLock && !PIN_UNLOCKED) return;
+      document.getElementById("permModalBg").classList.add("open");
+    }
+    function dismissPermWizard() {
+      PERM_DISMISSED = true;
+      document.getElementById("permModalBg").classList.remove("open");
+    }
+    function grantNextMissingPerm() {
+      if (!STATUS.isBatteryExempt) { callNative("openBatterySettings"); return; }
+      if (!STATUS.hasNotifPerm) { callNative("requestNotificationPermission"); return; }
+      if (!STATUS.hasUsagePerm) { callNative("openUsageAccessSettings"); return; }
+      if (!STATUS.hasVpnConsent && !STATUS.running) { callNative("startVpn"); return; }
+      dismissPermWizard();
+      toast("✅ كل الصلاحيات الأساسية مفعّلة!");
+    }
+
+    window.__onNativeRefresh = () => { refreshStatus(); syncPermWizardUi(); };
     refreshStatus();
-    setTimeout(loadApps, 80);
-    setInterval(() => { if (!document.hidden) refreshStatus(); }, 2500);
+    setTimeout(() => { loadApps(); openPermWizard(false); }, 250);
+    setInterval(() => { if (!document.hidden) { refreshStatus(); syncPermWizardUi(); } }, 2500);
   </script>
 </body>
 </html>

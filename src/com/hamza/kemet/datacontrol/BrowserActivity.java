@@ -139,6 +139,16 @@ public final class BrowserActivity extends Activity {
         vault = PrivateVaultManager.get(this);
         idm.setListener(() -> runOnUiThread(this::notifyPanelDownloadsUpdated));
 
+        if (Build.VERSION.SDK_INT >= 33) {
+            if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 5101);
+            }
+        } else if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) {
+            if (checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[] { android.Manifest.permission.WRITE_EXTERNAL_STORAGE }, 5102);
+            }
+        }
+
         initTts();
         buildNativeLayout();
         applyBrowserTheme();
@@ -763,8 +773,10 @@ public final class BrowserActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (BackgroundMediaService.isPlayingBackground) {
-            // Keep service synced or stop once user is back on screen
             try { stopService(new Intent(this, BackgroundMediaService.class)); } catch (Exception ignored) {}
+        }
+        if (panelWebView != null) {
+            panelWebView.post(() -> panelWebView.evaluateJavascript("window.refreshState && refreshState()", null));
         }
     }
 
@@ -896,6 +908,17 @@ public final class BrowserActivity extends Activity {
                 root.put("vpnRunning", DataThrottleVpnService.isRunning);
                 root.put("dohEnabled", vpnStore.dohEnabled);
                 root.put("vaultUnlocked", !prefs.hasVaultPin() || vaultUnlockedThisSession);
+                boolean batEx = true;
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        android.os.PowerManager pm = (android.os.PowerManager) getSystemService(android.content.Context.POWER_SERVICE);
+                        batEx = pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+                    }
+                } catch (Throwable ignored) {}
+                boolean notifOk = Build.VERSION.SDK_INT < 33
+                        || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED;
+                root.put("isBatteryExempt", batEx);
+                root.put("hasNotifPerm", notifOk);
                 BrowserTab cur = getCurrentTab();
                 root.put("currentUrl", cur != null && !cur.showingHome ? cur.url : "");
                 root.put("currentTitle", cur != null ? cur.title : "");
@@ -1219,6 +1242,31 @@ public final class BrowserActivity extends Activity {
         @JavascriptInterface
         public void openDataSaverApp() {
             runOnUiThread(() -> startActivity(new Intent(BrowserActivity.this, MainActivity.class)));
+        }
+
+        @JavascriptInterface
+        public void requestBatteryExemption() {
+            runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        Intent direct = new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                        direct.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(direct);
+                        return;
+                    }
+                } catch (Throwable ignored) {}
+                try { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+                catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void requestNotifPerm() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33) {
+                    requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, 5101);
+                }
+            });
         }
     }
 }

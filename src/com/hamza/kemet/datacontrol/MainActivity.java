@@ -236,6 +236,25 @@ public final class MainActivity extends Activity {
         } catch (Throwable ignored) { return false; }
     }
 
+    private boolean isIgnoringBatteryOptimizations() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                android.os.PowerManager pm = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+                return pm != null && pm.isIgnoringBatteryOptimizations(getPackageName());
+            }
+            return true;
+        } catch (Throwable ignored) { return false; }
+    }
+
+    private boolean hasNotificationPermission() {
+        if (Build.VERSION.SDK_INT < 33) return true;
+        return checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean hasVpnConsent() {
+        try { return VpnService.prepare(this) == null; } catch (Throwable ignored) { return false; }
+    }
+
     private String loadIconBase64(String pkg) {
         String cached = iconCache.get(pkg);
         if (cached != null) return cached;
@@ -342,6 +361,9 @@ public final class MainActivity extends Activity {
                 j.put("egpPerGb", store.egpPerGb);
                 j.put("customDomainsCount", store.getCustomDomains().size());
                 j.put("hasUsagePerm", hasUsageStatsPermission());
+                j.put("isBatteryExempt", isIgnoringBatteryOptimizations());
+                j.put("hasNotifPerm", hasNotificationPermission());
+                j.put("hasVpnConsent", hasVpnConsent());
                 j.put("appsIndexed", !cachedApps.isEmpty());
                 j.put("androidSdk", Build.VERSION.SDK_INT);
             } catch (Exception ignored) {}
@@ -842,8 +864,25 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void openBatterySettings() {
             runOnUiThread(() -> {
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !isIgnoringBatteryOptimizations()) {
+                        Intent direct = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS);
+                        direct.setData(Uri.parse("package:" + getPackageName()));
+                        startActivity(direct);
+                        return;
+                    }
+                } catch (Throwable ignored) {}
                 try { startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
                 catch (Exception ignored) {}
+            });
+        }
+
+        @JavascriptInterface
+        public void requestNotificationPermission() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && !hasNotificationPermission()) {
+                    requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS }, REQ_NOTIF);
+                }
             });
         }
     }

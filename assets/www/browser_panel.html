@@ -108,6 +108,17 @@
       </div>
     </div>
 
+    <div id="browserPermCard" class="card hidden" style="border:2px solid var(--amber)">
+      <div class="hd" style="margin-bottom:6px">
+        <h2 style="color:var(--amber)">🔑 صلاحيات التشغيل الكامل للمتصفح</h2>
+      </div>
+      <div style="font-size:.74rem;color:var(--muted);margin-bottom:8px">فعّلها مرة واحدة عشان صوت الفيديوهات بالخلفية وتحميلات IDM متتوقفش وقت قفل الشاشة:</div>
+      <div class="grid2">
+        <button id="bpBatBtn" class="btn" onclick="B('requestBatteryExemption')">🔋 تخطي قفل البطارية</button>
+        <button id="bpNotifBtn" class="btn sec" onclick="B('requestNotifPerm')">🔔 إذن الإشعارات</button>
+      </div>
+    </div>
+
     <div class="card">
       <div class="hd">
         <h2>⭐ الوصول السريع (Speed Dial)</h2>
@@ -395,6 +406,15 @@
       setBtn("hqSaver", p.dataSaverEnabled, "💧 توفير البيانات: شغال ✅", "💧 توفير البيانات: متوقف");
       setBtn("hqBgAudio", p.backgroundAudioEnabled, "🎧 صوت بالخلفية: شغال ✅", "🎧 صوت بالخلفية: متوقف");
       setBtn("hqDoh", ST.dohEnabled, "🌐 تخطي حجب DNS: شغال ✅", "🌐 تخطي حجب DNS: متوقف");
+
+      const permCard = document.getElementById("browserPermCard");
+      if (permCard) {
+        const needBat = ST.isBatteryExempt === false;
+        const needNotif = ST.hasNotifPerm === false;
+        permCard.classList.toggle("hidden", !(needBat || needNotif));
+        setBtn("bpBatBtn", !needBat, "🔋 البطارية: مستثنى ✅", "🔋 تخطي قفل البطارية");
+        setBtn("bpNotifBtn", !needNotif, "🔔 الإشعارات: جاهزة ✅", "🔔 إذن الإشعارات");
+      }
 
       const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
       const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };

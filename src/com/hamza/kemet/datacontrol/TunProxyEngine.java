@@ -65,8 +65,15 @@ public final class TunProxyEngine {
     private final ConcurrentHashMap<String, TcpSession> tcpSessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, UdpSession> udpSessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, TokenBucket> bucketsByPkg = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, CachedDns> dnsCache = new ConcurrentHashMap<>();
     private final TokenBucket globalFallbackBucket;
     private final TokenBucket globalMeter = new TokenBucket(0);
+
+    private static final class CachedDns {
+        final byte[] response;
+        final long expiresAtMs;
+        CachedDns(byte[] r, long exp) { this.response = r; this.expiresAtMs = exp; }
+    }
 
     private final ConcurrentLinkedQueue<Runnable> selectorTasks = new ConcurrentLinkedQueue<>();
     private final PriorityQueue<ResumeEntry> pausedReads = new PriorityQueue<>(
@@ -119,11 +126,12 @@ public final class TunProxyEngine {
         final int remotePort;
         final String pkg;
         final boolean isDns;
+        volatile String dnsDomain;
         DatagramChannel channel;
         SelectionKey selKey;
         long lastActivityMs = System.currentTimeMillis();
 
-        UdpSession(String key, int cIp, int cPort, int rIp, int rPort, String pkg, boolean isDns) {
+        UdpSession(String key, int cIp, int cPort, int rIp, int rPort, String pkg, boolean isDns, String dnsDomain) {
             this.key = key;
             this.clientIp = cIp;
             this.clientPort = cPort;
@@ -131,6 +139,7 @@ public final class TunProxyEngine {
             this.remotePort = rPort;
             this.pkg = pkg;
             this.isDns = isDns;
+            this.dnsDomain = dnsDomain;
         }
     }
 
@@ -227,11 +236,12 @@ public final class TunProxyEngine {
     }
 
     /**
-     * Effective policy for package:
-     *   -1     = BLOCK (Frozen / Blocked / Strict Background Lock / Screen-Off)
+     * Effective policy for package (v4.0):
+     *   -1     = BLOCK (Cut-Net / Frozen / Strict Background Lock / Auto-Updates on Mobile)
      *    0     = UNLIMITED
+     *   16     = WHATSAPP BACKGROUND MESSAGES-ONLY LITE (~128 kbps)
      *   45     = VIDEO 180p LOCK (~360 kbps)
-     *   >=100  = THROTTLE KB/s
+     *   >=16   = GLOBAL CUSTOM SPEED or PER-APP THROTTLE KB/s
      */
     private int resolveEffectiveLimitKBps(String pkg) {
         RuleStore.AppRule rule = (pkg != null && !pkg.isEmpty()) ? store.getRule(pkg) : null;
@@ -241,13 +251,16 @@ public final class TunProxyEngine {
             return -1;
         }
 
-        // 2) Auto-Update Blocker on Mobile Data (#4): blocks Play Store, Galaxy Store, Oppo Market, Photos/Cloud on 4G/5G!
+        // 2) Auto-Update & Google Play Services background guard on Mobile Data (#4)
+        boolean inBg = isAppInBackground(pkg);
         if (!host.isOnWifi() && store.blockAutoUpdatesMobile && RuleStore.isAutoUpdatePkg(pkg)) {
-            store.incBlockedBg();
-            return -1;
+            if (inBg || !pkg.equals("com.google.android.gms")) {
+                store.incBlockedBg();
+                return -1;
+            }
         }
 
-        // 3) Independent Wi-Fi & Mobile Data switches (both ON by default; Blocked/Frozen still enforced above!)
+        // 3) Independent Wi-Fi & Mobile Data switches
         if (host.isOnWifi() && !store.throttleOnWifi) {
             return 0;
         }
@@ -255,10 +268,12 @@ public final class TunProxyEngine {
             return 0;
         }
 
-        // 4) Strict Background Lock OR Hourly Schedule (#2) OR Screen-Off Saver
+        // 4) Strict Background Lock (ONLY foreground app gets internet!) + WhatsApp Background Messages-Only Lite (16 KB/s!)
         boolean schedActive = store.isInsideScheduleWindow();
-        boolean inBg = isAppInBackground(pkg);
         if (inBg) {
+            if (store.waBgLiteMode && RuleStore.isWhatsAppPkg(pkg)) {
+                return RuleStore.WA_BG_LITE_KBPS; // 16 KB/s: instant WhatsApp text alerts, blocks heavy media!
+            }
             boolean exempt = (rule != null && rule.exemptBgLock);
             if (!exempt && (store.strictBackgroundLock || schedActive || (!host.isScreenOn() && store.screenOffBlock))) {
                 store.incBlockedBg();
@@ -272,26 +287,33 @@ public final class TunProxyEngine {
 
         // 5) Per-App Daily MB Quota check
         if (pkg != null && store.isOverDailyCap(pkg)) {
-            if (rule != null && RuleStore.CAP_ACTION_BLOCK.equals(rule.onCapAction)) {
-                return -1;
-            }
+            if (rule != null && RuleStore.CAP_ACTION_BLOCK.equals(rule.onCapAction)) return -1;
             return TokenBucket.MIN_THROTTLE_KBPS;
         }
 
-        // 6) Monthly Data Budget Guard (#1): if today exceeded daily allowance, step down social/video automatically!
+        // 6) Monthly Data Budget Guard
         if (store.isOverDailyGlobalBudget()) {
             if (RuleStore.isSocialOrBrowserPkg(pkg)) return RuleStore.VIDEO_180P_KBPS;
             return TokenBucket.MIN_THROTTLE_KBPS;
         }
 
-        // 7) Global 180p Video Lock for all Social & Browser apps (or active schedule window)!
+        // 7) Global Custom Device Speed Override (user explicitly typed a speed for whole device!)
+        if (store.globalCustomSpeedKBps > 0) {
+            int gSpd = Math.max(RuleStore.WA_BG_LITE_KBPS, store.globalCustomSpeedKBps);
+            if ((store.force180pSocial || schedActive) && RuleStore.isSocialOrBrowserPkg(pkg)) {
+                return Math.min(gSpd, RuleStore.VIDEO_180P_KBPS);
+            }
+            return gSpd;
+        }
+
+        // 8) Global 180p Video Lock for all Social & Browser apps (or active schedule window)
         if ((store.force180pSocial || schedActive) && (RuleStore.isSocialOrBrowserPkg(pkg) || pkg == null || pkg.isEmpty())) {
             return RuleStore.VIDEO_180P_KBPS;
         }
 
         if (rule != null) {
             if (RuleStore.MODE_VIDEO_180P.equals(rule.mode)) return RuleStore.VIDEO_180P_KBPS;
-            if (RuleStore.MODE_THROTTLE.equals(rule.mode)) return Math.max(TokenBucket.MIN_THROTTLE_KBPS, rule.limitKBps);
+            if (RuleStore.MODE_THROTTLE.equals(rule.mode)) return Math.max(RuleStore.WA_BG_LITE_KBPS, rule.limitKBps);
             if (RuleStore.MODE_FOREGROUND_ONLY.equals(rule.mode)) return 0;
             if (RuleStore.MODE_UNLIMITED.equals(rule.mode)) return 0;
         }
@@ -301,18 +323,18 @@ public final class TunProxyEngine {
     }
 
     private TokenBucket getBucketFor(String pkg, int effectiveKBps) {
-        boolean is180p = (effectiveKBps == RuleStore.VIDEO_180P_KBPS);
+        boolean allowLow = (effectiveKBps > 0 && effectiveKBps < TokenBucket.MIN_THROTTLE_KBPS);
         if (pkg == null || pkg.isEmpty()) {
-            globalFallbackBucket.setLimitKBps(effectiveKBps, is180p);
+            globalFallbackBucket.setLimitKBps(effectiveKBps, allowLow);
             return globalFallbackBucket;
         }
         TokenBucket tb = bucketsByPkg.computeIfAbsent(pkg, k -> {
             TokenBucket b = new TokenBucket(effectiveKBps);
-            b.setLimitKBps(effectiveKBps, is180p);
+            b.setLimitKBps(effectiveKBps, allowLow);
             return b;
         });
         if (tb.getLimitKBps() != Math.max(0, effectiveKBps)) {
-            tb.setLimitKBps(effectiveKBps, is180p);
+            tb.setLimitKBps(effectiveKBps, allowLow);
         }
         return tb;
     }
@@ -475,8 +497,6 @@ public final class TunProxyEngine {
         String pkg = host.resolvePackageForConnection(PacketUtil.PROTO_UDP, srcIp, srcPort, dstIp, dstPort);
 
         if (isDns) {
-            // Force IPv4 cleanly by replying empty NODATA to AAAA (IPv6) queries so Happy Eyeballs
-            // connects immediately over IPv4 TCP with ZERO IPv6 bypass on Facebook/YouTube/TikTok!
             if (PacketUtil.isDnsAaaaQuery(pkt, dataOff, dataLen)) {
                 byte[] nodata = PacketUtil.buildDnsEmptyNoDataResponse(pkt, dataOff, dataLen);
                 if (nodata != null) {
@@ -494,6 +514,18 @@ public final class TunProxyEngine {
                 }
                 return;
             }
+            // Instant 0ms Local DNS Cache hit for blazing-smooth browsing & lower battery drain!
+            if (domain != null) {
+                CachedDns hit = dnsCache.get(domain);
+                if (hit != null && hit.expiresAtMs > System.currentTimeMillis() && hit.response.length >= 12) {
+                    byte[] reply = hit.response.clone();
+                    reply[0] = pkt[dataOff];     // copy request TXID hi
+                    reply[1] = pkt[dataOff + 1]; // copy request TXID lo
+                    store.incDnsCacheHits();
+                    writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort, reply, 0, reply.length));
+                    return;
+                }
+            }
         }
 
         String effPkg = (pkg != null && !pkg.isEmpty()) ? pkg : (host.isScreenOn() ? host.getForegroundPackage() : "");
@@ -508,11 +540,13 @@ public final class TunProxyEngine {
 
         byte[] payload = new byte[dataLen];
         System.arraycopy(pkt, dataOff, payload, 0, dataLen);
+        final int realDstIp = isDns ? store.getPrimaryDnsInt() : dstIp;
+        final String dnsDomain = isDns ? PacketUtil.parseDnsQueryDomain(pkt, dataOff, dataLen) : null;
         String key = srcPort + ">" + dstIp + ":" + dstPort;
-        postToSelector(() -> sendUdpToRemote(key, srcIp, srcPort, dstIp, dstPort, effPkg, isDns, payload));
+        postToSelector(() -> sendUdpToRemote(key, srcIp, srcPort, dstIp, realDstIp, dstPort, effPkg, isDns, dnsDomain, payload));
     }
 
-    /* ==================== SELECTOR THREAD ==================== */
+    /* ==================== SELECTOR THREAD (BATTERY SAVER: DEEP IDLE SLEEP!) ==================== */
     private void runSelectorLoop() {
         ByteBuffer readBuf = ByteBuffer.allocate(16384);
         long lastCleanupMs = System.currentTimeMillis();
@@ -534,10 +568,12 @@ public final class TunProxyEngine {
                     }
                 }
 
-                long selectTimeout = 50L;
+                // BATTERY SAVER: when no channels are paused, sleep up to 5000ms (0% CPU when idle;
+                // selector.wakeup() wakes immediately in <0.1ms the instant any packet arrives!)
+                long selectTimeout = store.batterySaverMode ? 5000L : 200L;
                 if (!pausedReads.isEmpty()) {
                     long delta = pausedReads.peek().resumeAtMs - now;
-                    selectTimeout = Math.max(5L, Math.min(50L, delta));
+                    selectTimeout = Math.max(5L, Math.min(80L, delta));
                 }
 
                 int ready = selector.select(selectTimeout);
@@ -556,7 +592,7 @@ public final class TunProxyEngine {
                     }
                 }
 
-                if (now - lastCleanupMs > 10_000L) {
+                if (now - lastCleanupMs > 15_000L) {
                     lastCleanupMs = now;
                     cleanupIdleSessions(now);
                 }
@@ -712,8 +748,8 @@ public final class TunProxyEngine {
         writeTun(dataPkt);
     }
 
-    private void sendUdpToRemote(String key, int srcIp, int srcPort, int dstIp, int dstPort,
-                                 String pkg, boolean isDns, byte[] payload) {
+    private void sendUdpToRemote(String key, int srcIp, int srcPort, int origDstIp, int realDstIp, int dstPort,
+                                 String pkg, boolean isDns, String dnsDomain, byte[] payload) {
         try {
             UdpSession us = udpSessions.get(key);
             if (us == null) {
@@ -721,11 +757,13 @@ public final class TunProxyEngine {
                 DatagramChannel ch = DatagramChannel.open();
                 ch.configureBlocking(false);
                 if (!vpn.protect(ch.socket())) { ch.close(); return; }
-                ch.connect(new InetSocketAddress(PacketUtil.intToInet4(dstIp), dstPort));
-                us = new UdpSession(key, srcIp, srcPort, dstIp, dstPort, pkg, isDns);
+                ch.connect(new InetSocketAddress(PacketUtil.intToInet4(realDstIp), dstPort));
+                us = new UdpSession(key, srcIp, srcPort, origDstIp, dstPort, pkg, isDns, dnsDomain);
                 us.channel = ch;
                 us.selKey = ch.register(selector, SelectionKey.OP_READ, us);
                 udpSessions.put(key, us);
+            } else if (dnsDomain != null) {
+                us.dnsDomain = dnsDomain;
             }
             us.lastActivityMs = System.currentTimeMillis();
             us.channel.write(ByteBuffer.wrap(payload));
@@ -741,7 +779,15 @@ public final class TunProxyEngine {
             if (n <= 0) return;
             us.lastActivityMs = System.currentTimeMillis();
 
-            if (!us.isDns) {
+            if (us.isDns && us.dnsDomain != null && n >= 12 && n <= 512) {
+                int rcode = readBuf.array()[3] & 0x0F;
+                if (rcode == 0) {
+                    if (dnsCache.size() > 512) dnsCache.clear();
+                    byte[] copy = new byte[n];
+                    System.arraycopy(readBuf.array(), 0, copy, 0, n);
+                    dnsCache.put(us.dnsDomain, new CachedDns(copy, System.currentTimeMillis() + 300_000L));
+                }
+            } else if (!us.isDns) {
                 int eff = resolveEffectiveLimitKBps(us.pkg);
                 if (eff < 0) return;
                 if (eff > 0) {

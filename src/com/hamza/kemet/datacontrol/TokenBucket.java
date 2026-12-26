@@ -1,12 +1,14 @@
 package com.hamza.kemet.datacontrol;
 
 /**
- * High-precision non-blocking Token Bucket rate limiter + live speed telemetry (v2.0).
- * Supports normal throttle floor (>=100 KB/s) AND explicit 180p Video Lock mode (45 KB/s).
+ * High-precision non-blocking Token Bucket rate limiter + live speed telemetry (v4.0).
+ * Supports custom speeds down to 16 KB/s (WhatsApp Background Messages-Only Lite mode),
+ * 45 KB/s (180p Video Lock), >=100 KB/s normal throttle, and arbitrary user-entered speeds!
  */
 public final class TokenBucket {
+    public static final int WA_BG_LITE_KBPS = 16;   // ~128 kbps -> instant WhatsApp text messages, blocks heavy media!
+    public static final int VIDEO_180P_KBPS = 45;   // ~360 kbps -> forces 144p/180p lowest video bitrate
     public static final int MIN_THROTTLE_KBPS = 100;
-    public static final int VIDEO_180P_KBPS = 45;
 
     private long rateBytesPerSec; // 0 = unlimited
     private double tokens;
@@ -28,19 +30,18 @@ public final class TokenBucket {
         setLimitKBps(limitKBps, false);
     }
 
-    public synchronized void setLimitKBps(int limitKBps, boolean allowVideo180pFloor) {
+    public synchronized void setLimitKBps(int limitKBps, boolean allowLowFloor) {
         if (limitKBps <= 0) {
             this.rateBytesPerSec = 0;
             this.maxBurstBytes = 0;
             this.tokens = 0;
             return;
         }
-        int floor = allowVideo180pFloor ? VIDEO_180P_KBPS : MIN_THROTTLE_KBPS;
+        int floor = allowLowFloor ? WA_BG_LITE_KBPS : MIN_THROTTLE_KBPS;
         int clamped = Math.max(floor, limitKBps);
         this.rateBytesPerSec = (long) clamped * 1024L;
-        // Tighter burst for 180p mode so YouTube/TikTok ABR immediately selects 144p/180p!
-        double burstFactor = allowVideo180pFloor ? 0.16 : 0.25;
-        this.maxBurstBytes = Math.max(allowVideo180pFloor ? 8192.0 : 16384.0, this.rateBytesPerSec * burstFactor);
+        double burstFactor = clamped <= 50 ? 0.14 : 0.22;
+        this.maxBurstBytes = Math.max(clamped <= 25 ? 4096.0 : (clamped <= 50 ? 8192.0 : 16384.0), this.rateBytesPerSec * burstFactor);
         if (this.tokens <= 0 || this.tokens > this.maxBurstBytes) {
             this.tokens = this.maxBurstBytes;
         }
@@ -91,7 +92,7 @@ public final class TokenBucket {
         double deficit = neededBytes - tokens;
         if (deficit <= 0) return 0L;
         long ms = (long) Math.ceil((deficit / (double) rateBytesPerSec) * 1000.0);
-        return Math.max(5L, Math.min(500L, ms));
+        return Math.max(5L, Math.min(600L, ms));
     }
 
     public synchronized long getCurrentBytesPerSec() {

@@ -9,8 +9,9 @@ import android.graphics.drawable.Icon;
 import java.util.Locale;
 
 /**
- * Generates crisp white monochrome status-bar speed bitmaps (e.g. "98\nKB/s" or "1.4\nMB/s")
- * displayed directly in Android's top status bar beside the Clock & Wi-Fi icons!
+ * High-legibility, full-bleed status-bar speed bitmap renderer (v4.0).
+ * Uses a 96x96 canvas with edge-to-edge ultra-bold typography so the live KB/s & MB/s
+ * digits sit harmoniously at the exact visual scale of the system clock & Wi-Fi speed meter!
  */
 public final class SpeedIconRenderer {
     private SpeedIconRenderer() {}
@@ -28,7 +29,7 @@ public final class SpeedIconRenderer {
             unit = "KB/s";
         }
 
-        int size = 64;
+        int size = 96;
         Bitmap bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
 
@@ -36,16 +37,26 @@ public final class SpeedIconRenderer {
         pNum.setColor(Color.WHITE);
         pNum.setTextAlign(Paint.Align.CENTER);
         pNum.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        pNum.setTextSize(num.length() >= 3 ? 30f : 36f);
+        if (num.length() <= 2) {
+            pNum.setTextSize(64f);
+            pNum.setTextScaleX(0.95f);
+        } else if (num.length() == 3) {
+            pNum.setTextSize(54f);
+            pNum.setTextScaleX(0.88f);
+        } else {
+            pNum.setTextSize(46f);
+            pNum.setTextScaleX(0.84f);
+        }
 
         Paint pUnit = new Paint(Paint.ANTI_ALIAS_FLAG);
         pUnit.setColor(Color.WHITE);
         pUnit.setTextAlign(Paint.Align.CENTER);
         pUnit.setTypeface(Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD));
-        pUnit.setTextSize(18f);
+        pUnit.setTextSize(32f);
+        pUnit.setTextScaleX(0.90f);
 
-        c.drawText(num, size / 2f, 34f, pNum);
-        c.drawText(unit, size / 2f, 58f, pUnit);
+        c.drawText(num, size / 2f, 58f, pNum);
+        c.drawText(unit, size / 2f, 92f, pUnit);
         return Icon.createWithBitmap(bmp);
     }
 }

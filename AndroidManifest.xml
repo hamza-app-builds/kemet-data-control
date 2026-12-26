@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.hamza.kemet.datacontrol"
-    android:versionCode="6"
-    android:versionName="3.2.0">
+    android:versionCode="7"
+    android:versionName="4.0.0">
 
     <uses-sdk android:minSdkVersion="24" android:targetSdkVersion="34" />
 
@@ -17,7 +17,7 @@
     <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
 
     <application
-        android:label="محبس الداتا"
+        android:label="3araby Data Saver"
         android:icon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:allowBackup="false"
@@ -48,7 +48,7 @@
 
         <service
             android:name=".DataTileService"
-            android:label="محبس الداتا"
+            android:label="3araby Data Saver"
             android:icon="@mipmap/ic_launcher"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
@@ -59,7 +59,7 @@
 
         <receiver
             android:name=".DataWidgetProvider"
-            android:label="محبس الداتا — ويدجت"
+            android:label="3araby Data Saver — ويدجت"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

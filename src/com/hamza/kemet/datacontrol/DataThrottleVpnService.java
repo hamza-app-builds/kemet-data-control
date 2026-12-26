@@ -32,12 +32,11 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Local On-Device Android VpnService (v2.0):
- * - Live Status-Bar Speedometer Icon (next to Clock/Wi-Fi, updated every 1s via TrafficStats)
- * - Full-Device Auto Protection OR Per-App Smart Routing
- * - Strict Background Lock + 180p Video Lock + Deep Network Freeze
- * - Background Data Thief Alerts with 1-tap "Lock 100K" & "Freeze" notification buttons
- * - Quick Settings Tile live sync
+ * 3araby Data Saver v4.0 — Ultra Low-Battery Local On-Device VpnService:
+ * - Pauses UI notification ticker completely while screen is OFF (0% ticker battery drain!)
+ * - Skips redundant notification Bitmap allocations when speed & MB haven't changed
+ * - Zero-restart live rule updates when whole-device VPN is already active (eliminates 2s UI freeze!)
+ * - Multi-DNS fast servers + IPv6 leak closure + Big 96x96 status-bar speedometer
  */
 public final class DataThrottleVpnService extends VpnService implements TunProxyEngine.HostCallbacks {
     public static final String ACTION_START = "com.hamza.kemet.datacontrol.START";
@@ -72,6 +71,16 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private volatile String cachedForegroundPkg = "";
     private volatile long lastFgPollMs = 0L;
 
+    // Smart reconfigure tracking (avoids restarting TUN on every button tap!)
+    private boolean currentWholeDevice = false;
+    private String currentDnsProvider = "";
+
+    // Notification diffing (prevents wasted Bitmap + IPC wakeups when idle!)
+    private long lastNotifKBps = -1L;
+    private long lastNotifTenthMb = -1L;
+    private boolean lastNotifPaused = false;
+    private boolean lastNotifMeter = true;
+
     private long prevTrafficBytes = -1L;
     private long prevTrafficTimeMs = 0L;
 
@@ -80,11 +89,19 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         public void onReceive(Context context, Intent intent) {
             if (Intent.ACTION_SCREEN_OFF.equals(intent.getAction())) {
                 screenOn = false;
+                // BATTERY SAVER: pause notification & widget ticker while screen is OFF!
+                handler.removeCallbacks(statsTicker);
+                if (store != null) store.saveStats();
                 if (engine != null && store != null && (store.screenOffBlock || store.strictBackgroundLock)) {
                     engine.killAllBackgroundSessions();
                 }
             } else if (Intent.ACTION_SCREEN_ON.equals(intent.getAction())) {
                 screenOn = true;
+                if (isRunning) {
+                    prevTrafficBytes = -1L;
+                    handler.removeCallbacks(statsTicker);
+                    handler.postDelayed(statsTicker, 500L);
+                }
             }
         }
     };
@@ -103,17 +120,20 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         int ticks = 0;
         @Override
         public void run() {
-            if (!isRunning) return;
+            if (!isRunning || !screenOn) return;
             sampleDeviceLiveSpeed();
             if (engine != null) engine.refreshLiveSpeeds();
-            updateForegroundNotification();
-            if (++ticks % 6 == 0 && store != null) {
+            updateForegroundNotification(false);
+            if (++ticks % 10 == 0 && store != null) {
                 store.saveStats();
             }
-            if (ticks % 3 == 0) {
+            if (ticks % 4 == 0) {
                 syncQuickTile();
             }
-            handler.postDelayed(this, 1000L); // 1-second precision for status-bar speedometer!
+            // Adaptive battery-friendly interval: 1.5s when active, 3s when speed == 0!
+            long vpnK = store != null ? store.getTotalLiveKBps() : 0L;
+            long delay = (vpnK > 0 || deviceLiveBytesPerSec > 2048L) ? 1500L : 3000L;
+            handler.postDelayed(this, delay);
         }
     };
 
@@ -186,7 +206,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             if (pkg != null && !pkg.isEmpty()) {
                 store.setRule(pkg, RuleStore.MODE_THROTTLE, 100, 100, RuleStore.CAP_ACTION_THROTTLE_100);
                 cancelAlertNotif(pkg);
-                if (isRunning) startOrReconfigureVpn();
+                if (isRunning) smartReconfigure();
             }
             return START_STICKY;
         }
@@ -198,13 +218,44 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 if (engine != null) engine.killSessionsForPackage(pkg);
                 killBgProcess(pkg);
                 cancelAlertNotif(pkg);
-                if (isRunning) startOrReconfigureVpn();
+                if (isRunning) smartReconfigure();
             }
+            return START_STICKY;
+        }
+
+        if (ACTION_RECONFIGURE.equals(action) && isRunning) {
+            smartReconfigure();
             return START_STICKY;
         }
 
         startOrReconfigureVpn();
         return START_STICKY;
+    }
+
+    /** Zero-freeze live update: if whole-device TUN & DNS haven't changed, RuleStore takes effect immediately! */
+    private void smartReconfigure() {
+        refreshNetworkType();
+        activeManagedCount = store.getManagedPackages().size();
+        boolean wantWhole = shouldRouteWholeDevice();
+        String wantDns = store.dnsProvider != null ? store.dnsProvider : "cloudflare";
+        if (currentWholeDevice && wantWhole && wantDns.equals(currentDnsProvider) && engine != null && tunFd != null) {
+            updateForegroundNotification(true);
+            syncQuickTile();
+            return;
+        }
+        startOrReconfigureVpn();
+    }
+
+    private boolean shouldRouteWholeDevice() {
+        return store.fullDeviceMode
+                || store.strictBackgroundLock
+                || store.force180pSocial
+                || store.globalCustomSpeedKBps > 0
+                || store.blockAutoUpdatesMobile
+                || store.monthlyBudgetEnabled
+                || store.scheduleEnabled
+                || !store.getCustomDomains().isEmpty()
+                || store.getManagedPackages().isEmpty();
     }
 
     private void killBgProcess(String pkg) {
@@ -218,9 +269,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private void cancelAlertNotif(String pkg) {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-            if (nm != null && pkg != null) {
-                nm.cancel(7900 + Math.abs(pkg.hashCode() % 100));
-            }
+            if (nm != null && pkg != null) nm.cancel(7900 + Math.abs(pkg.hashCode() % 100));
         } catch (Exception ignored) {}
     }
 
@@ -245,9 +294,8 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private void syncQuickTile() {
         DataWidgetProvider.updateAllWidgets(this);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            try {
-                TileService.requestListeningState(this, new ComponentName(this, DataTileService.class));
-            } catch (Throwable ignored) {}
+            try { TileService.requestListeningState(this, new ComponentName(this, DataTileService.class)); }
+            catch (Throwable ignored) {}
         }
     }
 
@@ -271,42 +319,35 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
         try {
             Builder b = new Builder();
-            b.setSession("محبس الداتا v3.1 — Kemet Data Control");
+            b.setSession("3araby Data Saver v4.0");
             b.setMtu(1500);
             b.addAddress("10.111.222.1", 32);
             b.addRoute("0.0.0.0", 0);
-            // Capture IPv6 (::/0) so Facebook Reels / YouTube / TikTok CANNOT bypass VPN over IPv6!
-            // DNS AAAA queries receive instant empty NODATA so apps connect cleanly over IPv4 TCP.
             try {
                 b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 128);
                 b.addRoute("::", 0);
             } catch (Throwable ignored) {}
-            b.addDnsServer("1.1.1.1");
-            b.addDnsServer("8.8.8.8");
+
+            String[] dns = store.getDnsServers();
+            b.addDnsServer(dns[0]);
+            b.addDnsServer(dns[1]);
+            currentDnsProvider = store.dnsProvider != null ? store.dnsProvider : "cloudflare";
 
             Set<String> managed = store.getManagedPackages();
             activeManagedCount = managed.size();
-
-            boolean routeWholeDevice = store.fullDeviceMode
-                    || store.strictBackgroundLock
-                    || store.force180pSocial
-                    || store.blockAutoUpdatesMobile
-                    || store.monthlyBudgetEnabled
-                    || store.scheduleEnabled
-                    || !store.getCustomDomains().isEmpty()
-                    || managed.isEmpty();
+            boolean routeWholeDevice = shouldRouteWholeDevice();
+            currentWholeDevice = routeWholeDevice;
 
             if (!routeWholeDevice) {
                 int added = 0;
                 for (String pkg : managed) {
                     if (pkg.equals(getPackageName())) continue;
-                    try {
-                        b.addAllowedApplication(pkg);
-                        added++;
-                    } catch (PackageManager.NameNotFoundException ignored) {}
+                    try { b.addAllowedApplication(pkg); added++; }
+                    catch (PackageManager.NameNotFoundException ignored) {}
                 }
                 if (added == 0) {
                     try { b.addDisallowedApplication(getPackageName()); } catch (Exception ignored) {}
+                    currentWholeDevice = true;
                 }
             } else {
                 try { b.addDisallowedApplication(getPackageName()); } catch (Exception ignored) {}
@@ -330,8 +371,8 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             isRunning = true;
             prevTrafficBytes = -1L;
             handler.removeCallbacks(statsTicker);
-            handler.postDelayed(statsTicker, 1000L);
-            updateForegroundNotification();
+            if (screenOn) handler.postDelayed(statsTicker, 1200L);
+            updateForegroundNotification(true);
             syncQuickTile();
         } catch (Throwable t) {
             isRunning = false;
@@ -372,13 +413,21 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return;
-            NotificationChannel ch = new NotificationChannel(CH_SERVICE, "محبس الداتا وعداد السرعة الحي", NotificationManager.IMPORTANCE_LOW);
+            NotificationChannel ch = new NotificationChannel(CH_SERVICE, "3araby Data Saver · عداد السرعة الحي", NotificationManager.IMPORTANCE_LOW);
             ch.setShowBadge(false);
             nm.createNotificationChannel(ch);
 
             NotificationChannel al = new NotificationChannel(CH_ALERTS, "تنبيهات سرقة الخلفية والحصة اليومية", NotificationManager.IMPORTANCE_HIGH);
             nm.createNotificationChannel(al);
         }
+    }
+
+    private long computeDisplayBytesPerSec() {
+        long vpnKBps = store != null ? store.getTotalLiveKBps() : 0L;
+        long vpnBytesSec = vpnKBps * 1024L;
+        return (!isPausedOnWifi && isRunning && vpnBytesSec > 0)
+                ? vpnBytesSec
+                : (isRunning ? (deviceLiveBytesPerSec / 2L) : deviceLiveBytesPerSec);
     }
 
     private Notification buildNotification() {
@@ -394,12 +443,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         PendingIntent killBgPi = PendingIntent.getService(this, 3, killBgIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        long vpnKBps = store != null ? store.getTotalLiveKBps() : 0L;
-        long vpnBytesSec = vpnKBps * 1024L;
-        // Android TrafficStats counts BOTH wlan0 and tun0 (2x) while VPN is active -> use true VPN speed when active!
-        long realBytesSec = (!isPausedOnWifi && isRunning && vpnBytesSec > 0)
-                ? vpnBytesSec
-                : (isRunning ? (deviceLiveBytesPerSec / 2L) : deviceLiveBytesPerSec);
+        long realBytesSec = computeDisplayBytesPerSec();
         long displayKBps = realBytesSec / 1024L;
         double todayMb = store != null ? (store.getTotalTodayBytes() / (1024.0 * 1024.0)) : 0.0;
         long ads = store != null ? store.getBlockedAdsCount() : 0;
@@ -407,11 +451,11 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
         String title;
         if (isPausedOnWifi) {
-            title = String.format(Locale.US, "📶 واي فاي متصل · السرعة %d KB/s", displayKBps);
-        } else if (store != null && store.fullDeviceMode) {
-            title = String.format(Locale.US, "🛡️ حماية كامل الجهاز · %d KB/s%s", displayKBps, store.force180pSocial ? " · 180p" : "");
+            title = String.format(Locale.US, "📶 واي فاي مفتوح · %d KB/s", displayKBps);
+        } else if (store != null && store.globalCustomSpeedKBps > 0) {
+            title = String.format(Locale.US, "🛡️ 3araby Data Saver · حد %dK · حي %d KB/s", store.globalCustomSpeedKBps, displayKBps);
         } else {
-            title = String.format(Locale.US, "🛡️ محبس الداتا شغال · %d KB/s", displayKBps);
+            title = String.format(Locale.US, "🛡️ 3araby Data Saver · %d KB/s", displayKBps);
         }
         String text = String.format(Locale.US, "اليوم: %.1f MB · خلفيات مقفولة: %d · إعلانات: %d",
                 todayMb, bgBlocked, ads);
@@ -436,8 +480,21 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 .build();
     }
 
-    private void updateForegroundNotification() {
+    private void updateForegroundNotification(boolean force) {
         try {
+            long realBytesSec = computeDisplayBytesPerSec();
+            long kb = realBytesSec / 1024L;
+            long tenthMb = store != null ? (store.getTotalTodayBytes() / 104857L) : 0L;
+            boolean meterOn = store != null && store.statusBarSpeedMeter;
+            if (!force && kb == lastNotifKBps && tenthMb == lastNotifTenthMb
+                    && isPausedOnWifi == lastNotifPaused && meterOn == lastNotifMeter) {
+                return; // BATTERY SAVER: skip redundant Bitmap + IPC wake when idle!
+            }
+            lastNotifKBps = kb;
+            lastNotifTenthMb = tenthMb;
+            lastNotifPaused = isPausedOnWifi;
+            lastNotifMeter = meterOn;
+
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null && isRunning) {
                 nm.notify(NOTIF_ID, buildNotification());
@@ -445,7 +502,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         } catch (Exception ignored) {}
     }
 
-    /* ==================== HostCallbacks ==================== */
     @Override
     public String resolvePackageForConnection(int protocol, int srcIp, int srcPort, int dstIp, int dstPort) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && cm != null) {
@@ -476,8 +532,9 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
     @Override
     public String getForegroundPackage() {
+        if (!screenOn) return "";
         long now = System.currentTimeMillis();
-        if (now - lastFgPollMs < 600L) return cachedForegroundPkg;
+        if (now - lastFgPollMs < 1200L) return cachedForegroundPkg;
         lastFgPollMs = now;
         try {
             UsageStatsManager usm = (UsageStatsManager) getSystemService(Context.USAGE_STATS_SERVICE);
@@ -498,11 +555,8 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     }
 
     private String resolveAppLabel(String pkg) {
-        try {
-            return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString();
-        } catch (Exception ignored) {
-            return pkg;
-        }
+        try { return pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString(); }
+        catch (Exception ignored) { return pkg; }
     }
 
     @Override
@@ -524,7 +578,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                     : new Notification.Builder(this);
             nm.notify(7800 + Math.abs(pkg.hashCode() % 100),
                     nb.setSmallIcon(R.mipmap.ic_launcher)
-                      .setContentTitle("⚠️ تنبيه الحصة اليومية")
+                      .setContentTitle("⚠️ 3araby Data Saver · الحصة اليومية")
                       .setContentText(msg)
                       .setStyle(new Notification.BigTextStyle().bigText(msg))
                       .setAutoCancel(true)

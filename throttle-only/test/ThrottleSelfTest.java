@@ -1,0 +1,67 @@
+import com.hamza.kemet.throttle.AdBlockList;
+import com.hamza.kemet.throttle.PacketUtil;
+import com.hamza.kemet.throttle.TokenBucket;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+
+/**
+ * Pure-JVM unit tests for محبس الداتا v2.0 core engine classes.
+ */
+public final class ThrottleSelfTest {
+    private static void check(boolean cond, String msg) {
+        if (!cond) throw new AssertionError("FAILED: " + msg);
+    }
+
+    public static void main(String[] args) throws Exception {
+        // 1) TokenBucket accuracy across agreed presets (16K, 32K, 45K, 180K WA, 200K Hotspot, 4M)
+        TokenBucket wa = new TokenBucket(180);
+        check(wa.getLimitKBps() == 180, "WA background bucket must be 180 KB/s");
+
+        TokenBucket hs = new TokenBucket(200);
+        check(hs.getLimitKBps() == 200, "Hotspot bucket must be 200 KB/s");
+
+        TokenBucket low = new TokenBucket(32);
+        check(low.getLimitKBps() == 32, "Hotspot 32K throttle floor must be 32 KB/s");
+
+        TokenBucket fast = new TokenBucket(4096);
+        check(fast.getLimitKBps() == 4096, "4M preset must be 4096 KB/s");
+
+        // Test blocking pacing at 100 KB/s over 35 KB (~150-450ms)
+        TokenBucket paced = new TokenBucket(100);
+        long t0 = System.currentTimeMillis();
+        for (int i = 0; i < 12; i++) paced.acquireBlocking(4096); // 48 KB
+        long elapsed = System.currentTimeMillis() - t0;
+        check(elapsed >= 150 && elapsed < 2000, "Blocking pacer should throttle cleanly (elapsed=" + elapsed + "ms)");
+
+        // 2) PacketUtil TCP/UDP/IPv4 checksum & DNS tests
+        int srcIp = 0x0A6FDE01; // 10.111.222.1
+        int dstIp = 0x01010101; // 1.1.1.1
+        byte[] payload = "HELLO".getBytes("US-ASCII");
+        byte[] tcp = PacketUtil.buildTcpPacket(srcIp, 51234, dstIp, 443, 1000L, 2000L,
+                PacketUtil.TCP_PSH | PacketUtil.TCP_ACK, 32768, payload, 0, payload.length);
+        check(tcp.length == 40 + payload.length, "TCP packet length check");
+        check(PacketUtil.checksum(tcp, 0, 20, 0) == 0, "IPv4 header checksum valid");
+        check(PacketUtil.transportChecksum(tcp, 20, tcp.length - 20, srcIp, dstIp, PacketUtil.PROTO_TCP) == 0,
+                "TCP checksum valid");
+
+        byte[] udp = PacketUtil.buildUdpPacket(srcIp, 53000, dstIp, 53, payload, 0, payload.length);
+        check(PacketUtil.checksum(udp, 0, 20, 0) == 0, "UDP IPv4 header checksum valid");
+        check(PacketUtil.transportChecksum(udp, 20, udp.length - 20, srcIp, dstIp, PacketUtil.PROTO_UDP) == 0,
+                "UDP checksum valid");
+
+        // 3) AdBlockList Web + OEM + Custom + Whitelist
+        check(AdBlockList.isBlocked("pagead2.googlesyndication.com"), "Web ads blocked");
+        check(AdBlockList.isOemSystemAdBlocked("ads.oppomobile.com"), "Oppo/ColorOS OEM ads blocked");
+        check(AdBlockList.isOemSystemAdBlocked("samsungads.com"), "Samsung OEM ads blocked");
+        check(AdBlockList.isOemSystemAdBlocked("ad.xiaomi.com"), "Xiaomi OEM ads blocked");
+        check(!AdBlockList.isBlocked("whatsapp.com"), "WhatsApp whitelisted");
+        check(!AdBlockList.isBlocked("youtube.com"), "YouTube whitelisted");
+
+        Set<String> custom = new HashSet<>(Collections.singletonList("https://www.TikTok.com/feed"));
+        AdBlockList.setCustomDomains(custom);
+        check(AdBlockList.isCustomBlocked("api.tiktok.com"), "Custom domain normalized & matched");
+
+        System.out.println("ALL THROTTLE-V2 SELF-TESTS PASSED!");
+    }
+}

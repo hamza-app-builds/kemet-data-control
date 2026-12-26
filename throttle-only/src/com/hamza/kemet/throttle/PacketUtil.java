@@ -1,0 +1,293 @@
+package com.hamza.kemet.throttle;
+
+import java.net.InetAddress;
+import java.net.UnknownHostException;
+
+/**
+ * Pure-Java IPv4 / TCP / UDP / DNS packet parser, builder & RFC 1071 checksum engine.
+ * Zero external dependencies, verified by automated unit tests before APK packaging.
+ */
+public final class PacketUtil {
+    public static final int PROTO_TCP = 6;
+    public static final int PROTO_UDP = 17;
+
+    public static final int TCP_FIN = 0x01;
+    public static final int TCP_SYN = 0x02;
+    public static final int TCP_RST = 0x04;
+    public static final int TCP_PSH = 0x08;
+    public static final int TCP_ACK = 0x10;
+
+    private static int ipIdCounter = 1;
+
+    private PacketUtil() {}
+
+    public static int readU16(byte[] buf, int off) {
+        return ((buf[off] & 0xFF) << 8) | (buf[off + 1] & 0xFF);
+    }
+
+    public static long readU32(byte[] buf, int off) {
+        return ((long) (buf[off] & 0xFF) << 24)
+             | ((long) (buf[off + 1] & 0xFF) << 16)
+             | ((long) (buf[off + 2] & 0xFF) << 8)
+             | ((long) (buf[off + 3] & 0xFF));
+    }
+
+    public static void writeU16(byte[] buf, int off, int val) {
+        buf[off] = (byte) ((val >>> 8) & 0xFF);
+        buf[off + 1] = (byte) (val & 0xFF);
+    }
+
+    public static void writeU32(byte[] buf, int off, long val) {
+        buf[off] = (byte) ((val >>> 24) & 0xFF);
+        buf[off + 1] = (byte) ((val >>> 16) & 0xFF);
+        buf[off + 2] = (byte) ((val >>> 8) & 0xFF);
+        buf[off + 3] = (byte) (val & 0xFF);
+    }
+
+    public static int readIpInt(byte[] buf, int off) {
+        return ((buf[off] & 0xFF) << 24)
+             | ((buf[off + 1] & 0xFF) << 16)
+             | ((buf[off + 2] & 0xFF) << 8)
+             | (buf[off + 3] & 0xFF);
+    }
+
+    public static InetAddress intToInet4(int ip) {
+        byte[] b = new byte[] {
+            (byte) ((ip >>> 24) & 0xFF),
+            (byte) ((ip >>> 16) & 0xFF),
+            (byte) ((ip >>> 8) & 0xFF),
+            (byte) (ip & 0xFF)
+        };
+        try {
+            return InetAddress.getByAddress(b);
+        } catch (UnknownHostException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    public static String ipToString(int ip) {
+        return ((ip >>> 24) & 0xFF) + "." + ((ip >>> 16) & 0xFF) + "."
+             + ((ip >>> 8) & 0xFF) + "." + (ip & 0xFF);
+    }
+
+    /** RFC 1071 one's-complement checksum over byte slice. */
+    public static int checksum(byte[] buf, int off, int len, long seedSum) {
+        long sum = seedSum;
+        int i = off;
+        int end = off + len;
+        while (i + 1 < end) {
+            sum += ((buf[i] & 0xFF) << 8) | (buf[i + 1] & 0xFF);
+            i += 2;
+        }
+        if (i < end) {
+            sum += (buf[i] & 0xFF) << 8;
+        }
+        while ((sum >>> 16) != 0) {
+            sum = (sum & 0xFFFF) + (sum >>> 16);
+        }
+        return (int) (~sum & 0xFFFF);
+    }
+
+    public static int ipv4HeaderChecksum(byte[] pkt, int ihlBytes) {
+        int prev = readU16(pkt, 10);
+        pkt[10] = 0;
+        pkt[11] = 0;
+        int cs = checksum(pkt, 0, ihlBytes, 0);
+        writeU16(pkt, 10, prev);
+        return cs;
+    }
+
+    public static long pseudoHeaderSum(int srcIp, int dstIp, int proto, int l4Len) {
+        long sum = 0;
+        sum += (srcIp >>> 16) & 0xFFFF;
+        sum += srcIp & 0xFFFF;
+        sum += (dstIp >>> 16) & 0xFFFF;
+        sum += dstIp & 0xFFFF;
+        sum += proto & 0xFF;
+        sum += l4Len & 0xFFFF;
+        return sum;
+    }
+
+    public static int transportChecksum(byte[] pkt, int ipHdrLen, int l4Len, int srcIp, int dstIp, int proto) {
+        long pseudo = pseudoHeaderSum(srcIp, dstIp, proto, l4Len);
+        return checksum(pkt, ipHdrLen, l4Len, pseudo);
+    }
+
+    /**
+     * Build a complete IPv4 + TCP packet ready to write directly to Android TUN fd.
+     * Adds MSS=1360 TCP option automatically on SYN packets so segments fit cleanly inside MTU 1500.
+     */
+    public static byte[] buildTcpPacket(
+            int srcIp, int srcPort,
+            int dstIp, int dstPort,
+            long seqNum, long ackNum,
+            int flags, int windowSize,
+            byte[] payload, int payloadOff, int payloadLen) {
+
+        boolean addMss = (flags & TCP_SYN) != 0;
+        int ipHdrLen = 20;
+        int tcpHdrLen = addMss ? 24 : 20;
+        int pLen = (payload != null && payloadLen > 0) ? payloadLen : 0;
+        int totalLen = ipHdrLen + tcpHdrLen + pLen;
+        byte[] pkt = new byte[totalLen];
+
+        // IPv4 Header
+        pkt[0] = 0x45; // Version 4, IHL 5 (20 bytes)
+        pkt[1] = 0x00;
+        writeU16(pkt, 2, totalLen);
+        int id = (ipIdCounter++) & 0xFFFF;
+        writeU16(pkt, 4, id);
+        writeU16(pkt, 6, 0x4000); // Don't Fragment
+        pkt[8] = 64; // TTL
+        pkt[9] = (byte) PROTO_TCP;
+        writeU16(pkt, 10, 0);
+        writeU32(pkt, 12, srcIp & 0xFFFFFFFFL);
+        writeU32(pkt, 16, dstIp & 0xFFFFFFFFL);
+        int ipCs = checksum(pkt, 0, ipHdrLen, 0);
+        writeU16(pkt, 10, ipCs);
+
+        // TCP Header
+        int t = ipHdrLen;
+        writeU16(pkt, t, srcPort);
+        writeU16(pkt, t + 2, dstPort);
+        writeU32(pkt, t + 4, seqNum & 0xFFFFFFFFL);
+        writeU32(pkt, t + 8, ackNum & 0xFFFFFFFFL);
+        pkt[t + 12] = (byte) ((tcpHdrLen / 4) << 4);
+        pkt[t + 13] = (byte) (flags & 0x3F);
+        writeU16(pkt, t + 14, Math.max(0, Math.min(65535, windowSize)));
+        writeU16(pkt, t + 16, 0); // checksum placeholder
+        writeU16(pkt, t + 18, 0); // urgent ptr
+        if (addMss) {
+            pkt[t + 20] = 0x02; // Kind: MSS
+            pkt[t + 21] = 0x04; // Length: 4
+            writeU16(pkt, t + 22, 1360); // MSS = 1360 bytes
+        }
+        if (pLen > 0) {
+            System.arraycopy(payload, payloadOff, pkt, ipHdrLen + tcpHdrLen, pLen);
+        }
+
+        int tcpCs = transportChecksum(pkt, ipHdrLen, tcpHdrLen + pLen, srcIp, dstIp, PROTO_TCP);
+        writeU16(pkt, t + 16, tcpCs);
+        return pkt;
+    }
+
+    /** Build a complete IPv4 + UDP packet ready to write directly to Android TUN fd. */
+    public static byte[] buildUdpPacket(
+            int srcIp, int srcPort,
+            int dstIp, int dstPort,
+            byte[] payload, int payloadOff, int payloadLen) {
+
+        int ipHdrLen = 20;
+        int udpLen = 8 + payloadLen;
+        int totalLen = ipHdrLen + udpLen;
+        byte[] pkt = new byte[totalLen];
+
+        // IPv4 Header
+        pkt[0] = 0x45;
+        pkt[1] = 0x00;
+        writeU16(pkt, 2, totalLen);
+        int id = (ipIdCounter++) & 0xFFFF;
+        writeU16(pkt, 4, id);
+        writeU16(pkt, 6, 0x4000);
+        pkt[8] = 64;
+        pkt[9] = (byte) PROTO_UDP;
+        writeU16(pkt, 10, 0);
+        writeU32(pkt, 12, srcIp & 0xFFFFFFFFL);
+        writeU32(pkt, 16, dstIp & 0xFFFFFFFFL);
+        writeU16(pkt, 10, checksum(pkt, 0, ipHdrLen, 0));
+
+        // UDP Header
+        int u = ipHdrLen;
+        writeU16(pkt, u, srcPort);
+        writeU16(pkt, u + 2, dstPort);
+        writeU16(pkt, u + 4, udpLen);
+        writeU16(pkt, u + 6, 0);
+        if (payload != null && payloadLen > 0) {
+            System.arraycopy(payload, payloadOff, pkt, u + 8, payloadLen);
+        }
+        int udpCs = transportChecksum(pkt, ipHdrLen, udpLen, srcIp, dstIp, PROTO_UDP);
+        writeU16(pkt, u + 6, udpCs == 0 ? 0xFFFF : udpCs);
+        return pkt;
+    }
+
+    /** Extract QNAME domain from a raw DNS UDP payload (returns lowercase domain or null). */
+    public static String parseDnsQueryDomain(byte[] dns, int off, int len) {
+        if (dns == null || len < 17) return null;
+        int flags = readU16(dns, off + 2);
+        if ((flags & 0x8000) != 0) return null; // response, not query
+        int qdCount = readU16(dns, off + 4);
+        if (qdCount < 1) return null;
+
+        StringBuilder sb = new StringBuilder();
+        int idx = off + 12;
+        int end = off + len;
+        int guard = 0;
+        while (idx < end && guard++ < 64) {
+            int labelLen = dns[idx] & 0xFF;
+            if (labelLen == 0) break;
+            if ((labelLen & 0xC0) != 0) return null; // pointer not expected in query QNAME
+            idx++;
+            if (idx + labelLen > end) return null;
+            if (sb.length() > 0) sb.append('.');
+            for (int i = 0; i < labelLen; i++) {
+                char c = (char) (dns[idx + i] & 0xFF);
+                sb.append(Character.toLowerCase(c));
+            }
+            idx += labelLen;
+        }
+        return sb.length() > 0 ? sb.toString() : null;
+    }
+
+    /** Craft an instant DNS NXDOMAIN response for a blocked ad/tracker query. */
+    public static byte[] buildDnsNxDomainResponse(byte[] query, int off, int len) {
+        if (query == null || len < 12) return null;
+        byte[] resp = new byte[len];
+        System.arraycopy(query, off, resp, 0, len);
+        // Set QR=1 (response), RD preserved, RA=1, RCODE=3 (NXDOMAIN)
+        int reqFlags = readU16(resp, 2);
+        int respFlags = 0x8083 | (reqFlags & 0x0100);
+        writeU16(resp, 2, respFlags);
+        writeU16(resp, 6, 0); // ANCOUNT=0
+        writeU16(resp, 8, 0); // NSCOUNT=0
+        writeU16(resp, 10, 0); // ARCOUNT=0
+        return resp;
+    }
+
+    /** Returns true if this raw DNS UDP query asks for QTYPE=28 (AAAA / IPv6). */
+    public static boolean isDnsAaaaQuery(byte[] dns, int off, int len) {
+        if (dns == null || len < 17) return false;
+        int flags = readU16(dns, off + 2);
+        if ((flags & 0x8000) != 0) return false; // response, not query
+        int qdCount = readU16(dns, off + 4);
+        if (qdCount < 1) return false;
+        int idx = off + 12;
+        int end = off + len;
+        int guard = 0;
+        while (idx < end && guard++ < 64) {
+            int labelLen = dns[idx] & 0xFF;
+            if (labelLen == 0) {
+                idx++;
+                break;
+            }
+            if ((labelLen & 0xC0) != 0) return false;
+            idx += 1 + labelLen;
+        }
+        if (idx + 4 > end) return false;
+        int qtype = readU16(dns, idx);
+        return qtype == 28; // QTYPE_AAAA
+    }
+
+    /** Craft an instant empty NODATA (RCODE=0, ANCOUNT=0) DNS response so Happy Eyeballs immediately uses IPv4! */
+    public static byte[] buildDnsEmptyNoDataResponse(byte[] query, int off, int len) {
+        if (query == null || len < 12) return null;
+        byte[] resp = new byte[len];
+        System.arraycopy(query, off, resp, 0, len);
+        int reqFlags = readU16(resp, 2);
+        int respFlags = 0x8080 | (reqFlags & 0x0100); // QR=1, RA=1, RCODE=0 (NOERROR), ANCOUNT=0
+        writeU16(resp, 2, respFlags);
+        writeU16(resp, 6, 0);
+        writeU16(resp, 8, 0);
+        writeU16(resp, 10, 0);
+        return resp;
+    }
+}

@@ -1,0 +1,482 @@
+package com.hamza.kemet.throttle;
+
+import android.content.Context;
+import android.net.wifi.WifiConfiguration;
+import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import java.io.BufferedInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.NetworkInterface;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.Enumeration;
+import java.util.Locale;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Built-in Throttled HTTP (plain + HTTPS CONNECT) & SOCKS5 Proxy Server on port 8899
+ * for Hotspot Guard Path (B).
+ *
+ * Enforces the exact configured Hotspot speed cap (e.g., 200 KB/s) and GB quota
+ * (block or throttle to 32 KB/s on quota exhaustion) with real byte accounting.
+ * Also supports optional LocalOnlyHotspot creation for in-app hotspot sharing.
+ */
+public final class HotspotProxyServer {
+    public static final int PROXY_PORT = 8899;
+
+    public static volatile boolean isRunning = false;
+    public static volatile int activeClients = 0;
+    public static volatile String localHotspotSsid = "";
+    public static volatile String localHotspotPass = "";
+
+    private final Context ctx;
+    private final RuleStore store;
+    private final TokenBucket sharedBucket;
+    private final Set<Socket> openSockets = ConcurrentHashMap.newKeySet();
+    private final ExecutorService workers = Executors.newCachedThreadPool();
+
+    private ServerSocket serverSocket;
+    private Thread acceptThread;
+    private WifiManager.LocalOnlyHotspotReservation hotspotReservation;
+
+    public interface LocalHotspotCallback {
+        void onStarted(String ssid, String password);
+        void onFailed(String reason);
+    }
+
+    public HotspotProxyServer(Context ctx, RuleStore store) {
+        this.ctx = ctx.getApplicationContext();
+        this.store = store;
+        this.sharedBucket = new TokenBucket(store.hotspotCapKBps);
+    }
+
+    public synchronized boolean start() {
+        if (isRunning) {
+            refreshCap();
+            return true;
+        }
+        try {
+            serverSocket = new ServerSocket();
+            serverSocket.setReuseAddress(true);
+            serverSocket.bind(new InetSocketAddress("0.0.0.0", PROXY_PORT));
+            isRunning = true;
+            refreshCap();
+            acceptThread = new Thread(this::acceptLoop, "MahbasHotspotProxy");
+            acceptThread.start();
+            DiagLog.log(ctx, "HOTSPOT_PROXY", "Started HTTP/SOCKS5 proxy on 0.0.0.0:" + PROXY_PORT
+                    + " cap=" + store.hotspotCapKBps + " KB/s");
+            return true;
+        } catch (Throwable t) {
+            isRunning = false;
+            DiagLog.log(ctx, "HOTSPOT_PROXY_ERR", "Bind failed: " + t.getMessage());
+            return false;
+        }
+    }
+
+    public synchronized void stop() {
+        isRunning = false;
+        try { if (serverSocket != null) serverSocket.close(); } catch (Throwable ignored) {}
+        serverSocket = null;
+        for (Socket s : openSockets) {
+            try { s.close(); } catch (Throwable ignored) {}
+        }
+        openSockets.clear();
+        activeClients = 0;
+        stopLocalHotspot();
+        DiagLog.log(ctx, "HOTSPOT_PROXY", "Stopped proxy server");
+    }
+
+    public void refreshCap() {
+        int cap = effectiveHotspotCapKBps();
+        if (cap < 0) {
+            // Quota exceeded with BLOCK action -> close active client sockets immediately
+            for (Socket s : openSockets) {
+                try { s.close(); } catch (Throwable ignored) {}
+            }
+            openSockets.clear();
+        } else {
+            sharedBucket.setLimitKBps(cap, true);
+        }
+    }
+
+    public long getLiveKBps() {
+        return isRunning ? (sharedBucket.getCurrentBytesPerSec() / 1024L) : 0L;
+    }
+
+    private int effectiveHotspotCapKBps() {
+        if (store.isHotspotQuotaExceeded()) {
+            if (RuleStore.HOTSPOT_ACTION_BLOCK.equals(store.hotspotQuotaAction)) {
+                return -1;
+            }
+            return TokenBucket.HOTSPOT_THROTTLE_KBPS; // 32 KB/s
+        }
+        return Math.max(32, store.hotspotCapKBps);
+    }
+
+    private void acceptLoop() {
+        while (isRunning) {
+            try {
+                Socket client = serverSocket.accept();
+                if (!isRunning) {
+                    try { client.close(); } catch (Throwable ignored) {}
+                    break;
+                }
+                client.setSoTimeout(30_000);
+                client.setTcpNoDelay(true);
+                workers.execute(() -> handleClient(client));
+            } catch (IOException e) {
+                if (!isRunning) break;
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    private void handleClient(Socket client) {
+        openSockets.add(client);
+        activeClients = openSockets.size();
+        try {
+            int cap = effectiveHotspotCapKBps();
+            if (cap < 0) {
+                sendHttpError(client.getOutputStream(), "403 Forbidden", "Hotspot quota exceeded");
+                return;
+            }
+            sharedBucket.setLimitKBps(cap, true);
+
+            BufferedInputStream in = new BufferedInputStream(client.getInputStream(), 8192);
+            OutputStream out = client.getOutputStream();
+            in.mark(4);
+            int first = in.read();
+            if (first < 0) return;
+            in.reset();
+
+            if (first == 0x05) {
+                handleSocks5(client, in, out);
+            } else {
+                handleHttpProxy(client, in, out);
+            }
+        } catch (Throwable ignored) {
+        } finally {
+            openSockets.remove(client);
+            activeClients = openSockets.size();
+            try { client.close(); } catch (Throwable ignored) {}
+        }
+    }
+
+    /* ==================== SOCKS5 PROTOCOL ==================== */
+    private void handleSocks5(Socket client, InputStream in, OutputStream out) throws IOException {
+        int ver = in.read();
+        int nMethods = in.read();
+        if (ver != 5 || nMethods <= 0) return;
+        for (int i = 0; i < nMethods; i++) {
+            if (in.read() < 0) return;
+        }
+        // Reply: SOCKS5, no authentication required
+        out.write(new byte[] { 0x05, 0x00 });
+        out.flush();
+
+        int rVer = in.read();
+        int cmd = in.read();
+        int rsv = in.read();
+        int atyp = in.read();
+        if (rVer != 5 || cmd != 1 || rsv < 0) {
+            out.write(new byte[] { 0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0 });
+            out.flush();
+            return;
+        }
+
+        String host;
+        if (atyp == 1) { // IPv4
+            byte[] ip = readExact(in, 4);
+            host = (ip[0] & 0xFF) + "." + (ip[1] & 0xFF) + "." + (ip[2] & 0xFF) + "." + (ip[3] & 0xFF);
+        } else if (atyp == 3) { // Domain name
+            int len = in.read();
+            if (len <= 0) return;
+            byte[] dom = readExact(in, len);
+            host = new String(dom, StandardCharsets.US_ASCII);
+        } else if (atyp == 4) { // IPv6
+            byte[] ip6 = readExact(in, 16);
+            host = InetAddress.getByAddress(ip6).getHostAddress();
+        } else {
+            return;
+        }
+
+        byte[] portBytes = readExact(in, 2);
+        int port = ((portBytes[0] & 0xFF) << 8) | (portBytes[1] & 0xFF);
+
+        try (Socket remote = new Socket()) {
+            openSockets.add(remote);
+            try {
+                remote.connect(new InetSocketAddress(host, port), 10_000);
+                remote.setSoTimeout(30_000);
+                remote.setTcpNoDelay(true);
+                out.write(new byte[] { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 });
+                out.flush();
+                relayBidirectional(in, out, remote);
+            } finally {
+                openSockets.remove(remote);
+            }
+        } catch (IOException e) {
+            try {
+                out.write(new byte[] { 0x05, 0x04, 0x00, 0x01, 0, 0, 0, 0, 0, 0 });
+                out.flush();
+            } catch (Throwable ignored) {}
+        }
+    }
+
+    /* ==================== HTTP + HTTPS CONNECT PROTOCOL ==================== */
+    private void handleHttpProxy(Socket client, InputStream in, OutputStream out) throws IOException {
+        String reqLine = readLineAscii(in);
+        if (reqLine == null || reqLine.isEmpty()) return;
+        String[] parts = reqLine.split(" ");
+        if (parts.length < 3) return;
+        String method = parts[0].trim();
+        String target = parts[1].trim();
+        String version = parts[2].trim();
+
+        ByteArrayOutputStream headerBuf = new ByteArrayOutputStream();
+        String hostHeader = "";
+        String line;
+        while ((line = readLineAscii(in)) != null && !line.isEmpty()) {
+            String low = line.toLowerCase(Locale.US);
+            if (low.startsWith("host:")) {
+                hostHeader = line.substring(5).trim();
+            }
+            if (!low.startsWith("proxy-connection:")) {
+                headerBuf.write(line.getBytes(StandardCharsets.ISO_8859_1));
+                headerBuf.write('\r');
+                headerBuf.write('\n');
+            }
+        }
+
+        if ("CONNECT".equalsIgnoreCase(method)) {
+            String host = target;
+            int port = 443;
+            int colon = target.lastIndexOf(':');
+            if (colon > 0) {
+                host = target.substring(0, colon);
+                try { port = Integer.parseInt(target.substring(colon + 1)); } catch (Exception ignored) {}
+            }
+            try (Socket remote = new Socket()) {
+                openSockets.add(remote);
+                try {
+                    remote.connect(new InetSocketAddress(host, port), 10_000);
+                    remote.setSoTimeout(30_000);
+                    remote.setTcpNoDelay(true);
+                    out.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                    out.flush();
+                    relayBidirectional(in, out, remote);
+                } finally {
+                    openSockets.remove(remote);
+                }
+            } catch (IOException e) {
+                sendHttpError(out, "502 Bad Gateway", "Connect failed");
+            }
+            return;
+        }
+
+        // Plain HTTP proxy request
+        String host;
+        int port = 80;
+        String path = target;
+        if (target.startsWith("http://") || target.startsWith("https://")) {
+            URL u = new URL(target);
+            host = u.getHost();
+            port = u.getPort() > 0 ? u.getPort() : ("https".equalsIgnoreCase(u.getProtocol()) ? 443 : 80);
+            path = u.getFile();
+            if (path == null || path.isEmpty()) path = "/";
+        } else {
+            host = hostHeader;
+            int colon = host.lastIndexOf(':');
+            if (colon > 0) {
+                try { port = Integer.parseInt(host.substring(colon + 1)); } catch (Exception ignored) {}
+                host = host.substring(0, colon);
+            }
+        }
+        if (host == null || host.isEmpty()) return;
+
+        try (Socket remote = new Socket()) {
+            openSockets.add(remote);
+            try {
+                remote.connect(new InetSocketAddress(host, port), 10_000);
+                remote.setSoTimeout(30_000);
+                remote.setTcpNoDelay(true);
+                OutputStream rOut = remote.getOutputStream();
+                String firstOut = method + " " + path + " " + version + "\r\n";
+                rOut.write(firstOut.getBytes(StandardCharsets.ISO_8859_1));
+                rOut.write(headerBuf.toByteArray());
+                rOut.write("\r\n".getBytes(StandardCharsets.ISO_8859_1));
+                rOut.flush();
+                relayBidirectional(in, out, remote);
+            } finally {
+                openSockets.remove(remote);
+            }
+        } catch (IOException e) {
+            sendHttpError(out, "502 Bad Gateway", "Upstream error");
+        }
+    }
+
+    private void relayBidirectional(InputStream cIn, OutputStream cOut, Socket remote) throws IOException {
+        InputStream rIn = remote.getInputStream();
+        OutputStream rOut = remote.getOutputStream();
+
+        Thread up = new Thread(() -> copyThrottled(cIn, rOut), "HotspotUp");
+        up.start();
+        copyThrottled(rIn, cOut);
+        try { remote.shutdownOutput(); } catch (Throwable ignored) {}
+        try { up.join(1500); } catch (InterruptedException ignored) {}
+    }
+
+    private void copyThrottled(InputStream in, OutputStream out) {
+        byte[] buf = new byte[4096];
+        try {
+            int n;
+            while (isRunning && (n = in.read(buf)) > 0) {
+                int cap = effectiveHotspotCapKBps();
+                if (cap < 0) break; // Quota reached -> cut!
+                if (sharedBucket.getLimitKBps() != cap) {
+                    sharedBucket.setLimitKBps(cap, true);
+                }
+                sharedBucket.acquireBlocking(n);
+                store.addHotspotUsedBytes(n);
+                out.write(buf, 0, n);
+                out.flush();
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static byte[] readExact(InputStream in, int len) throws IOException {
+        byte[] b = new byte[len];
+        int off = 0;
+        while (off < len) {
+            int n = in.read(b, off, len - off);
+            if (n < 0) throw new IOException("EOF");
+            off += n;
+        }
+        return b;
+    }
+
+    private static String readLineAscii(InputStream in) throws IOException {
+        ByteArrayOutputStream baos = new ByteArrayOutputStream();
+        int prev = -1;
+        int cur;
+        while ((cur = in.read()) >= 0) {
+            if (cur == '\n') break;
+            if (prev == '\r') baos.write('\r');
+            if (cur != '\r') baos.write(cur);
+            prev = cur;
+            if (baos.size() > 8192) break;
+        }
+        if (cur < 0 && baos.size() == 0) return null;
+        return new String(baos.toByteArray(), StandardCharsets.ISO_8859_1);
+    }
+
+    private static void sendHttpError(OutputStream out, String status, String body) {
+        try {
+            String resp = "HTTP/1.1 " + status + "\r\nContent-Type: text/plain\r\nContent-Length: "
+                    + body.length() + "\r\nConnection: close\r\n\r\n" + body;
+            out.write(resp.getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+        } catch (Throwable ignored) {}
+    }
+
+    /* ==================== OPTIONAL LOCAL-ONLY HOTSPOT + IP DETECTION ==================== */
+    public void startLocalHotspot(LocalHotspotCallback cb) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            if (cb != null) cb.onFailed("ميزة شبكة البرنامج تتطلب أندرويد 8 أو أحدث (يمكنك تشغيل الهوت سبوت العادي وضبط البروكسي 8899).");
+            return;
+        }
+        try {
+            WifiManager wm = (WifiManager) ctx.getSystemService(Context.WIFI_SERVICE);
+            if (wm == null) {
+                if (cb != null) cb.onFailed("خدمة الواي فاي غير متوفرة");
+                return;
+            }
+            stopLocalHotspot();
+            wm.startLocalOnlyHotspot(new WifiManager.LocalOnlyHotspotCallback() {
+                @Override
+                public void onStarted(WifiManager.LocalOnlyHotspotReservation reservation) {
+                    hotspotReservation = reservation;
+                    String ssid = "MahbasHotspot";
+                    String pass = "";
+                    try {
+                        WifiConfiguration cfg = reservation.getWifiConfiguration();
+                        if (cfg != null) {
+                            if (cfg.SSID != null) ssid = cfg.SSID;
+                            if (cfg.preSharedKey != null) pass = cfg.preSharedKey;
+                        }
+                    } catch (Throwable ignored) {}
+                    localHotspotSsid = ssid;
+                    localHotspotPass = pass;
+                    if (cb != null) cb.onStarted(ssid, pass);
+                }
+
+                @Override
+                public void onFailed(int reason) {
+                    if (cb != null) cb.onFailed("تعذّر إنشاء شبكة محلية (كود " + reason + "). شغّل الهوت سبوت العادي واضبط البروكسي على " + detectHotspotIp() + ":" + PROXY_PORT);
+                }
+
+                @Override
+                public void onStopped() {
+                    localHotspotSsid = "";
+                    localHotspotPass = "";
+                }
+            }, new Handler(Looper.getMainLooper()));
+        } catch (SecurityException se) {
+            if (cb != null) cb.onFailed("يتطلب إذن الموقع/الأجهزة القريبة لإنشاء شبكة محلية، أو شغّل الهوت سبوت العادي من النظام.");
+        } catch (Throwable t) {
+            if (cb != null) cb.onFailed("خطأ: " + t.getMessage());
+        }
+    }
+
+    public void stopLocalHotspot() {
+        try {
+            if (hotspotReservation != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                hotspotReservation.close();
+            }
+        } catch (Throwable ignored) {}
+        hotspotReservation = null;
+        localHotspotSsid = "";
+        localHotspotPass = "";
+    }
+
+    /** Detects the device's likely Hotspot / LAN IPv4 address for easy client proxy setup. */
+    public static String detectHotspotIp() {
+        String best = "";
+        try {
+            Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
+            if (ifaces != null) {
+                for (NetworkInterface nif : Collections.list(ifaces)) {
+                    if (!nif.isUp() || nif.isLoopback()) continue;
+                    String name = nif.getName().toLowerCase(Locale.US);
+                    if (name.startsWith("tun") || name.startsWith("rmnet") || name.startsWith("ccmni")) continue;
+                    for (InetAddress addr : Collections.list(nif.getInetAddresses())) {
+                        if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress()) continue;
+                        String ip = addr.getHostAddress();
+                        if (ip == null) continue;
+                        if (ip.startsWith("192.168.43.") || ip.startsWith("192.168.49.")
+                                || name.contains("ap") || name.contains("swlan") || name.equals("wlan1")) {
+                            return ip;
+                        }
+                        if (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.")) {
+                            if (best.isEmpty()) best = ip;
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {}
+        return best.isEmpty() ? "192.168.43.1" : best;
+    }
+}

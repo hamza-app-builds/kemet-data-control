@@ -78,7 +78,7 @@ public final class DiagLog {
     }
 
     public static String deviceHeader() {
-        return "=== محبس الداتا v2.0 | " + Build.MANUFACTURER + " " + Build.MODEL
+        return "=== محبس الداتا v2.1 | " + Build.MANUFACTURER + " " + Build.MODEL
                 + " | Android " + Build.VERSION.RELEASE + " (API " + Build.VERSION.SDK_INT + ") ===";
     }
 

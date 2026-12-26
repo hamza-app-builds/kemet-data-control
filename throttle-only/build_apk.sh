@@ -9,7 +9,7 @@ PLATFORM="$SDK/platforms/android-35/android.jar"
 BUILD="$ROOT/build/apk"
 KEYDIR="/home/antigravity/.kemet-keys"
 KEYSTORE="$KEYDIR/kemet-throttle.keystore"
-OUT_APK="$ROOT/downloads/mahbas-eldata-v2.0.apk"
+OUT_APK="$ROOT/downloads/mahbas-eldata-v2.1.apk"
 
 rm -rf "$BUILD"
 mkdir -p "$BUILD/gen" "$BUILD/obj" "$BUILD/dex" "$BUILD/res-compiled" "$ROOT/downloads" "$KEYDIR"

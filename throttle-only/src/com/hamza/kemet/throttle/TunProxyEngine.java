@@ -78,6 +78,7 @@ public final class TunProxyEngine {
     private final ConcurrentHashMap<String, CachedDns> dnsCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Integer, String> ipToDomainCache = new ConcurrentHashMap<>();
     private final TokenBucket globalFallbackBucket;
+    private final TokenBucket globalDeviceBucket;
     private final TokenBucket globalMeter = new TokenBucket(0);
 
     private static final class CachedDns {
@@ -160,6 +161,7 @@ public final class TunProxyEngine {
         this.store = store;
         this.host = host;
         this.globalFallbackBucket = new TokenBucket(store.globalCustomSpeedKBps);
+        this.globalDeviceBucket = new TokenBucket(store.globalCustomSpeedKBps);
     }
 
     public void start() throws IOException {
@@ -377,6 +379,30 @@ public final class TunProxyEngine {
         return Math.max(0, store.defaultThrottleKBps);
     }
 
+    private TokenBucket getMasterGlobalBucket() {
+        int g = store.globalCustomSpeedKBps;
+        if (g <= 0 || store.pausedByUser) return null;
+        if (host.isOnWifi() && !store.throttleOnWifi) return null;
+        if (!host.isOnWifi() && !store.throttleOnMobile) return null;
+        int effG = Math.max(16, g);
+        if (globalDeviceBucket.getLimitKBps() != effG) {
+            globalDeviceBucket.setLimitKBps(effG, true);
+        }
+        return globalDeviceBucket;
+    }
+
+    private static int wireBytesTcp(int payloadBytes) {
+        return payloadBytes + 52; // 20B IPv4 + 20B TCP + ~12B TCP options/ACK overhead
+    }
+
+    private static int advertisedWindowFor(int effKBps) {
+        if (effKBps <= 0) return 65535;
+        if (effKBps <= 100) return 2920;
+        if (effKBps <= 250) return 4096;
+        if (effKBps <= 600) return 8192;
+        return 16384;
+    }
+
     private TokenBucket getBucketFor(String pkg, int effectiveKBps) {
         boolean allowLow = (effectiveKBps > 0 && effectiveKBps < TokenBucket.MIN_THROTTLE_KBPS);
         if (pkg == null || pkg.isEmpty()) {
@@ -560,23 +586,28 @@ public final class TunProxyEngine {
                 System.arraycopy(pkt, dataOff, copy, 0, dataLen);
                 s.clientNextSeq = (s.clientNextSeq + dataLen) & 0xFFFFFFFFL;
                 s.pendingUpload.add(ByteBuffer.wrap(copy));
-                recordTraffic(s.pkg, dataLen);
+                int wireLen = wireBytesTcp(dataLen);
+                recordTraffic(s.pkg, wireLen);
                 int eff = resolveEffectiveLimitKBps(s.pkg, false);
                 if (eff < 0) {
                     postToSelector(() -> closeTcpSession(s, true));
                     return;
                 }
-                if (eff > 0) getBucketFor(s.pkg, eff).consume(dataLen);
+                TokenBucket gBucket = getMasterGlobalBucket();
+                if (gBucket != null) gBucket.consume(wireLen);
+                if (eff > 0) getBucketFor(s.pkg, eff).consume(wireLen);
 
+                int advWin = advertisedWindowFor(eff);
                 byte[] ackPkt = PacketUtil.buildTcpPacket(
                         s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
-                        s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, 65535, null, 0, 0);
+                        s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advWin, null, 0, 0);
                 writeTun(ackPkt);
                 postToSelector(() -> enableWriteInterest(s));
             } else {
+                int eff = resolveEffectiveLimitKBps(s.pkg, false);
                 byte[] ackPkt = PacketUtil.buildTcpPacket(
                         s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
-                        s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, 65535, null, 0, 0);
+                        s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advertisedWindowFor(eff), null, 0, 0);
                 writeTun(ackPkt);
             }
         }
@@ -651,7 +682,10 @@ public final class TunProxyEngine {
         int limit = resolveEffectiveLimitKBps(effPkg, true);
         if (limit < 0) return;
 
-        if (dstPort == 443 && (store.blockQuic || store.force180pSocial) && limit > 0) {
+        // Force QUIC/HTTP3 (UDP 443/80) and heavy UDP video streams on social apps back to strictly paced TCP!
+        boolean throttled = (limit > 0) || (getMasterGlobalBucket() != null);
+        if (!isDns && throttled && (dstPort == 443 || dstPort == 80
+                || (RuleStore.isSocialOrBrowserPkg(effPkg) && dataLen > 400))) {
             store.incBlockedQuic();
             return;
         }
@@ -771,7 +805,12 @@ public final class TunProxyEngine {
             SocketChannel ch = SocketChannel.open();
             ch.configureBlocking(false);
             ch.socket().setTcpNoDelay(true);
-            try { ch.socket().setReceiveBufferSize(8192); } catch (Exception ignored) {}
+            int eff = resolveEffectiveLimitKBps(s.pkg, false);
+            int sockBuf = (eff > 0 || getMasterGlobalBucket() != null) ? 4096 : 16384;
+            try {
+                ch.socket().setReceiveBufferSize(sockBuf);
+                ch.socket().setSendBufferSize(sockBuf);
+            } catch (Exception ignored) {}
             if (!vpn.protect(ch.socket())) {
                 ch.close();
                 closeTcpSession(s, true);
@@ -795,7 +834,9 @@ public final class TunProxyEngine {
         s.connected = true;
         s.lastActivityMs = System.currentTimeMillis();
         int eff = resolveEffectiveLimitKBps(s.pkg, false);
-        int advWin = (eff > 0 && eff <= 150) ? 8192 : 32768;
+        int g = store.globalCustomSpeedKBps;
+        int tightEff = (g > 0 && (eff <= 0 || g < eff)) ? g : eff;
+        int advWin = advertisedWindowFor(tightEff);
         byte[] synAck = PacketUtil.buildTcpPacket(
                 s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                 s.serverSeq, s.clientNextSeq,
@@ -863,24 +904,38 @@ public final class TunProxyEngine {
         }
 
         int maxToRead = TCP_MSS;
-        TokenBucket bucket = null;
-        if (effKBps > 0) {
-            bucket = getBucketFor(s.pkg, effKBps);
-            int avail = bucket.availableForRead(TCP_MSS);
-            if (avail < 256) {
-                long waitMs = bucket.getWaitMs(Math.min(TCP_MSS, 1024));
-                if (s.selKey != null && s.selKey.isValid() && !s.readPaused) {
-                    s.readPaused = true;
-                    s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_READ);
-                    pausedReads.add(new ResumeEntry(s, System.currentTimeMillis() + waitMs));
-                }
-                return;
+        TokenBucket masterBucket = getMasterGlobalBucket();
+        TokenBucket appBucket = (effKBps > 0) ? getBucketFor(s.pkg, effKBps) : null;
+
+        long waitMs = 0L;
+        if (masterBucket != null) {
+            int gAvail = masterBucket.availableForRead(TCP_MSS + 52) - 52;
+            if (gAvail < 256) {
+                waitMs = Math.max(waitMs, masterBucket.getWaitMs(Math.min(TCP_MSS, 1024)));
+            } else {
+                maxToRead = Math.min(maxToRead, gAvail);
             }
-            maxToRead = Math.min(TCP_MSS, avail);
+        }
+        if (appBucket != null) {
+            int aAvail = appBucket.availableForRead(TCP_MSS + 52) - 52;
+            if (aAvail < 256) {
+                waitMs = Math.max(waitMs, appBucket.getWaitMs(Math.min(TCP_MSS, 1024)));
+            } else {
+                maxToRead = Math.min(maxToRead, aAvail);
+            }
+        }
+
+        if (waitMs > 0L) {
+            if (s.selKey != null && s.selKey.isValid() && !s.readPaused) {
+                s.readPaused = true;
+                s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_READ);
+                pausedReads.add(new ResumeEntry(s, System.currentTimeMillis() + waitMs));
+            }
+            return;
         }
 
         readBuf.clear();
-        readBuf.limit(maxToRead);
+        readBuf.limit(Math.max(256, Math.min(TCP_MSS, maxToRead)));
         int n = s.channel.read(readBuf);
         if (n < 0) {
             if (!s.finFromServer) {
@@ -898,13 +953,17 @@ public final class TunProxyEngine {
         if (n == 0) return;
 
         s.lastActivityMs = System.currentTimeMillis();
-        if (bucket != null) bucket.consume(n);
-        recordTraffic(s.pkg, n);
+        int wireLen = wireBytesTcp(n);
+        if (masterBucket != null) masterBucket.consume(wireLen);
+        if (appBucket != null) appBucket.consume(wireLen);
+        recordTraffic(s.pkg, wireLen);
 
+        int g = store.globalCustomSpeedKBps;
+        int tightEff = (g > 0 && (effKBps <= 0 || g < effKBps)) ? g : effKBps;
         byte[] dataPkt = PacketUtil.buildTcpPacket(
                 s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                 s.serverSeq, s.clientNextSeq,
-                PacketUtil.TCP_PSH | PacketUtil.TCP_ACK, 65535,
+                PacketUtil.TCP_PSH | PacketUtil.TCP_ACK, advertisedWindowFor(tightEff),
                 readBuf.array(), 0, n);
         s.serverSeq = (s.serverSeq + n) & 0xFFFFFFFFL;
         writeTun(dataPkt);
@@ -929,7 +988,12 @@ public final class TunProxyEngine {
             }
             us.lastActivityMs = System.currentTimeMillis();
             us.channel.write(ByteBuffer.wrap(payload));
-            recordTraffic(pkg, payload.length);
+            int wireLen = payload.length + 28;
+            if (!isDns) {
+                TokenBucket gb = getMasterGlobalBucket();
+                if (gb != null) gb.consume(wireLen);
+            }
+            recordTraffic(pkg, wireLen);
         } catch (Throwable ignored) {}
     }
 
@@ -941,6 +1005,7 @@ public final class TunProxyEngine {
             if (n <= 0) return;
             us.lastActivityMs = System.currentTimeMillis();
 
+            int wireLen = n + 28;
             if (us.isDns && us.dnsDomain != null && n >= 12 && n <= 512) {
                 int rcode = readBuf.array()[3] & 0x0F;
                 if (rcode == 0) {
@@ -953,13 +1018,18 @@ public final class TunProxyEngine {
             } else if (!us.isDns) {
                 int eff = resolveEffectiveLimitKBps(us.pkg, false);
                 if (eff < 0) return;
+                TokenBucket gb = getMasterGlobalBucket();
+                if (gb != null) {
+                    if (gb.availableForRead(wireLen) <= 0) return;
+                    gb.consume(wireLen);
+                }
                 if (eff > 0) {
                     TokenBucket b = getBucketFor(us.pkg, eff);
-                    if (b.availableForRead(n) <= 0) return;
-                    b.consume(n);
+                    if (b.availableForRead(wireLen) <= 0) return;
+                    b.consume(wireLen);
                 }
             }
-            recordTraffic(us.pkg, n);
+            recordTraffic(us.pkg, wireLen);
             byte[] resp = PacketUtil.buildUdpPacket(
                     us.remoteIp, us.remotePort, us.clientIp, us.clientPort,
                     readBuf.array(), 0, n);

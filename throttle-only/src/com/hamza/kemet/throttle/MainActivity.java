@@ -251,13 +251,16 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         TextView tvAppTitle = new TextView(this);
         tvAppTitle.setText("محبس الداتا");
         tvAppTitle.setTextColor(pal.appBarText);
-        tvAppTitle.setTextSize(16.5f);
+        tvAppTitle.setTextSize(16f);
+        tvAppTitle.setSingleLine(true);
         tvAppTitle.setTypeface(Typeface.DEFAULT_BOLD);
         TextView tvAppSub = new TextView(this);
-        tvAppSub.setText("v2.0 · نسخة خفيفة أصلية بدون WebView");
+        tvAppSub.setText("v2.1 · تحكم دقيق بالسرعة والباقة");
         tvAppSub.setTextColor(pal.appBarText);
         tvAppSub.setAlpha(0.85f);
-        tvAppSub.setTextSize(10.5f);
+        tvAppSub.setTextSize(10f);
+        tvAppSub.setSingleLine(true);
+        tvAppSub.setEllipsize(TextUtils.TruncateAt.END);
         titleBox.addView(tvAppTitle);
         titleBox.addView(tvAppSub);
         appBar.addView(titleBox, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
@@ -540,7 +543,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                 });
 
         addTwoButtonRow(swCard,
-                store.autoWakeEnabled ? "🌙 الاستيقاظ التلقائي: شغال ✅" : "🌙 الاستيقاظ التلقائي: متوقف ⚪",
+                store.autoWakeEnabled ? "🌙 استيقاظ تلقائي: شغال ✅" : "🌙 استيقاظ تلقائي: متوقف ⚪",
                 store.autoWakeEnabled, v -> {
                     store.autoWakeEnabled = !store.autoWakeEnabled;
                     store.saveSettingsSync();
@@ -1495,9 +1498,13 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         }
         if (tvHomeSpeed != null) {
             long vpnK = store.getTotalLiveKBps();
+            long mobK = DataThrottleVpnService.mobileHardwareBytesPerSec / 1024L;
             long devK = DataThrottleVpnService.deviceLiveBytesPerSec / 1024L;
-            long liveK = (running && !DataThrottleVpnService.isPausedOnWifi && vpnK > 0)
-                    ? vpnK : (running ? devK / 2L : 0L);
+            boolean onWifi = NetworkStateHelper.isOnWifi(this);
+            long liveK = (!onWifi && running && mobK > 0)
+                    ? mobK
+                    : ((running && !DataThrottleVpnService.isPausedOnWifi && vpnK > 0)
+                        ? vpnK : (running ? devK / 2L : 0L));
             tvHomeSpeed.setText(liveK >= 1024
                     ? String.format(Locale.US, "%.2f MB/s", liveK / 1024.0)
                     : String.format(Locale.US, "%d KB/s", liveK));
@@ -1510,7 +1517,8 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                 } else {
                     String tag = store.globalCustomSpeedKBps > 0
                             ? (" · سقف " + UiKit.fmtSpeedPreset(store.globalCustomSpeedKBps)) : "";
-                    tvHomeStatus.setText("🟢 شغال الآن" + tag + (store.strictBackgroundLock ? " · قفل الخلفية نشط" : ""));
+                    String hwTag = !onWifi ? String.format(Locale.US, " · سحب الشريحة الفعلي: %dK", mobK) : "";
+                    tvHomeStatus.setText("🟢 شغال الآن" + tag + hwTag);
                 }
             } else if (store.sleepingForNoNet && store.userWantedVpn) {
                 tvHomeStatus.setText("🌙 نائم لتوفير البطارية — سيستيقظ تلقائيًا فور فتح الداتا/الواي فاي");

@@ -81,6 +81,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     public static volatile boolean isPausedOnWifi = false;
     public static volatile int activeManagedCount = 0;
     public static volatile long deviceLiveBytesPerSec = 0L;
+    public static volatile long mobileHardwareBytesPerSec = 0L;
     public static volatile HotspotProxyServer activeHotspotServer = null;
 
     private RuleStore store;
@@ -121,6 +122,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private boolean lastNotifPersistent = true;
 
     private long prevTrafficBytes = -1L;
+    private long prevMobileBytes = -1L;
     private long prevTrafficTimeMs = 0L;
 
     private FloatingSpeedView floatingView;
@@ -223,17 +225,30 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         try {
             long rx = TrafficStats.getTotalRxBytes();
             long tx = TrafficStats.getTotalTxBytes();
+            long mRx = TrafficStats.getMobileRxBytes();
+            long mTx = TrafficStats.getMobileTxBytes();
+            long now = System.currentTimeMillis();
             if (rx >= 0 && tx >= 0) {
                 long total = rx + tx;
-                long now = System.currentTimeMillis();
                 if (prevTrafficBytes >= 0 && now > prevTrafficTimeMs) {
                     long deltaBytes = Math.max(0L, total - prevTrafficBytes);
                     long dt = now - prevTrafficTimeMs;
                     deviceLiveBytesPerSec = (deltaBytes * 1000L) / Math.max(1L, dt);
                 }
                 prevTrafficBytes = total;
-                prevTrafficTimeMs = now;
             }
+            if (mRx >= 0 && mTx >= 0) {
+                long mobTotal = mRx + mTx;
+                if (prevMobileBytes >= 0 && now > prevTrafficTimeMs) {
+                    long mDelta = Math.max(0L, mobTotal - prevMobileBytes);
+                    long dt = now - prevTrafficTimeMs;
+                    mobileHardwareBytesPerSec = (mDelta * 1000L) / Math.max(1L, dt);
+                }
+                prevMobileBytes = mobTotal;
+            } else {
+                mobileHardwareBytesPerSec = 0L;
+            }
+            prevTrafficTimeMs = now;
         } catch (Throwable ignored) {}
     }
 
@@ -709,7 +724,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             }
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                b.setMetered(false);
+                b.setMetered(!onWifi);
             }
 
             tunFd = b.establish();
@@ -734,6 +749,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             engine.start();
             isRunning = true;
             prevTrafficBytes = -1L;
+            prevMobileBytes = -1L;
             handler.removeCallbacks(statsTicker);
             if (isScreenOn()) handler.postDelayed(statsTicker, 900L);
 
@@ -757,6 +773,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private void stopVpnInternal() {
         isRunning = false;
         deviceLiveBytesPerSec = 0L;
+        mobileHardwareBytesPerSec = 0L;
         handler.removeCallbacks(statsTicker);
         if (engine != null) {
             try { engine.stop(); } catch (Exception ignored) {}
@@ -836,6 +853,9 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private long computeDisplayBytesPerSec() {
         long vpnKBps = store != null ? store.getTotalLiveKBps() : 0L;
         long vpnBytesSec = vpnKBps * 1024L;
+        if (!onWifi && isRunning && mobileHardwareBytesPerSec > 0) {
+            return mobileHardwareBytesPerSec;
+        }
         return (!isPausedOnWifi && isRunning && vpnBytesSec > 0)
                 ? vpnBytesSec
                 : (isRunning ? (deviceLiveBytesPerSec / 2L) : deviceLiveBytesPerSec);

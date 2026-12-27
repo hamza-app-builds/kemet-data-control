@@ -102,12 +102,15 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-                <action android:name="com.hamza.kemet.throttle.WIDGET_TOGGLE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/data_widget_info" />
         </receiver>
+
+        <receiver
+            android:name=".WidgetToggleReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"

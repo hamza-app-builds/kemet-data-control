@@ -34,29 +34,53 @@ jobs:
           set -o pipefail
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Create temporary CI-only signing key
+      - name: Prepare signing key
+        id: signing
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
         run: |
-          keytool -genkeypair -v \
-            -keystore "$RUNNER_TEMP/3araby-ci.keystore" \
-            -storepass ci-temporary-password \
-            -keypass ci-temporary-password \
-            -alias ci-test \
-            -keyalg RSA -keysize 2048 -validity 2 \
-            -dname "CN=3araby CI Test Only"
+          set -euo pipefail
+          if [ -n "${RELEASE_KEYSTORE_BASE64:-}" ] &&
+             [ -n "${RELEASE_KEY_ALIAS:-}" ] &&
+             [ -n "${RELEASE_KEYSTORE_PASSWORD:-}" ]; then
+            KEYSTORE="$RUNNER_TEMP/3araby-release.keystore"
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+            test -s "$KEYSTORE"
+            echo "KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$RELEASE_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$RELEASE_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${RELEASE_KEY_PASSWORD:-$RELEASE_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "release_signing=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing key loaded from repository secrets."
+          else
+            KEYSTORE="$RUNNER_TEMP/3araby-ci.keystore"
+            keytool -genkeypair -v \
+              -keystore "$KEYSTORE" \
+              -storepass ci-temporary-password \
+              -keypass ci-temporary-password \
+              -alias ci-test \
+              -keyalg RSA -keysize 2048 -validity 2 \
+              -dname "CN=3araby CI Test Only"
+            echo "KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=ci-test" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=ci-temporary-password" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=ci-temporary-password" >> "$GITHUB_ENV"
+            echo "release_signing=false" >> "$GITHUB_OUTPUT"
+            echo "No release key configured; using a temporary CI-only key."
+          fi
 
       - name: Compile, run JVM tests, package and verify APK
         env:
           ANDROID_BUILD_TOOLS_VERSION: "35.0.0"
-          KEYSTORE_PATH: ${{ runner.temp }}/3araby-ci.keystore
-          KEY_ALIAS: ci-test
-          KEYSTORE_PASSWORD: ci-temporary-password
-          KEY_PASSWORD: ci-temporary-password
         run: bash throttle-only/build_apk.sh
 
-      - name: Upload CI test APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: 3araby-v3.0-ci-test-apk
+          name: 3araby-v3.0-${{ steps.signing.outputs.release_signing == 'true' && 'release' || 'ci-test' }}-apk
           path: throttle-only/downloads/3araby-v3.0.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14

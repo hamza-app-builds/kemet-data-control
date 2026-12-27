@@ -1,40 +1,35 @@
-# 3araby Saver Data — Release APK Signing
+# 3araby Saver Data — Standalone Release Signing
 
-The Android Actions workflow always compiles and runs regression tests. It creates a temporary CI-only key when no release key is configured. A CI-only APK is for testing and **cannot update an installation signed with the original production key**.
+This project builds a standalone Android app with application ID `com.hamza.araby.saverdata`. Its Java/R namespace remains `com.hamza.kemet.throttle`; the build renames the packaged manifest ID so the new app can be installed alongside the older app.
 
-## Configure production signing
+## Permanent signing key
 
-To create an installable upgrade for existing users, configure the **same original keystore and alias** that signed the currently distributed APK.
+A permanent release must use one newly generated keystore that is retained securely and reused for every future update of this standalone app. Do not generate a new key for each release.
 
-Add these repository Actions secrets under **Settings → Secrets and variables → Actions**:
-
-- `RELEASE_KEYSTORE_BASE64`: Base64-encoded bytes of the original keystore file.
-- `RELEASE_KEY_ALIAS`: The alias inside that keystore.
-- `RELEASE_KEYSTORE_PASSWORD`: The keystore password.
-- `RELEASE_KEY_PASSWORD`: The key password (optional; defaults to the keystore password).
-
-Do not put keystore files, passwords, or Base64 values in source control, issues, chat messages, or workflow logs.
-
-### Encode the keystore locally
-
-Linux/macOS:
+Create the keystore locally (keep the file and passwords private):
 
 ```bash
-base64 -w 0 original-release.keystore
+keytool -genkeypair -v -keystore 3araby-release.keystore -alias 3araby-release -keyalg RSA -keysize 3072 -validity 10000
+base64 -w 0 3araby-release.keystore
 ```
 
-PowerShell:
+On PowerShell, encode it with:
 
 ```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("C:\path\original-release.keystore"))
+[Convert]::ToBase64String([IO.File]::ReadAllBytes(".\\3araby-release.keystore"))
 ```
 
-Copy the resulting Base64 string directly into the `RELEASE_KEYSTORE_BASE64` secret. Add the alias and passwords as separate secrets.
+Add repository Actions secrets under **Settings → Secrets and variables → Actions**:
 
-After the secrets are present, push a commit to a `repair/**` branch or manually run the **3araby Android build and regression tests** workflow. The artifact name will end in `release-apk` when the release key was loaded, otherwise it will end in `ci-test-apk`.
+- `RELEASE_KEYSTORE_BASE64`: Base64 bytes of the permanent keystore.
+- `RELEASE_KEY_ALIAS`: `3araby-release` (or the alias you chose).
+- `RELEASE_KEYSTORE_PASSWORD`: keystore password.
+- `RELEASE_KEY_PASSWORD`: private-key password (optional if identical).
 
-## Signing continuity warning
+Never send the keystore, Base64 string, or passwords in chat or commit them to Git. Keep at least two encrypted offline backups. Losing the key prevents future in-place updates of this standalone app.
 
-If the original keystore is unavailable, a newly generated key cannot be used as a seamless update for APKs signed by the old key. Users would need to uninstall the old app before installing a differently signed build, which can remove local app data. Keep at least one secure offline backup of the original keystore.
+## CI vs Release
 
-The repository previously contained signing material in its Git history. Rotate any exposed passwords while retaining the same private key and alias; changing a password alone does not change the APK signing identity.
+When repository secrets are absent, GitHub Actions deliberately creates a temporary CI-only signing key for test artifacts. Those artifacts are not permanent releases and must not be distributed as updateable production builds. When all required secrets are present, the workflow labels the artifact `release-apk`.
+
+The standalone package ID is `com.hamza.araby.saverdata`; it does not replace or update an installation using the legacy ID `com.hamza.kemet.throttle`.

@@ -5,7 +5,6 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.security.MessageDigest;
-import java.util.concurrent.TimeUnit;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -323,6 +322,20 @@ public final class RuleStore {
     public static String hashPin(String pin) { return PinHasher.hash(pin); }
 
     public boolean hasPinLock() { return pinHash != null && !pinHash.isEmpty(); }
+
+    public synchronized void setPin(String pin) {
+        this.pinHash = hashPin(pin);
+        this.pinFailedAttempts = 0;
+        this.pinLockUntilMs = 0L;
+        saveSettings();
+    }
+
+    public synchronized void clearPin() {
+        this.pinHash = "";
+        this.pinFailedAttempts = 0;
+        this.pinLockUntilMs = 0L;
+        saveSettings();
+    }
 
     public synchronized long getPinLockRemainingMs() {
         return Math.max(0L, pinLockUntilMs - System.currentTimeMillis());

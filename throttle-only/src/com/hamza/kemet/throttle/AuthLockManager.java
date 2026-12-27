@@ -130,11 +130,21 @@ public final class AuthLockManager {
         AlertDialog dlg = ab.create();
         dlg.setOnShowListener(dialog -> dlg.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
             String pin = inp.getText() != null ? inp.getText().toString().trim() : "";
+            long lockRemaining = store.getPinLockRemainingMs();
+            if (lockRemaining > 0L) {
+                long seconds = (lockRemaining + 999L) / 1000L;
+                Toast.makeText(act, "⏳ تم إيقاف المحاولات مؤقتًا. حاول بعد " + seconds + " ثانية.", Toast.LENGTH_LONG).show();
+                return;
+            }
             if (store.verifyPin(pin)) {
                 dlg.dismiss();
                 if (cb != null) cb.onUnlocked();
             } else {
-                Toast.makeText(act, "❌ الرقم السري غير صحيح", Toast.LENGTH_SHORT).show();
+                long remaining = store.getPinLockRemainingMs();
+                String message = remaining > 0L
+                        ? "⏳ محاولات كثيرة. انتظر " + ((remaining + 999L) / 1000L) + " ثانية."
+                        : "❌ الرقم السري غير صحيح";
+                Toast.makeText(act, message, Toast.LENGTH_LONG).show();
                 inp.setText("");
             }
         }));

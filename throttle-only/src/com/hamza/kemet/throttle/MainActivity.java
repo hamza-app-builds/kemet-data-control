@@ -175,7 +175,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             wizard.show();
         } else if (wizard != null && wizard.isShowing()) {
             wizard.refreshStepUi();
-        } else if (store.autoWakeEnabled && store.userWantedVpn && store.sleepingForNoNet
+        } else if (store.userWantedVpn && store.sleepingForNoNet
                 && !DataThrottleVpnService.isRunning && NetworkStateHelper.hasRealInternet(this)) {
             if (VpnService.prepare(this) == null) {
                 launchVpnService(DataThrottleVpnService.ACTION_WAKE_START, null);
@@ -510,6 +510,44 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         // 3) Quick 2-Column Switches Card
         LinearLayout swCard = UiKit.card(this, pal);
         swCard.addView(UiKit.cardTitle(this, pal, "⚡ تحكم سريع بضغطة زر"));
+
+        // One-touch network scope: Wi-Fi only, mobile data only, or both.
+        LinearLayout netModeRow = new LinearLayout(this);
+        netModeRow.setOrientation(LinearLayout.HORIZONTAL);
+        netModeRow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        netModeRow.setGravity(Gravity.CENTER_VERTICAL);
+        String netMode = store.throttleOnWifi && store.throttleOnMobile ? "both"
+                : (store.throttleOnWifi ? "wifi" : (store.throttleOnMobile ? "mobile" : "off"));
+        Button btnWifiOnly = UiKit.outlineBtn(this, pal, "واي فاي فقط",
+                "wifi".equals(netMode) ? pal.primary : pal.surface2,
+                "wifi".equals(netMode) ? 0xFFFFFFFF : pal.primaryText, pal.primary);
+        Button btnMobileOnly = UiKit.outlineBtn(this, pal, "داتا فقط",
+                "mobile".equals(netMode) ? pal.primary : pal.surface2,
+                "mobile".equals(netMode) ? 0xFFFFFFFF : pal.primaryText, pal.primary);
+        Button btnBoth = UiKit.outlineBtn(this, pal, "الاتنين معًا",
+                "both".equals(netMode) ? pal.primary : pal.surface2,
+                "both".equals(netMode) ? 0xFFFFFFFF : pal.primaryText, pal.primary);
+        LinearLayout.LayoutParams netLp = new LinearLayout.LayoutParams(0,
+                ThemePalette.dp(this, 42), 1f);
+        netLp.setMarginEnd(ThemePalette.dp(this, 4));
+        btnWifiOnly.setOnClickListener(v -> {
+            store.throttleOnWifi = true; store.throttleOnMobile = false;
+            store.saveSettingsSync(); onSettingsChanged(false); renderActiveTab();
+        });
+        btnMobileOnly.setOnClickListener(v -> {
+            store.throttleOnWifi = false; store.throttleOnMobile = true;
+            store.saveSettingsSync(); onSettingsChanged(false); renderActiveTab();
+        });
+        btnBoth.setOnClickListener(v -> {
+            store.throttleOnWifi = true; store.throttleOnMobile = true;
+            store.saveSettingsSync(); onSettingsChanged(false); renderActiveTab();
+        });
+        netModeRow.addView(btnWifiOnly, new LinearLayout.LayoutParams(netLp));
+        netModeRow.addView(btnMobileOnly, new LinearLayout.LayoutParams(netLp));
+        netModeRow.addView(btnBoth, new LinearLayout.LayoutParams(netLp));
+        swCard.addView(netModeRow);
+        swCard.addView(UiKit.mutedText(this, pal,
+                "اختيار النطاق يحدد الشبكة التي يطبق عليها التحكم؛ الشبكة الأخرى تظل دون تحديد سرعة، مع استمرار قواعد الحظر والتجميد اليدوية."));
 
         addTwoButtonRow(swCard,
                 store.throttleOnWifi ? "📶 تحديد الواي فاي: شغال ✅" : "📶 تحديد الواي فاي: مغلق ⚪",

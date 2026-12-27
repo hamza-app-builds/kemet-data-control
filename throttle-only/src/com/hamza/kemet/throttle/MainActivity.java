@@ -249,7 +249,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         LinearLayout titleBox = new LinearLayout(this);
         titleBox.setOrientation(LinearLayout.VERTICAL);
         TextView tvAppTitle = new TextView(this);
-        tvAppTitle.setText("محبس الداتا");
+        tvAppTitle.setText("3araby");
         tvAppTitle.setTextColor(pal.appBarText);
         tvAppTitle.setTextSize(16f);
         tvAppTitle.setSingleLine(true);

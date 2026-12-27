@@ -69,6 +69,7 @@ public final class NetworkStateHelper {
                     NetworkCapabilities nc = cm.getNetworkCapabilities(n);
                     if (nc != null
                             && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                            && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                             && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                             && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
                         return true;

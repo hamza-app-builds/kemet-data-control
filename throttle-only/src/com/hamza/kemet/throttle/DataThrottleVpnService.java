@@ -695,6 +695,9 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             b.setMtu(1500);
             b.addAddress("10.111.222.1", 32);
             b.addRoute("0.0.0.0", 0);
+            // Keep IPv6 routed into the VPN until a full IPv6 engine exists.
+            // Removing this route would silently bypass filtering/throttling on IPv6.
+            // Current engine is IPv4-only, so IPv6 traffic is intentionally fail-closed.
             try {
                 b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 128);
                 b.addRoute("::", 0);

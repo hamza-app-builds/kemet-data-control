@@ -34,7 +34,10 @@ jobs:
           echo "sdkmanager=$SDKMANAGER" >> "$GITHUB_OUTPUT"
 
       - name: Accept Android SDK licenses
-        run: yes | "${{ steps.sdk.outputs.sdkmanager }}" --licenses
+        run: |
+          set +o pipefail
+          yes | "${{ steps.sdk.outputs.sdkmanager }}" --licenses
+          set -o pipefail
 
       - name: Install Android platform and build tools
         run: "${{ steps.sdk.outputs.sdkmanager }}" --install "platforms;android-35" "build-tools;35.0.0"
@@ -56,9 +59,7 @@ jobs:
           KEY_ALIAS: ci-test
           KEYSTORE_PASSWORD: ci-temporary-password
           KEY_PASSWORD: ci-temporary-password
-        run: |
-          test -x "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2" || true
-          bash throttle-only/build_apk.sh
+        run: bash throttle-only/build_apk.sh
 
       - name: Upload CI test APK
         uses: actions/upload-artifact@v4

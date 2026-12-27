@@ -594,10 +594,18 @@ public final class TunProxyEngine {
                 writeTun(rst);
                 return;
             }
-            if (s != null) {
-                if (!s.connected) return;
-                TcpSession old = s;
-                postToSelector(() -> closeTcpSession(old, false));
+            if (s != null && !s.closed) {
+                // A retransmitted SYN belongs to the existing handshake. Re-send the
+                // same SYN-ACK sequence instead of tearing down a live remote socket.
+                if (s.connected) {
+                    long synAckSeq = (s.serverSeq - 1) & 0xFFFFFFFFL;
+                    byte[] synAck = PacketUtil.buildTcpPacket(
+                            s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
+                            synAckSeq, s.clientNextSeq, PacketUtil.TCP_SYN | PacketUtil.TCP_ACK,
+                            65535, null, 0, 0);
+                    writeTun(synAck);
+                }
+                return;
             }
             long initSeq = (rnd.nextInt(0x3FFFFFFF) + 10000L) & 0xFFFFFFFFL;
             TcpSession ns = new TcpSession(key, srcIp, srcPort, dstIp, dstPort, pkg, initSeq);
@@ -675,13 +683,25 @@ public final class TunProxyEngine {
         }
 
         if (isFin && !s.finFromClient) {
-            s.finFromClient = true;
-            s.clientNextSeq = (s.clientNextSeq + 1) & 0xFFFFFFFFL;
-            byte[] ackPkt = PacketUtil.buildTcpPacket(
-                    s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
-                    s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, 65535, null, 0, 0);
-            writeTun(ackPkt);
-            postToSelector(() -> handleClientFin(s));
+            // FIN consumes one sequence number and is valid only immediately after
+            // the in-order payload (if any). Never acknowledge an out-of-order FIN.
+            long finSequence = (seq + dataLen) & 0xFFFFFFFFL;
+            if (finSequence == s.clientNextSeq) {
+                s.finFromClient = true;
+                s.clientNextSeq = (s.clientNextSeq + 1) & 0xFFFFFFFFL;
+                byte[] ackPkt = PacketUtil.buildTcpPacket(
+                        s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
+                        s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, 65535, null, 0, 0);
+                writeTun(ackPkt);
+                postToSelector(() -> handleClientFin(s));
+            } else {
+                int eff = resolveEffectiveLimitKBps(s.pkg, false);
+                int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);
+                byte[] ackPkt = PacketUtil.buildTcpPacket(
+                        s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
+                        s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advWin, null, 0, 0);
+                writeTun(ackPkt);
+            }
         }
     }
 

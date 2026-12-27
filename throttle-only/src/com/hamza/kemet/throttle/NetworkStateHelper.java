@@ -57,7 +57,11 @@ public final class NetworkStateHelper {
             Network active = cm.getActiveNetwork();
             if (active != null) {
                 NetworkCapabilities nc = cm.getNetworkCapabilities(active);
-                if (nc != null && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return true;
+                if (nc != null
+                        && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                        && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                        && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                        && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return true;
             }
             Network[] all = cm.getAllNetworks();
             if (all != null) {

@@ -30,7 +30,7 @@ public final class BootReceiver extends BroadcastReceiver {
                 store.sleepingForNoNet = false;
                 store.saveSettingsSync();
                 WakeArmer.attemptWakeFromBackground(context, "BootReceiver", true);
-            } else if (store.autoWakeEnabled) {
+            } else if (store.userWantedVpn) {
                 store.sleepingForNoNet = true;
                 store.saveSettingsSync();
                 WakeArmer.armSleepWatchers(context);

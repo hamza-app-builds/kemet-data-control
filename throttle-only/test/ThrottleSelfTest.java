@@ -1,5 +1,6 @@
 import com.hamza.kemet.throttle.AdBlockList;
 import com.hamza.kemet.throttle.PacketUtil;
+import com.hamza.kemet.throttle.PinHasher;
 import com.hamza.kemet.throttle.TokenBucket;
 import java.util.Collections;
 import java.util.HashSet;
@@ -42,6 +43,17 @@ public final class ThrottleSelfTest {
         long largeElapsed = System.currentTimeMillis() - largeStart;
         check(largeElapsed >= 150 && largeElapsed < 2500,
                 "Large proxy read must wait for sufficient tokens (elapsed=" + largeElapsed + "ms)");
+
+        // PIN hashing: salted PBKDF2, distinct salts, correct verification, and legacy migration.
+        String pinHashA = PinHasher.hash("4826");
+        String pinHashB = PinHasher.hash("4826");
+        check(PinHasher.isCurrent(pinHashA), "New PIN hash must use versioned PBKDF2 format");
+        check(!pinHashA.equals(pinHashB), "PIN hashes must use independent random salts");
+        check(PinHasher.verify("4826", pinHashA), "Correct PIN must verify");
+        check(!PinHasher.verify("4827", pinHashA), "Incorrect PIN must fail");
+        String legacyPin = PinHasher.legacyHashForTest("4826");
+        check(PinHasher.verify("4826", legacyPin), "Legacy SHA-256 PIN must remain verifiable");
+        check(!PinHasher.verify("4827", legacyPin), "Wrong legacy PIN must fail");
 
         // 2) PacketUtil TCP/UDP/IPv4 checksum & DNS tests
         int srcIp = 0x0A6FDE01; // 10.111.222.1

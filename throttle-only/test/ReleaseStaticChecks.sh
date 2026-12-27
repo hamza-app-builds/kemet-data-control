@@ -82,6 +82,13 @@ grep -Fq 'throttleOnWifi = true' "$SRC/RuleStore.java"
 grep -Fq 'throttleOnMobile = true' "$SRC/RuleStore.java"
 grep -Fq 'sp.getBoolean("throttleOnWifi", true)' "$SRC/RuleStore.java"
 grep -Fq 'sp.getBoolean("throttleOnMobile", true)' "$SRC/RuleStore.java"
+# DoH must stay encrypted and must not follow redirects that could downgrade transport.
+grep -Fq 'DoH endpoint must use HTTPS' "$SRC/TunProxyEngine.java"
+grep -Fq 'conn.setInstanceFollowRedirects(false)' "$SRC/TunProxyEngine.java"
+grep -Fq 'DoH response exceeds 2048-byte safety limit' "$SRC/TunProxyEngine.java"
+grep -Fq 'https://1.1.1.1/dns-query' "$SRC/RuleStore.java"
+grep -Fq 'https://94.140.14.14/dns-query' "$SRC/RuleStore.java"
+
 
 grep -Fq -- '--rename-manifest-package "$APP_ID"' "$ROOT/build_apk.sh"
 grep -Fq 'APP_ID="${APP_ID:-com.hamza.araby.saverdata}"' "$ROOT/build_apk.sh"

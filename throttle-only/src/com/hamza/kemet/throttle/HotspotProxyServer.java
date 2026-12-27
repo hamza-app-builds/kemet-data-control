@@ -521,7 +521,15 @@ public final class HotspotProxyServer {
                     } catch (Throwable ignored) {}
                     localHotspotSsid = ssid;
                     localHotspotPass = pass;
-                    if (cb != null) cb.onStarted(ssid, pass);
+                    // LocalOnlyHotspot creates its interface asynchronously. The initial
+                    // start() call may have failed before that interface existed, so retry
+                    // binding only after Android reports the hotspot as started.
+                    final String readySsid = ssid;
+                    final String readyPass = pass;
+                    startProxyWhenHotspotReady(10,
+                            () -> { if (cb != null) cb.onStarted(readySsid, readyPass); },
+                            () -> { if (cb != null) cb.onFailed(
+                                    "الشبكة المحلية اتعملت، لكن تعذر تحديد واجهة الهوت سبوت لبدء البروكسي. جرّب الهوت سبوت العادي أو جهازًا آخر."); });
                 }
 
                 @Override
@@ -540,6 +548,20 @@ public final class HotspotProxyServer {
         } catch (Throwable t) {
             if (cb != null) cb.onFailed("خطأ: " + t.getMessage());
         }
+    }
+
+    private void startProxyWhenHotspotReady(int retriesRemaining, Runnable onReady, Runnable onFailure) {
+        if (isRunning || start()) {
+            if (onReady != null) onReady.run();
+            return;
+        }
+        if (retriesRemaining <= 0) {
+            if (onFailure != null) onFailure.run();
+            return;
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(
+                () -> startProxyWhenHotspotReady(retriesRemaining - 1, onReady, onFailure),
+                500L);
     }
 
     public void stopLocalHotspot() {

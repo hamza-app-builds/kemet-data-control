@@ -581,25 +581,30 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                     renderActiveTab();
                 });
 
-        addTwoButtonRow(swCard,
-                store.autoWakeEnabled ? "🌙 استيقاظ تلقائي: شغال ✅" : "🌙 استيقاظ تلقائي: متوقف ⚪",
-                store.autoWakeEnabled, v -> {
-                    store.autoWakeEnabled = !store.autoWakeEnabled;
-                    store.saveSettingsSync();
-                    if (!store.autoWakeEnabled) WakeArmer.disarmSleepWatchers(this);
-                    renderActiveTab();
-                },
+        TextView wakeInfo = new TextView(this);
+        wakeInfo.setText("🌙 السكون والاستيقاظ تلقائيان: عند انقطاع الواي فاي والداتا معًا تتوقف خدمة الحماية والعداد، وتعود الحماية عند رجوع أي اتصال إنترنت ما دمت لم توقفها يدويًا.");
+        wakeInfo.setTextSize(12f);
+        wakeInfo.setPadding(ThemePalette.dp(this, 4), ThemePalette.dp(this, 8),
+                ThemePalette.dp(this, 4), ThemePalette.dp(this, 8));
+        swCard.addView(wakeInfo, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        Button btnFloatingMeter = UiKit.outlineBtn(this, pal,
                 store.floatingMeterEnabled ? "🫧 العدّاد العائم: شغال ✅" : "🫧 العدّاد العائم: متوقف ⚪",
-                store.floatingMeterEnabled, v -> {
-                    if (!store.floatingMeterEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
-                        onRequestOverlayPerm();
-                        return;
-                    }
-                    store.floatingMeterEnabled = !store.floatingMeterEnabled;
-                    store.saveSettings();
-                    onFloatingMeterChanged();
-                    renderActiveTab();
-                });
+                store.floatingMeterEnabled ? pal.primary : pal.surface2,
+                store.floatingMeterEnabled ? 0xFFFFFFFF : pal.primaryText, pal.primary);
+        btnFloatingMeter.setOnClickListener(v -> {
+            if (!store.floatingMeterEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+                onRequestOverlayPerm();
+                return;
+            }
+            store.floatingMeterEnabled = !store.floatingMeterEnabled;
+            store.saveSettings();
+            onFloatingMeterChanged();
+            renderActiveTab();
+        });
+        swCard.addView(btnFloatingMeter, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ThemePalette.dp(this, 42)));
 
         Button btnKillBg = UiKit.outlineBtn(this, pal, "⏹ إيقاف كل اتصالات الخلفية الآن", pal.redSoft, pal.red, pal.red);
         btnKillBg.setOnClickListener(v -> {

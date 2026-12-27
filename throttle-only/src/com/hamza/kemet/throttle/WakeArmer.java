@@ -145,9 +145,11 @@ public final class WakeArmer {
             disarmSleepWatchers(app);
             return true;
         }
-        if (!store.userWantedVpn || !store.autoWakeEnabled) {
-            DiagLog.log(app, "WAKE_SKIP", source + ": userWanted=" + store.userWantedVpn
-                    + " autoWake=" + store.autoWakeEnabled);
+        // Network lifecycle follows the user's explicit VPN on/off choice.
+        // Auto-wake is not an optional secondary toggle: if the user left protection
+        // enabled, restore it whenever validated internet returns.
+        if (!store.userWantedVpn) {
+            DiagLog.log(app, "WAKE_SKIP", source + ": user disabled protection");
             return false;
         }
 

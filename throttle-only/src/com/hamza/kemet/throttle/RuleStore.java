@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.security.MessageDigest;
+import java.util.concurrent.TimeUnit;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -214,6 +215,8 @@ public final class RuleStore {
     // App lock (Biometric + PIN fallback)
     public volatile String pinHash = "";
     public volatile boolean biometricEnabled = true;
+    private int pinFailedAttempts = 0;
+    private long pinLockUntilMs = 0L;
 
     // Theme & first-launch permissions wizard
     public volatile String themeId = "blue_light";       // blue_light | royal_dark | emerald_light | amoled_black | violet_dark
@@ -316,21 +319,38 @@ public final class RuleStore {
              | (Integer.parseInt(p[3]) & 0xFF);
     }
 
-    public static String hashPin(String pin) {
-        if (pin == null || pin.trim().isEmpty()) return "";
-        try {
-            MessageDigest md = MessageDigest.getInstance("SHA-256");
-            byte[] dig = md.digest(("mahbas_pin_v2:" + pin.trim()).getBytes("UTF-8"));
-            StringBuilder sb = new StringBuilder();
-            for (byte b : dig) sb.append(String.format("%02x", b & 0xFF));
-            return sb.toString();
-        } catch (Exception e) {
-            return String.valueOf(("mahbas_pin_v2:" + pin.trim()).hashCode());
-        }
-    }
+    /** New PIN hashes use PBKDF2; legacy SHA-256 hashes are upgraded after a successful login. */
+    public static String hashPin(String pin) { return PinHasher.hash(pin); }
 
     public boolean hasPinLock() { return pinHash != null && !pinHash.isEmpty(); }
-    public boolean verifyPin(String pin) { return !hasPinLock() || hashPin(pin).equals(pinHash); }
+
+    public synchronized long getPinLockRemainingMs() {
+        return Math.max(0L, pinLockUntilMs - System.currentTimeMillis());
+    }
+
+    public synchronized boolean verifyPin(String pin) {
+        if (!hasPinLock()) return true;
+        long now = System.currentTimeMillis();
+        if (pinLockUntilMs > now) return false;
+
+        boolean valid = PinHasher.verify(pin, pinHash);
+        if (valid) {
+            pinFailedAttempts = 0;
+            pinLockUntilMs = 0L;
+            if (!PinHasher.isCurrent(pinHash)) pinHash = PinHasher.hash(pin);
+            saveSettings();
+            return true;
+        }
+
+        pinFailedAttempts++;
+        if (pinFailedAttempts >= 5) {
+            int tier = pinFailedAttempts >= 10 ? 3 : (pinFailedAttempts >= 8 ? 2 : 1);
+            long lockMs = tier == 1 ? 30_000L : (tier == 2 ? 120_000L : 900_000L);
+            pinLockUntilMs = now + lockMs;
+        }
+        saveSettings();
+        return false;
+    }
 
     public int getDailyBudgetAllowanceMB() {
         if (!monthlyBudgetEnabled || monthlyBudgetGB <= 0) return 0;
@@ -535,6 +555,8 @@ public final class RuleStore {
 
         pinHash = sp.getString("pinHash", "");
         biometricEnabled = sp.getBoolean("biometricEnabled", true);
+        pinFailedAttempts = Math.max(0, sp.getInt("pinFailedAttempts", 0));
+        pinLockUntilMs = Math.max(0L, sp.getLong("pinLockUntilMs", 0L));
         themeId = sp.getString("themeId", "blue_light");
         wizardDone = sp.getBoolean("wizardDone", false);
         wizardStep = Math.max(0, sp.getInt("wizardStep", 0));
@@ -660,6 +682,8 @@ public final class RuleStore {
             .putLong("hotspotUsedBytes", hotspotUsedBytes.get())
             .putString("pinHash", pinHash != null ? pinHash : "")
             .putBoolean("biometricEnabled", biometricEnabled)
+            .putInt("pinFailedAttempts", Math.max(0, pinFailedAttempts))
+            .putLong("pinLockUntilMs", Math.max(0L, pinLockUntilMs))
             .putString("themeId", themeId != null ? themeId : "blue_light")
             .putBoolean("wizardDone", wizardDone)
             .putInt("wizardStep", Math.max(0, wizardStep))

@@ -86,20 +86,29 @@ public final class HotspotProxyServer {
             refreshCap();
             return true;
         }
+        Inet4Address hotspotAddress = findHotspotAddress();
+        if (hotspotAddress == null) {
+            DiagLog.log(ctx, "HOTSPOT_PROXY_ERR",
+                    "Hotspot interface address not identified; refusing to listen on all interfaces");
+            return false;
+        }
         try {
             serverSocket = new ServerSocket();
             serverSocket.setReuseAddress(true);
-            serverSocket.bind(new InetSocketAddress("0.0.0.0", PROXY_PORT));
+            serverSocket.bind(new InetSocketAddress(hotspotAddress, PROXY_PORT));
             isRunning = true;
             refreshCap();
-            acceptThread = new Thread(this::acceptLoop, "MahbasHotspotProxy");
+            acceptThread = new Thread(this::acceptLoop, "3arabyHotspotProxy");
             acceptThread.start();
-            DiagLog.log(ctx, "HOTSPOT_PROXY", "Started HTTP/SOCKS5 proxy on 0.0.0.0:" + PROXY_PORT
+            DiagLog.log(ctx, "HOTSPOT_PROXY", "Started authenticated HTTP/SOCKS5 proxy on "
+                    + hotspotAddress.getHostAddress() + ":" + PROXY_PORT
                     + " cap=" + store.hotspotCapKBps + " KB/s");
             return true;
         } catch (Throwable t) {
             isRunning = false;
-            DiagLog.log(ctx, "HOTSPOT_PROXY_ERR", "Bind failed: " + t.getMessage());
+            try { if (serverSocket != null) serverSocket.close(); } catch (Throwable ignored) {}
+            serverSocket = null;
+            DiagLog.log(ctx, "HOTSPOT_PROXY_ERR", "Bind failed on hotspot interface: " + t.getMessage());
             return false;
         }
     }
@@ -544,31 +553,40 @@ public final class HotspotProxyServer {
         localHotspotPass = "";
     }
 
-    /** Detects the device's likely Hotspot / LAN IPv4 address for easy client proxy setup. */
-    public static String detectHotspotIp() {
-        String best = "";
+    /**
+     * Returns only a high-confidence tethering/SoftAP IPv4 address.
+     * Never guesses a gateway: binding to an unrelated LAN or cellular interface
+     * would expose the proxy beyond the hotspot clients.
+     */
+    private static Inet4Address findHotspotAddress() {
         try {
             Enumeration<NetworkInterface> ifaces = NetworkInterface.getNetworkInterfaces();
-            if (ifaces != null) {
-                for (NetworkInterface nif : Collections.list(ifaces)) {
-                    if (!nif.isUp() || nif.isLoopback()) continue;
-                    String name = nif.getName().toLowerCase(Locale.US);
-                    if (name.startsWith("tun") || name.startsWith("rmnet") || name.startsWith("ccmni")) continue;
-                    for (InetAddress addr : Collections.list(nif.getInetAddresses())) {
-                        if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress()) continue;
-                        String ip = addr.getHostAddress();
-                        if (ip == null) continue;
-                        if (ip.startsWith("192.168.43.") || ip.startsWith("192.168.49.")
-                                || name.contains("ap") || name.contains("swlan") || name.equals("wlan1")) {
-                            return ip;
-                        }
-                        if (ip.startsWith("192.168.") || ip.startsWith("10.") || ip.startsWith("172.")) {
-                            if (best.isEmpty()) best = ip;
-                        }
-                    }
+            if (ifaces == null) return null;
+            for (NetworkInterface nif : Collections.list(ifaces)) {
+                if (!nif.isUp() || nif.isLoopback()) continue;
+                String name = nif.getName().toLowerCase(Locale.US);
+                if (name.startsWith("tun") || name.startsWith("rmnet")
+                        || name.startsWith("ccmni") || name.startsWith("p2p")) continue;
+                boolean hotspotName = name.startsWith("ap") || name.contains("softap")
+                        || name.contains("swlan") || name.equals("wlan1")
+                        || name.contains("tether");
+                for (InetAddress addr : Collections.list(nif.getInetAddresses())) {
+                    if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress()
+                            || !addr.isSiteLocalAddress()) continue;
+                    String ip = addr.getHostAddress();
+                    if (ip == null) continue;
+                    boolean knownHotspotSubnet = ip.startsWith("192.168.43.")
+                            || ip.startsWith("192.168.49.");
+                    if (hotspotName || knownHotspotSubnet) return (Inet4Address) addr;
                 }
             }
         } catch (Throwable ignored) {}
-        return best.isEmpty() ? "192.168.43.1" : best;
+        return null;
+    }
+
+    /** Empty means no confidently identified hotspot interface; callers must not guess. */
+    public static String detectHotspotIp() {
+        Inet4Address address = findHotspotAddress();
+        return address == null ? "" : address.getHostAddress();
     }
 }

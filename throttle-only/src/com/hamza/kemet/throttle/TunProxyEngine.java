@@ -1082,6 +1082,83 @@ public final class TunProxyEngine {
         }
     }
 
+    // Returns -1 when blocked, 0 while waiting for tokens, and 1 when the packet may pass.
+    private int udpQuotaState(UdpSession us, int wireBytes) {
+        if (us.isDns || isWhatsAppExempt(us.pkg)) return 1;
+        int eff = resolveEffectiveLimitKBps(us.pkg, false);
+        if (eff < 0) return -1;
+        TokenBucket global = getMasterGlobalBucket(us.pkg);
+        TokenBucket app = eff > 0 ? getBucketFor(us.pkg, eff) : null;
+        if (global != null && global.availableForRead(wireBytes) < wireBytes) return 0;
+        if (app != null && app.availableForRead(wireBytes) < wireBytes) return 0;
+        return 1;
+    }
+
+    private void consumeUdpQuota(UdpSession us, int wireBytes) {
+        if (us.isDns || isWhatsAppExempt(us.pkg)) return;
+        int eff = resolveEffectiveLimitKBps(us.pkg, false);
+        TokenBucket global = getMasterGlobalBucket(us.pkg);
+        TokenBucket app = eff > 0 ? getBucketFor(us.pkg, eff) : null;
+        if (global != null) global.consume(wireBytes);
+        if (app != null) app.consume(wireBytes);
+    }
+
+    private void drainUdpUpload(UdpSession us) {
+        if (us == null || us.channel == null || !us.channel.isOpen()) return;
+        while (!us.pendingUpload.isEmpty()) {
+            byte[] packet = us.pendingUpload.peekFirst();
+            int wireBytes = packet.length + 28;
+            int state = udpQuotaState(us, wireBytes);
+            if (state < 0) { closeUdpSession(us); return; }
+            if (state == 0) break;
+            try {
+                int sent = us.channel.write(ByteBuffer.wrap(packet));
+                if (sent <= 0) {
+                    if (us.selKey != null && us.selKey.isValid())
+                        us.selKey.interestOps(us.selKey.interestOps() | SelectionKey.OP_WRITE);
+                    return;
+                }
+                us.pendingUpload.removeFirst();
+                us.pendingUploadBytes -= packet.length;
+                consumeUdpQuota(us, wireBytes);
+                recordTraffic(us.pkg, wireBytes);
+                us.lastActivityMs = System.currentTimeMillis();
+            } catch (IOException e) {
+                closeUdpSession(us);
+                return;
+            }
+        }
+        if (us.selKey != null && us.selKey.isValid())
+            us.selKey.interestOps(us.selKey.interestOps() & ~SelectionKey.OP_WRITE);
+    }
+
+    private void drainUdpDownload(UdpSession us) {
+        if (us == null || us.pendingDownload.isEmpty()) return;
+        while (!us.pendingDownload.isEmpty()) {
+            byte[] packet = us.pendingDownload.peekFirst();
+            int wireBytes = packet.length + 28;
+            int state = udpQuotaState(us, wireBytes);
+            if (state < 0) { closeUdpSession(us); return; }
+            if (state == 0) break;
+            us.pendingDownload.removeFirst();
+            us.pendingDownloadBytes -= packet.length;
+            byte[] tunPacket = PacketUtil.buildUdpPacket(
+                    us.remoteIp, us.remotePort, us.clientIp, us.clientPort,
+                    packet, 0, packet.length);
+            writeTun(tunPacket);
+            consumeUdpQuota(us, wireBytes);
+            recordTraffic(us.pkg, wireBytes);
+            us.lastActivityMs = System.currentTimeMillis();
+        }
+    }
+
+    private void drainAllUdpQueues() {
+        for (UdpSession us : new ArrayList<>(udpSessions.values())) {
+            drainUdpUpload(us);
+            drainUdpDownload(us);
+        }
+    }
+
     private void closeTcpSession(TcpSession s, boolean sendRst) {
         if (s == null || s.closed) return;
         s.closed = true;

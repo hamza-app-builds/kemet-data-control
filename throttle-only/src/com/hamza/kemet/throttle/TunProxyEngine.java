@@ -770,7 +770,12 @@ public final class TunProxyEngine {
         HttpURLConnection conn = null;
         try {
             URL url = new URL(store.getDohEndpointUrl());
+            // DNS-over-HTTPS must never downgrade to cleartext, including redirects.
+            if (!"https".equalsIgnoreCase(url.getProtocol())) {
+                throw new IOException("DoH endpoint must use HTTPS");
+            }
             conn = (HttpURLConnection) url.openConnection();
+            conn.setInstanceFollowRedirects(false);
             conn.setRequestMethod("POST");
             conn.setConnectTimeout(2200);
             conn.setReadTimeout(2200);
@@ -783,7 +788,13 @@ public final class TunProxyEngine {
                 byte[] tmp = new byte[1024];
                 try (InputStream is = conn.getInputStream()) {
                     int r;
-                    while ((r = is.read(tmp)) > 0 && baos.size() < 2048) baos.write(tmp, 0, r);
+                    while ((r = is.read(tmp)) != -1) {
+                        if (r == 0) continue;
+                        if (baos.size() + r > 2048) {
+                            throw new IOException("DoH response exceeds 2048-byte safety limit");
+                        }
+                        baos.write(tmp, 0, r);
+                    }
                 }
                 byte[] resp = baos.toByteArray();
                 if (resp.length >= 12) {

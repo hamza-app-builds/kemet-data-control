@@ -24,8 +24,11 @@ import java.util.Enumeration;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Built-in Throttled HTTP (plain + HTTPS CONNECT) & SOCKS5 Proxy Server on port 8899
@@ -37,6 +40,8 @@ import java.util.concurrent.Executors;
  */
 public final class HotspotProxyServer {
     public static final int PROXY_PORT = 8899;
+    private static final int MAX_CLIENTS = 8;
+    private static final int MAX_QUEUED_CLIENTS = 8;
 
     public static volatile boolean isRunning = false;
     public static volatile int activeClients = 0;
@@ -47,7 +52,12 @@ public final class HotspotProxyServer {
     private final RuleStore store;
     private final TokenBucket sharedBucket;
     private final Set<Socket> openSockets = ConcurrentHashMap.newKeySet();
-    private final ExecutorService workers = Executors.newCachedThreadPool();
+    private final AtomicInteger clientCount = new AtomicInteger(0);
+    // A bounded pool prevents unauthenticated LAN clients from creating unbounded threads.
+    private final ExecutorService workers = new ThreadPoolExecutor(
+            MAX_CLIENTS, MAX_CLIENTS, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<Runnable>(MAX_QUEUED_CLIENTS),
+            new ThreadPoolExecutor.AbortPolicy());
 
     private ServerSocket serverSocket;
     private Thread acceptThread;
@@ -95,6 +105,7 @@ public final class HotspotProxyServer {
             try { s.close(); } catch (Throwable ignored) {}
         }
         openSockets.clear();
+        clientCount.set(0);
         activeClients = 0;
         stopLocalHotspot();
         DiagLog.log(ctx, "HOTSPOT_PROXY", "Stopped proxy server");
@@ -135,9 +146,23 @@ public final class HotspotProxyServer {
                     try { client.close(); } catch (Throwable ignored) {}
                     break;
                 }
+                int clients = clientCount.incrementAndGet();
+                if (clients > MAX_CLIENTS) {
+                    clientCount.decrementAndGet();
+                    try { client.close(); } catch (Throwable ignored) {}
+                    continue;
+                }
+                activeClients = clients;
                 client.setSoTimeout(30_000);
                 client.setTcpNoDelay(true);
-                workers.execute(() -> handleClient(client));
+                openSockets.add(client);
+                try {
+                    workers.execute(() -> handleClient(client));
+                } catch (java.util.concurrent.RejectedExecutionException rejected) {
+                    openSockets.remove(client);
+                    activeClients = clientCount.updateAndGet(v -> Math.max(0, v - 1));
+                    try { client.close(); } catch (Throwable ignored) {}
+                }
             } catch (IOException e) {
                 if (!isRunning) break;
             } catch (Throwable ignored) {}
@@ -145,8 +170,6 @@ public final class HotspotProxyServer {
     }
 
     private void handleClient(Socket client) {
-        openSockets.add(client);
-        activeClients = openSockets.size();
         try {
             int cap = effectiveHotspotCapKBps();
             if (cap < 0) {
@@ -170,7 +193,7 @@ public final class HotspotProxyServer {
         } catch (Throwable ignored) {
         } finally {
             openSockets.remove(client);
-            activeClients = openSockets.size();
+            activeClients = clientCount.updateAndGet(v -> Math.max(0, v - 1));
             try { client.close(); } catch (Throwable ignored) {}
         }
     }

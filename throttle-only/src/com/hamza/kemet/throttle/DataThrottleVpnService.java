@@ -975,7 +975,9 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                     String cached = uidPkgCache.get(uid);
                     if (cached != null) return cached;
                     String[] pkgs = pm.getPackagesForUid(uid);
-                    if (pkgs != null && pkgs.length > 0) {
+                    // Shared UIDs cannot be attributed to one package reliably.
+                    // Return unknown instead of charging the first package returned.
+                    if (pkgs != null && pkgs.length == 1 && pkgs[0] != null && !pkgs[0].isEmpty()) {
                         uidPkgCache.put(uid, pkgs[0]);
                         return pkgs[0];
                     }

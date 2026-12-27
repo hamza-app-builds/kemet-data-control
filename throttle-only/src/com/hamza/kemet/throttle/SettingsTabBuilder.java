@@ -559,7 +559,7 @@ public final class SettingsTabBuilder {
             }
         });
         Button btnRotateProxy = UiKit.outlineBtn(act, pal, "تغيير كلمة المرور",
-                pal.surface2, pal.danger, pal.primaryText);
+                pal.surface2, pal.red, pal.primaryText);
         btnRotateProxy.setOnClickListener(v -> {
             store.rotateHotspotProxyToken();
             tvProxyAuth.setText("🔐 تسجيل الدخول مطلوب\nاسم المستخدم: mahbas\nكلمة المرور: "

@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -208,6 +209,7 @@ public final class RuleStore {
     // Hotspot Guard (Path A: Shizuku tc + Path B: HTTP/SOCKS5 Proxy :8899)
     public volatile boolean hotspotGuardEnabled = false;
     public volatile int hotspotCapKBps = 200;
+    public volatile String hotspotProxyToken = "";
     public volatile double hotspotQuotaGB = 0.0;         // 0 = unlimited
     public volatile String hotspotQuotaAction = HOTSPOT_ACTION_THROTTLE32; // block | throttle32
 
@@ -452,6 +454,32 @@ public final class RuleStore {
     }
 
     // Hotspot quota helpers
+
+    private static boolean isValidProxyToken(String token) {
+        if (token == null || token.length() != 64) return false;
+        for (int i = 0; i < token.length(); i++) {
+            char c = token.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+        }
+        return true;
+    }
+
+    /** Per-installation random credential for the hotspot proxy. */
+    public synchronized String getHotspotProxyToken() {
+        if (!isValidProxyToken(hotspotProxyToken)) return rotateHotspotProxyToken();
+        return hotspotProxyToken;
+    }
+
+    public synchronized String rotateHotspotProxyToken() {
+        byte[] random = new byte[32];
+        new SecureRandom().nextBytes(random);
+        StringBuilder out = new StringBuilder(64);
+        for (byte b : random) out.append(String.format(Locale.US, "%02x", b & 0xff));
+        hotspotProxyToken = out.toString();
+        saveSettings();
+        return hotspotProxyToken;
+    }
+
     public long getHotspotUsedBytes() { return hotspotUsedBytes.get(); }
     public void addHotspotUsedBytes(long bytes) {
         if (bytes > 0) hotspotUsedBytes.addAndGet(bytes);
@@ -565,6 +593,7 @@ public final class RuleStore {
         hotspotQuotaGB = Double.longBitsToDouble(sp.getLong("hotspotQuotaGB_bits", Double.doubleToLongBits(0.0)));
         hotspotQuotaAction = sp.getString("hotspotQuotaAction", HOTSPOT_ACTION_THROTTLE32);
         hotspotUsedBytes.set(Math.max(0L, sp.getLong("hotspotUsedBytes", 0L)));
+        hotspotProxyToken = sp.getString("hotspotProxyToken", "");
 
         pinHash = sp.getString("pinHash", "");
         biometricEnabled = sp.getBoolean("biometricEnabled", true);
@@ -693,6 +722,7 @@ public final class RuleStore {
             .putLong("hotspotQuotaGB_bits", Double.doubleToLongBits(Math.max(0.0, hotspotQuotaGB)))
             .putString("hotspotQuotaAction", hotspotQuotaAction != null ? hotspotQuotaAction : HOTSPOT_ACTION_THROTTLE32)
             .putLong("hotspotUsedBytes", hotspotUsedBytes.get())
+            .putString("hotspotProxyToken", hotspotProxyToken != null ? hotspotProxyToken : "")
             .putString("pinHash", pinHash != null ? pinHash : "")
             .putBoolean("biometricEnabled", biometricEnabled)
             .putInt("pinFailedAttempts", Math.max(0, pinFailedAttempts))

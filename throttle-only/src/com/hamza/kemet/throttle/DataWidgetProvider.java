@@ -31,38 +31,6 @@ public final class DataWidgetProvider extends AppWidgetProvider {
         }
     }
 
-    @Override
-    public void onReceive(Context context, Intent intent) {
-        super.onReceive(context, intent);
-        if (intent != null && ACTION_WIDGET_TOGGLE.equals(intent.getAction())) {
-            if (DataThrottleVpnService.isRunning) {
-                Intent stop = new Intent(context, DataThrottleVpnService.class)
-                        .setAction(DataThrottleVpnService.ACTION_STOP);
-                try { context.startService(stop); } catch (Throwable ignored) {}
-            } else {
-                Intent prep = VpnService.prepare(context);
-                if (prep == null) {
-                    Intent start = new Intent(context, DataThrottleVpnService.class)
-                            .setAction(DataThrottleVpnService.ACTION_START);
-                    try {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(start);
-                        else context.startService(start);
-                    } catch (Throwable t) {
-                        Intent tr = new Intent(context, WakeTrampolineActivity.class)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        context.startActivity(tr);
-                    }
-                } else {
-                    Intent main = new Intent(context, MainActivity.class)
-                            .putExtra("request_vpn_now", true)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    context.startActivity(main);
-                }
-            }
-            updateAllWidgets(context);
-        }
-    }
-
     public static void updateAllWidgets(Context context) {
         try {
             AppWidgetManager mgr = AppWidgetManager.getInstance(context);
@@ -99,7 +67,7 @@ public final class DataWidgetProvider extends AppWidgetProvider {
                 rv.setTextViewText(R.id.widget_sub, "متوقف — اضغط للتشغيل");
             }
 
-            Intent toggleIntent = new Intent(context, DataWidgetProvider.class).setAction(ACTION_WIDGET_TOGGLE);
+            Intent toggleIntent = new Intent(context, WidgetToggleReceiver.class).setAction(ACTION_WIDGET_TOGGLE);
             PendingIntent togglePi = PendingIntent.getBroadcast(context, 7101, toggleIntent,
                     PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
             rv.setOnClickPendingIntent(R.id.widget_toggle_btn, togglePi);

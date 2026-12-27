@@ -40,7 +40,7 @@ public final class NetworkWakeReceiver extends BroadcastReceiver {
                         + " running=" + DataThrottleVpnService.isRunning
                         + " nets=" + NetworkStateHelper.describeNetworks(app));
 
-                if (!store.autoWakeEnabled || !store.userWantedVpn || DataThrottleVpnService.isRunning) {
+                if (!store.userWantedVpn || DataThrottleVpnService.isRunning) {
                     return;
                 }
 

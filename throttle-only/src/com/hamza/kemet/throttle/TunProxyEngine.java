@@ -808,6 +808,7 @@ public final class TunProxyEngine {
                     selectTimeout = Math.max(5L, Math.min(80L, delta));
                 }
                 drainAllUdpQueues();
+                if (hasPendingUdpQueues()) selectTimeout = Math.min(selectTimeout, 100L);
 
                 int ready = selector.select(selectTimeout);
                 if (ready > 0) {
@@ -1056,7 +1057,6 @@ public final class TunProxyEngine {
             if (n <= 0) return;
             us.lastActivityMs = System.currentTimeMillis();
 
-            int wireLen = n + 28;
             if (us.isDns && us.dnsDomain != null && n >= 12 && n <= 512) {
                 int rcode = readBuf.array()[3] & 0x0F;
                 if (rcode == 0) {
@@ -1167,6 +1167,13 @@ public final class TunProxyEngine {
             drainUdpUpload(us);
             drainUdpDownload(us);
         }
+    }
+
+    private boolean hasPendingUdpQueues() {
+        for (UdpSession us : udpSessions.values()) {
+            if (!us.pendingUpload.isEmpty() || !us.pendingDownload.isEmpty()) return true;
+        }
+        return false;
     }
 
     private void closeTcpSession(TcpSession s, boolean sendRst) {

@@ -431,7 +431,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         store.saveSettingsSync();
         WakeArmer.disarmSleepWatchers(this);
 
-        // If user starts while both Wi-Fi and Data are OFF and auto-wake is enabled -> sleep immediately & arm wake!
+        // If no network has validated internet, sleep and arm the automatic wake watchers.
         if (!NetworkStateHelper.hasRealInternet(this)) {
             DiagLog.log(this, "SVC_SLEEP_INIT", "Started with no internet -> arming auto-wake and sleeping cleanly");
             enterFullSleepForNoInternet();

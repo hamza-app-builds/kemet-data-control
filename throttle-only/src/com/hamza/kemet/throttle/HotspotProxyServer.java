@@ -441,7 +441,7 @@ public final class HotspotProxyServer {
         try {
             String body = "Proxy authentication required";
             String response = "HTTP/1.1 407 Proxy Authentication Required\r\n"
-                    + "Proxy-Authenticate: Basic realm=\\"3araby Hotspot Proxy\\"\r\n"
+                    + "Proxy-Authenticate: Basic realm=\"3araby Hotspot Proxy\"\r\n"
                     + "Content-Type: text/plain\r\nContent-Length: " + body.length()
                     + "\r\nConnection: close\r\n\r\n" + body;
             out.write(response.getBytes(StandardCharsets.US_ASCII));

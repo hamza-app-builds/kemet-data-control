@@ -60,6 +60,7 @@ public final class SettingsTabBuilder {
         sv.addView(root);
 
         addThemesCard(act, root, store, pal, actions);
+        addCompatibilityNotice(act, root, pal);
         addNetworksAndWhatsAppCard(act, root, store, pal, actions);
         addAutoWakeAndNotifCard(act, root, store, pal, actions);
         addFloatingMeterCard(act, root, store, pal, actions);
@@ -71,6 +72,16 @@ public final class SettingsTabBuilder {
         addDiagnosticsAndResetCard(act, root, store, pal, actions);
 
         return sv;
+    }
+
+    private static void addCompatibilityNotice(Activity act, LinearLayout root, ThemePalette pal) {
+        LinearLayout card = UiKit.card(act, pal);
+        card.addView(UiKit.cardTitle(act, pal, "⚠️ ملاحظات التوافق المهمة"));
+        card.addView(UiKit.mutedText(act, pal,
+                "• تحديد التطبيق المالك لكل اتصال يعتمد على Android 10 أو أحدث. على Android 7–9، أو عند استخدام UID مشترك، الاتصالات غير المعروفة تُعامل بسياسة السرعة العامة ولا تُنسب لتطبيق بعينه.\n"
+                + "• معالجة IPv6 الكاملة غير متاحة بعد. يظل مسار IPv6 داخل الـVPN لمنع تسربه خارج الحماية، لكن الاتصالات المعتمدة على IPv6 قد لا تعمل حتى تكتمل المعالجة.\n"
+                + "• لا تعتبر هذه النسخة اجتازت اختبار تشغيل شاملًا قبل نجاح بناء CI واختبارها على أجهزة فعلية."));
+        root.addView(card);
     }
 
     /* ==================== 1B) WI-FI & MOBILE THROTTLING + WHATSAPP INDEPENDENT SPEED ==================== */

@@ -571,8 +571,10 @@ public final class TunProxyEngine {
         }
 
         if (isSyn && (flags & PacketUtil.TCP_ACK) == 0) {
+            // Do not attribute an unidentified socket to the foreground app.
+            // Unknown ownership receives global policy only; per-app policy is skipped.
             String rawPkg = host.resolvePackageForConnection(PacketUtil.PROTO_TCP, srcIp, srcPort, dstIp, dstPort);
-            String pkg = (rawPkg != null && !rawPkg.isEmpty()) ? rawPkg : (host.isScreenOn() ? host.getForegroundPackage() : "");
+            String pkg = (rawPkg != null) ? rawPkg : "";
             int limit = resolveEffectiveLimitKBps(pkg, true);
             if (store.liveFirewallLogEnabled) {
                 String act = limit < 0 ? "BLOCKED" : (limit > 0 ? "THROTTLED" : "ALLOWED");
@@ -711,7 +713,8 @@ public final class TunProxyEngine {
             }
         }
 
-        String effPkg = (pkg != null && !pkg.isEmpty()) ? pkg : (host.isScreenOn() ? host.getForegroundPackage() : "");
+        // Unknown UDP ownership must not inherit the foreground app's identity.
+        String effPkg = (pkg != null) ? pkg : "";
         int limit = resolveEffectiveLimitKBps(effPkg, true);
         if (limit < 0) return;
 

@@ -49,6 +49,7 @@ javac -encoding UTF-8 -source 11 -target 11 \
   -cp "$PLATFORM:$BUILD/obj" \
   -d "$BUILD/test-obj" "$ROOT/test/ThrottleSelfTest.java"
 java -cp "$BUILD/test-obj:$BUILD/obj:$PLATFORM" ThrottleSelfTest
+bash "$ROOT/test/ReleaseStaticChecks.sh"
 
 echo "3) Converting classes to DEX with d8..."
 find "$BUILD/obj" -name "*.class" -print0 | \

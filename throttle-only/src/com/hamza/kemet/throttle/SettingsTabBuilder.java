@@ -516,6 +516,40 @@ public final class SettingsTabBuilder {
         tvProxyInfo.setPadding(0, ThemePalette.dp(act, 4), 0, ThemePalette.dp(act, 6));
         card.addView(tvProxyInfo);
 
+        TextView tvProxyAuth = UiKit.mutedText(act, pal,
+                "🔐 تسجيل الدخول مطلوب للبروكسي\\nاسم المستخدم: mahbas\\nكلمة المرور: " + store.getHotspotProxyToken()
+                + "\\nأدخل البيانات دي في إعدادات البروكسي بالجهاز المتصل.");
+        tvProxyAuth.setTextColor(pal.text);
+        tvProxyAuth.setTextIsSelectable(true);
+        tvProxyAuth.setPadding(0, ThemePalette.dp(act, 4), 0, ThemePalette.dp(act, 8));
+        card.addView(tvProxyAuth);
+
+        LinearLayout proxyAuthButtons = new LinearLayout(act);
+        proxyAuthButtons.setOrientation(LinearLayout.HORIZONTAL);
+        Button btnCopyProxy = UiKit.outlineBtn(act, pal, "نسخ بيانات البروكسي",
+                pal.surface2, pal.primary, pal.primaryText);
+        btnCopyProxy.setOnClickListener(v -> {
+            String data = "3araby Proxy\\nHost: " + HotspotProxyServer.detectHotspotIp()
+                    + "\\nPort: " + HotspotProxyServer.PROXY_PORT
+                    + "\\nUsername: mahbas\\nPassword: " + store.getHotspotProxyToken();
+            ClipboardManager clipboard = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(ClipData.newPlainText("3araby Proxy Credentials", data));
+                Toast.makeText(act, "تم نسخ بيانات البروكسي", Toast.LENGTH_SHORT).show();
+            }
+        });
+        Button btnRotateProxy = UiKit.outlineBtn(act, pal, "تغيير كلمة المرور",
+                pal.surface2, pal.danger, pal.primaryText);
+        btnRotateProxy.setOnClickListener(v -> {
+            store.rotateHotspotProxyToken();
+            tvProxyAuth.setText("🔐 تسجيل الدخول مطلوب\\nاسم المستخدم: mahbas\\nكلمة المرور: "
+                    + store.getHotspotProxyToken() + "\\nتم تغيير كلمة المرور؛ حدّثها على الأجهزة المتصلة.");
+            Toast.makeText(act, "تم تغيير كلمة مرور البروكسي", Toast.LENGTH_SHORT).show();
+        });
+        proxyAuthButtons.addView(btnCopyProxy, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        proxyAuthButtons.addView(btnRotateProxy, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(proxyAuthButtons);
+
         LinearLayout hsBtnRow = new LinearLayout(act);
         hsBtnRow.setOrientation(LinearLayout.HORIZONTAL);
         Button btnLocalHs = UiKit.outlineBtn(act, pal,

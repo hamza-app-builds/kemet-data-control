@@ -43,6 +43,13 @@ echo "2) Compiling pure-Java sources against Android 35..."
 find "$ROOT/src" "$BUILD/gen" -name "*.java" -print0 | \
   xargs -0 javac -encoding UTF-8 -source 11 -target 11 -cp "$PLATFORM" -d "$BUILD/obj"
 
+echo "2b) Running JVM regression tests..."
+mkdir -p "$BUILD/test-obj"
+javac -encoding UTF-8 -source 11 -target 11 \
+  -cp "$PLATFORM:$BUILD/obj" \
+  -d "$BUILD/test-obj" "$ROOT/test/ThrottleSelfTest.java"
+java -cp "$BUILD/test-obj:$BUILD/obj:$PLATFORM" ThrottleSelfTest
+
 echo "3) Converting classes to DEX with d8..."
 find "$BUILD/obj" -name "*.class" -print0 | \
   xargs -0 "$BT/d8" --release --min-api 24 --lib "$PLATFORM" --output "$BUILD/dex"

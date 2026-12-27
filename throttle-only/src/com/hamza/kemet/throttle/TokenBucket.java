@@ -89,23 +89,32 @@ public final class TokenBucket {
         }
     }
 
-    /** Blocking acquire helper for Hotspot HTTP/SOCKS5 proxy threads. */
+    /**
+     * Blocking acquire helper for Hotspot HTTP/SOCKS5 proxy threads.
+     * Reserves every byte before forwarding it; large reads are split into
+     * burst-sized chunks so a partial token balance can never authorize an
+     * oversized write.
+     */
     public void acquireBlocking(int bytes) throws InterruptedException {
         if (bytes <= 0) return;
-        while (true) {
-            long waitMs;
+        int remaining = bytes;
+        while (remaining > 0) {
+            long waitMs = 0L;
             synchronized (this) {
                 if (rateBytesPerSec <= 0) {
-                    consume(bytes);
+                    consume(remaining);
                     return;
                 }
                 refillLocked(System.nanoTime());
-                if (tokens >= bytes || tokens >= maxBurstBytes * 0.5) {
-                    consume(bytes);
-                    return;
+                int chunk = (int) Math.min((long) remaining, Math.max(1L, (long) maxBurstBytes));
+                if (tokens >= chunk) {
+                    consume(chunk);
+                    remaining -= chunk;
+                    continue;
                 }
-                double deficit = Math.min(bytes, maxBurstBytes) - tokens;
-                waitMs = Math.max(5L, Math.min(250L, (long) Math.ceil((deficit / (double) rateBytesPerSec) * 1000.0)));
+                double deficit = chunk - tokens;
+                waitMs = Math.max(1L, Math.min(250L,
+                        (long) Math.ceil((deficit / (double) rateBytesPerSec) * 1000.0)));
             }
             Thread.sleep(waitMs);
         }

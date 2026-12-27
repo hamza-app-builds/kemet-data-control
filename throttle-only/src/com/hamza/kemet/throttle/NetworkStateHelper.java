@@ -93,6 +93,7 @@ public final class NetworkStateHelper {
                     NetworkCapabilities nc = cm.getNetworkCapabilities(n);
                     if (nc == null) continue;
                     if (!nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue;
+                    if (!nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) continue;
                     if (!nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) continue;
                     if (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) wifi = true;
                     if (nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) cell = true;

@@ -172,6 +172,14 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         }
     };
 
+    private void updateNoInternetSleepTimer() {
+        if (!isRunning || store == null) return;
+        handler.removeCallbacks(sleepDebounceTask);
+        if (!NetworkStateHelper.hasRealInternet(this)) {
+            handler.postDelayed(sleepDebounceTask, 3500L);
+        }
+    }
+
     private final ConnectivityManager.NetworkCallback realNetCallback = new ConnectivityManager.NetworkCallback() {
         @Override
         public void onAvailable(Network network) {

@@ -58,6 +58,9 @@ public final class TunProxyEngine {
     private static final long UDP_IDLE_MS = 35_000L;
     private static final int MAX_UDP_QUEUE_PACKETS = 64;
     private static final int MAX_UDP_QUEUE_BYTES = 256 * 1024;
+    // Bound per-flow TCP upload memory; a full queue leaves the TCP ACK point unchanged.
+    private static final int MAX_TCP_UPLOAD_QUEUE_PACKETS = 128;
+    private static final int MAX_TCP_UPLOAD_QUEUE_BYTES = 256 * 1024;
 
     private final VpnService vpn;
     private final ParcelFileDescriptor tunFd;
@@ -121,6 +124,7 @@ public final class TunProxyEngine {
         boolean readPaused = false;
         long lastActivityMs = System.currentTimeMillis();
         final ConcurrentLinkedQueue<ByteBuffer> pendingUpload = new ConcurrentLinkedQueue<>();
+        int pendingUploadBytes = 0;
 
         TcpSession(String key, int cIp, int cPort, int rIp, int rPort, String pkg, long initServerSeq) {
             this.key = key;
@@ -618,8 +622,27 @@ public final class TunProxyEngine {
             if (diff == 0) {
                 byte[] copy = new byte[dataLen];
                 System.arraycopy(pkt, dataOff, copy, 0, dataLen);
-                s.clientNextSeq = (s.clientNextSeq + dataLen) & 0xFFFFFFFFL;
-                s.pendingUpload.add(ByteBuffer.wrap(copy));
+                boolean queued = false;
+                synchronized (s.pendingUpload) {
+                    if (s.pendingUpload.size() < MAX_TCP_UPLOAD_QUEUE_PACKETS
+                            && s.pendingUploadBytes + dataLen <= MAX_TCP_UPLOAD_QUEUE_BYTES) {
+                        s.pendingUpload.add(ByteBuffer.wrap(copy));
+                        s.pendingUploadBytes += dataLen;
+                        s.clientNextSeq = (s.clientNextSeq + dataLen) & 0xFFFFFFFFL;
+                        queued = true;
+                    }
+                }
+                if (!queued) {
+                    // Do not advance ACK state when the bounded userspace queue is full.
+                    // The peer can retransmit this segment after queued bytes drain.
+                    int eff = resolveEffectiveLimitKBps(s.pkg, false);
+                    int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);
+                    byte[] backpressureAck = PacketUtil.buildTcpPacket(
+                            s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
+                            s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advWin, null, 0, 0);
+                    writeTun(backpressureAck);
+                    return;
+                }
                 int wireLen = wireBytesTcp(dataLen);
                 recordTraffic(s.pkg, wireLen);
                 int eff = resolveEffectiveLimitKBps(s.pkg, false);
@@ -917,11 +940,14 @@ public final class TunProxyEngine {
     private void flushTcpUpload(TcpSession s) {
         if (s.closed || !s.connected || s.channel == null) return;
         try {
-            while (!s.pendingUpload.isEmpty()) {
-                ByteBuffer bb = s.pendingUpload.peek();
-                s.channel.write(bb);
-                if (bb.hasRemaining()) return;
-                s.pendingUpload.poll();
+            synchronized (s.pendingUpload) {
+                while (!s.pendingUpload.isEmpty()) {
+                    ByteBuffer bb = s.pendingUpload.peek();
+                    s.channel.write(bb);
+                    if (bb.hasRemaining()) return;
+                    s.pendingUpload.poll();
+                    s.pendingUploadBytes = Math.max(0, s.pendingUploadBytes - bb.capacity());
+                }
             }
             if (s.selKey != null && s.selKey.isValid()) {
                 s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_WRITE);

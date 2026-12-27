@@ -23,7 +23,7 @@ public final class NetworkWakeJobService extends JobService {
                         + " running=" + DataThrottleVpnService.isRunning
                         + " nets=" + NetworkStateHelper.describeNetworks(this));
 
-                if (store.autoWakeEnabled && store.userWantedVpn && !DataThrottleVpnService.isRunning) {
+                if (store.userWantedVpn && !DataThrottleVpnService.isRunning) {
                     if (NetworkStateHelper.hasRealInternet(this)) {
                         WakeArmer.attemptWakeFromBackground(this, "L2_Job#" + jobId, false);
                     }

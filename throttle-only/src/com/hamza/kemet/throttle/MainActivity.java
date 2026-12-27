@@ -550,22 +550,6 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                 "اختيار النطاق يحدد الشبكة التي يطبق عليها التحكم؛ الشبكة الأخرى تظل دون تحديد سرعة، مع استمرار قواعد الحظر والتجميد اليدوية."));
 
         addTwoButtonRow(swCard,
-                store.throttleOnWifi ? "📶 تحديد الواي فاي: شغال ✅" : "📶 تحديد الواي فاي: مغلق ⚪",
-                store.throttleOnWifi, v -> {
-                    store.throttleOnWifi = !store.throttleOnWifi;
-                    store.saveSettings();
-                    onSettingsChanged(false);
-                    renderActiveTab();
-                },
-                store.throttleOnMobile ? "📡 تحديد الداتا: شغال ✅" : "📡 تحديد الداتا: مغلق ⚪",
-                store.throttleOnMobile, v -> {
-                    store.throttleOnMobile = !store.throttleOnMobile;
-                    store.saveSettings();
-                    onSettingsChanged(false);
-                    renderActiveTab();
-                });
-
-        addTwoButtonRow(swCard,
                 store.strictBackgroundLock ? "🔒 قفل الخلفية (واتساب فقط مستثنى): شغال ✅" : "🔒 قفل الخلفية (واتساب فقط مستثنى): متوقف ⚪",
                 store.strictBackgroundLock, v -> {
                     store.strictBackgroundLock = !store.strictBackgroundLock;

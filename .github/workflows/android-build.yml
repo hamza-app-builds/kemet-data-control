@@ -2,8 +2,7 @@ name: 3araby Android build and regression tests
 
 on:
   push:
-    branches:
-      - "repair/**"
+    branches: ["repair/**"]
   workflow_dispatch:
 
 permissions:
@@ -26,21 +25,14 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Locate Android SDK manager
-        id: sdk
+      - name: Install Android platform and build tools
         run: |
           SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
           test -x "$SDKMANAGER"
-          echo "sdkmanager=$SDKMANAGER" >> "$GITHUB_OUTPUT"
-
-      - name: Accept Android SDK licenses
-        run: |
           set +o pipefail
-          yes | "${{ steps.sdk.outputs.sdkmanager }}" --licenses
+          yes | "$SDKMANAGER" --licenses
           set -o pipefail
-
-      - name: Install Android platform and build tools
-        run: "${{ steps.sdk.outputs.sdkmanager }}" --install "platforms;android-35" "build-tools;35.0.0"
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Create temporary CI-only signing key
         run: |

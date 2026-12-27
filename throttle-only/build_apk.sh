@@ -14,6 +14,7 @@ OUT_APK="$ROOT/downloads/mahbas-eldata-v2.2.apk"
 
 : "${KEYSTORE_PASSWORD:?Set KEYSTORE_PASSWORD in the build environment}"
 KEY_PASSWORD="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+export KEYSTORE_PASSWORD KEY_PASSWORD
 
 if [ ! -f "$KEYSTORE" ]; then
   echo "ERROR: Signing keystore not found at KEYSTORE_PATH." >&2

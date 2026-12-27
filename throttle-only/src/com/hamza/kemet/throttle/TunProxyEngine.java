@@ -148,10 +148,8 @@ public final class TunProxyEngine {
         volatile String dnsDomain;
         DatagramChannel channel;
         SelectionKey selKey;
-        final ArrayDeque<byte[]> pendingUpload = new ArrayDeque<>();
-        final ArrayDeque<byte[]> pendingDownload = new ArrayDeque<>();
-        int pendingUploadBytes = 0;
-        int pendingDownloadBytes = 0;
+        final BoundedPacketQueue pendingUpload = new BoundedPacketQueue(MAX_UDP_QUEUE_PACKETS, MAX_UDP_QUEUE_BYTES);
+        final BoundedPacketQueue pendingDownload = new BoundedPacketQueue(MAX_UDP_QUEUE_PACKETS, MAX_UDP_QUEUE_BYTES);
         long lastActivityMs = System.currentTimeMillis();
 
         UdpSession(String key, int cIp, int cPort, int rIp, int rPort, String pkg, boolean isDns, String dnsDomain) {
@@ -1082,13 +1080,10 @@ public final class TunProxyEngine {
                 us.dnsDomain = dnsDomain;
             }
             us.lastActivityMs = System.currentTimeMillis();
-            if (us.pendingUpload.size() >= MAX_UDP_QUEUE_PACKETS
-                    || us.pendingUploadBytes + payload.length > MAX_UDP_QUEUE_BYTES) {
+            if (!us.pendingUpload.offer(payload)) {
                 // Bounded backpressure: discard only when the per-flow safety queue is full.
                 return;
             }
-            us.pendingUpload.addLast(payload);
-            us.pendingUploadBytes += payload.length;
             drainUdpUpload(us);
         } catch (Throwable ignored) {}
     }
@@ -1115,15 +1110,12 @@ public final class TunProxyEngine {
             }
             byte[] payload = new byte[n];
             System.arraycopy(readBuf.array(), 0, payload, 0, n);
-            if (us.pendingDownload.size() >= MAX_UDP_QUEUE_PACKETS
-                    || us.pendingDownloadBytes + n > MAX_UDP_QUEUE_BYTES) {
+            if (!us.pendingDownload.offer(payload)) {
                 // Keep memory bounded; do not grow queues indefinitely under a slow cap.
                 return;
             }
-            us.pendingDownload.addLast(payload);
-            us.pendingDownloadBytes += n;
             if (us.pendingDownload.size() >= MAX_UDP_QUEUE_PACKETS
-                    || us.pendingDownloadBytes >= MAX_UDP_QUEUE_BYTES) {
+                    || us.pendingDownload.bytes() >= MAX_UDP_QUEUE_BYTES) {
                 if (us.selKey != null && us.selKey.isValid())
                     us.selKey.interestOps(us.selKey.interestOps() & ~SelectionKey.OP_READ);
             }
@@ -1169,8 +1161,7 @@ public final class TunProxyEngine {
                         us.selKey.interestOps(us.selKey.interestOps() | SelectionKey.OP_WRITE);
                     return;
                 }
-                us.pendingUpload.removeFirst();
-                us.pendingUploadBytes -= packet.length;
+                us.pendingUpload.pollFirst();
                 consumeUdpQuota(us, wireBytes);
                 recordTraffic(us.pkg, wireBytes);
                 us.lastActivityMs = System.currentTimeMillis();
@@ -1191,10 +1182,9 @@ public final class TunProxyEngine {
             int state = udpQuotaState(us, wireBytes);
             if (state < 0) { closeUdpSession(us); return; }
             if (state == 0) break;
-            us.pendingDownload.removeFirst();
-            us.pendingDownloadBytes -= packet.length;
+            us.pendingDownload.pollFirst();
             if (us.pendingDownload.size() < MAX_UDP_QUEUE_PACKETS
-                    && us.pendingDownloadBytes < MAX_UDP_QUEUE_BYTES
+                    && us.pendingDownload.bytes() < MAX_UDP_QUEUE_BYTES
                     && us.selKey != null && us.selKey.isValid()) {
                 us.selKey.interestOps(us.selKey.interestOps() | SelectionKey.OP_READ);
             }
@@ -1240,8 +1230,7 @@ public final class TunProxyEngine {
         if (us == null) return;
         us.pendingUpload.clear();
         us.pendingDownload.clear();
-        us.pendingUploadBytes = 0;
-        us.pendingDownloadBytes = 0;
+        // clear() resets packet count and byte accounting atomically.
         udpSessions.remove(us.key);
         try { if (us.selKey != null) us.selKey.cancel(); } catch (Exception ignored) {}
         try { if (us.channel != null) us.channel.close(); } catch (Exception ignored) {}

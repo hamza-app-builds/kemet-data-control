@@ -21,6 +21,7 @@ import java.net.URL;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.Map;
 import java.util.Enumeration;
 import java.util.Locale;
 import java.util.Set;
@@ -54,6 +55,17 @@ public final class HotspotProxyServer {
     private final TokenBucket sharedBucket;
     private final Set<Socket> openSockets = ConcurrentHashMap.newKeySet();
     private final AtomicInteger clientCount = new AtomicInteger(0);
+    private static final int MAX_AUTH_FAILURE_HOSTS = 256;
+    private static final int MAX_AUTH_FAILURES = 5;
+    private static final long AUTH_FAILURE_WINDOW_MS = 60_000L;
+    private static final long AUTH_LOCKOUT_MS = 60_000L;
+    private final Map<String, AuthFailureState> authFailures = new ConcurrentHashMap<>();
+
+    private static final class AuthFailureState {
+        int failures;
+        long windowStartedAt;
+        long blockedUntil;
+    }
     // A bounded pool prevents unauthenticated LAN clients from creating unbounded threads.
     private final ExecutorService workers = createWorkerPool();
 
@@ -201,6 +213,15 @@ public final class HotspotProxyServer {
             if (first < 0) return;
             in.reset();
 
+            if (isAuthRateLimited(client)) {
+                if (first == 0x05) {
+                    out.write(new byte[] { 0x05, (byte) 0xff });
+                    out.flush();
+                } else {
+                    sendHttpError(out, "429 Too Many Requests", "Proxy authentication temporarily locked");
+                }
+                return;
+            }
             if (first == 0x05) {
                 handleSocks5(client, in, out);
             } else {
@@ -244,6 +265,8 @@ public final class HotspotProxyServer {
         boolean authenticated = verifyProxyCredentials(
                 new String(userBytes, StandardCharsets.UTF_8),
                 new String(passBytes, StandardCharsets.UTF_8));
+        if (authenticated) clearAuthFailures(client);
+        else recordAuthFailure(client);
         out.write(new byte[] { 0x01, (byte) (authenticated ? 0x00 : 0x01) });
         out.flush();
         if (!authenticated) return;
@@ -325,9 +348,11 @@ public final class HotspotProxyServer {
         }
 
         if (!verifyHttpProxyAuthorization(proxyAuthorization)) {
+            recordAuthFailure(client);
             sendHttpProxyAuthRequired(out);
             return;
         }
+        clearAuthFailures(client);
 
         if ("CONNECT".equalsIgnoreCase(method)) {
             String host = target;
@@ -425,6 +450,68 @@ public final class HotspotProxyServer {
         } catch (Throwable ignored) {}
     }
 
+
+    private String authClientKey(Socket client) {
+        InetAddress address = client.getInetAddress();
+        return address == null ? "" : address.getHostAddress();
+    }
+
+    private boolean isAuthRateLimited(Socket client) {
+        String key = authClientKey(client);
+        if (key.isEmpty()) return true;
+        long now = System.currentTimeMillis();
+        AuthFailureState state = authFailures.get(key);
+        if (state == null) return false;
+        synchronized (state) {
+            if (state.blockedUntil > now) return true;
+            if (state.blockedUntil != 0L || now - state.windowStartedAt > AUTH_FAILURE_WINDOW_MS) {
+                authFailures.remove(key, state);
+                return false;
+            }
+            return false;
+        }
+    }
+
+    private void recordAuthFailure(Socket client) {
+        String key = authClientKey(client);
+        if (key.isEmpty()) return;
+        long now = System.currentTimeMillis();
+        AuthFailureState state = authFailures.get(key);
+        if (state == null) {
+            if (authFailures.size() >= MAX_AUTH_FAILURE_HOSTS) {
+                for (Map.Entry<String, AuthFailureState> entry : authFailures.entrySet()) {
+                    AuthFailureState old = entry.getValue();
+                    synchronized (old) {
+                        if (old.blockedUntil <= now
+                                && now - old.windowStartedAt > AUTH_FAILURE_WINDOW_MS) {
+                            authFailures.remove(entry.getKey(), old);
+                        }
+                    }
+                }
+            }
+            if (authFailures.size() >= MAX_AUTH_FAILURE_HOSTS) return;
+            AuthFailureState fresh = new AuthFailureState();
+            fresh.windowStartedAt = now;
+            AuthFailureState raced = authFailures.putIfAbsent(key, fresh);
+            state = raced == null ? fresh : raced;
+        }
+        synchronized (state) {
+            if (state.blockedUntil > now) return;
+            if (now - state.windowStartedAt > AUTH_FAILURE_WINDOW_MS) {
+                state.failures = 0;
+                state.windowStartedAt = now;
+            }
+            state.failures++;
+            if (state.failures >= MAX_AUTH_FAILURES) {
+                state.blockedUntil = now + AUTH_LOCKOUT_MS;
+            }
+        }
+    }
+
+    private void clearAuthFailures(Socket client) {
+        String key = authClientKey(client);
+        if (!key.isEmpty()) authFailures.remove(key);
+    }
 
     private boolean verifyProxyCredentials(String username, String password) {
         if (username == null || password == null) return false;

@@ -21,6 +21,7 @@ assert root.get("package") == "com.hamza.kemet.throttle", "Java/R namespace chan
 assert attr(root, "versionCode") == "30", "Unexpected versionCode"
 assert attr(root, "versionName") == "3.0", "Unexpected versionName"
 assert app is not None, "Missing application element"
+assert attr(app, "usesCleartextTraffic") == "false", "Cleartext traffic must be disabled for app-managed networking"
 
 components = {}
 for tag in ("activity", "service", "receiver", "provider"):

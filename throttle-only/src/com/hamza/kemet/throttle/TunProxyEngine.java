@@ -115,6 +115,7 @@ public final class TunProxyEngine {
         SocketChannel channel;
         SelectionKey selKey;
         long clientNextSeq;
+        final long initialServerSeq;
         long serverSeq;
         int clientWindow = 65535;
         boolean connected = false;
@@ -133,6 +134,7 @@ public final class TunProxyEngine {
             this.remoteIp = rIp;
             this.remotePort = rPort;
             this.pkg = pkg;
+            this.initialServerSeq = initServerSeq;
             this.serverSeq = initServerSeq;
         }
     }
@@ -598,7 +600,7 @@ public final class TunProxyEngine {
                 // A retransmitted SYN belongs to the existing handshake. Re-send the
                 // same SYN-ACK sequence instead of tearing down a live remote socket.
                 if (s.connected) {
-                    long synAckSeq = (s.serverSeq - 1) & 0xFFFFFFFFL;
+                    long synAckSeq = s.initialServerSeq;
                     byte[] synAck = PacketUtil.buildTcpPacket(
                             s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                             synAckSeq, s.clientNextSeq, PacketUtil.TCP_SYN | PacketUtil.TCP_ACK,

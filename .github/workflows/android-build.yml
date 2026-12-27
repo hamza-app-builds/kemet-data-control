@@ -1,0 +1,58 @@
+name: 3araby Android build and regression tests
+
+on:
+  push:
+    branches:
+      - "repair/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android platform and build tools
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Create temporary CI-only signing key
+        run: |
+          keytool -genkeypair -v \
+            -keystore "$RUNNER_TEMP/3araby-ci.keystore" \
+            -storepass ci-temporary-password \
+            -keypass ci-temporary-password \
+            -alias ci-test \
+            -keyalg RSA -keysize 2048 -validity 2 \
+            -dname "CN=3araby CI Test Only"
+
+      - name: Compile, run JVM tests, package and verify APK
+        env:
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
+          ANDROID_BUILD_TOOLS_VERSION: "35.0.0"
+          KEYSTORE_PATH: ${{ runner.temp }}/3araby-ci.keystore
+          KEY_ALIAS: ci-test
+          KEYSTORE_PASSWORD: ci-temporary-password
+          KEY_PASSWORD: ci-temporary-password
+        run: bash throttle-only/build_apk.sh
+
+      - name: Upload CI test APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 3araby-v3.0-ci-test-apk
+          path: throttle-only/downloads/3araby-v3.0.apk
+          if-no-files-found: error
+          retention-days: 7

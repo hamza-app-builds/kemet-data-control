@@ -10,7 +10,7 @@ PLATFORM="$SDK/platforms/android-35/android.jar"
 BUILD="$ROOT/build/apk"
 KEYSTORE="${KEYSTORE_PATH:-$HOME/.kemet-keys/kemet-throttle.keystore}"
 KEY_ALIAS="${KEY_ALIAS:-kemetthrottle}"
-OUT_APK="$ROOT/downloads/mahbas-eldata-v2.2.apk"
+OUT_APK="$ROOT/downloads/3araby-v3.0.apk"
 
 : "${KEYSTORE_PASSWORD:?Set KEYSTORE_PASSWORD in the build environment}"
 KEY_PASSWORD="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"

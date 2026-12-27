@@ -5,6 +5,8 @@ import com.hamza.kemet.throttle.TokenBucket;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
+import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
 
 /**
  * Pure-JVM unit tests for محبس الداتا v2.0 core engine classes.
@@ -12,6 +14,14 @@ import java.util.Set;
 public final class ThrottleSelfTest {
     private static void check(boolean cond, String msg) {
         if (!cond) throw new AssertionError("FAILED: " + msg);
+    }
+
+    private static String legacyPinHash(String pin) throws Exception {
+        byte[] digest = MessageDigest.getInstance("SHA-256")
+                .digest(("mahbas_pin_v2:" + pin).getBytes(StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder(digest.length * 2);
+        for (byte b : digest) hex.append(String.format(java.util.Locale.US, "%02x", b & 0xff));
+        return hex.toString();
     }
 
     public static void main(String[] args) throws Exception {
@@ -51,7 +61,7 @@ public final class ThrottleSelfTest {
         check(!pinHashA.equals(pinHashB), "PIN hashes must use independent random salts");
         check(PinHasher.verify("4826", pinHashA), "Correct PIN must verify");
         check(!PinHasher.verify("4827", pinHashA), "Incorrect PIN must fail");
-        String legacyPin = PinHasher.legacyHashForTest("4826");
+        String legacyPin = legacyPinHash("4826");
         check(PinHasher.verify("4826", legacyPin), "Legacy SHA-256 PIN must remain verifiable");
         check(!PinHasher.verify("4827", legacyPin), "Wrong legacy PIN must fail");
 

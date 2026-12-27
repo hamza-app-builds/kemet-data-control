@@ -517,8 +517,8 @@ public final class SettingsTabBuilder {
         card.addView(tvProxyInfo);
 
         TextView tvProxyAuth = UiKit.mutedText(act, pal,
-                "🔐 تسجيل الدخول مطلوب للبروكسي\\nاسم المستخدم: mahbas\\nكلمة المرور: " + store.getHotspotProxyToken()
-                + "\\nأدخل البيانات دي في إعدادات البروكسي بالجهاز المتصل.");
+                "🔐 تسجيل الدخول مطلوب للبروكسي\nاسم المستخدم: mahbas\nكلمة المرور: " + store.getHotspotProxyToken()
+                + "\nأدخل البيانات دي في إعدادات البروكسي بالجهاز المتصل.\nتنبيه: بيانات الدخول لا تُشفّر أثناء انتقالها عبر الشبكة؛ استخدم شبكة موثوقة فقط.");
         tvProxyAuth.setTextColor(pal.text);
         tvProxyAuth.setTextIsSelectable(true);
         tvProxyAuth.setPadding(0, ThemePalette.dp(act, 4), 0, ThemePalette.dp(act, 8));
@@ -529,9 +529,9 @@ public final class SettingsTabBuilder {
         Button btnCopyProxy = UiKit.outlineBtn(act, pal, "نسخ بيانات البروكسي",
                 pal.surface2, pal.primary, pal.primaryText);
         btnCopyProxy.setOnClickListener(v -> {
-            String data = "3araby Proxy\\nHost: " + HotspotProxyServer.detectHotspotIp()
-                    + "\\nPort: " + HotspotProxyServer.PROXY_PORT
-                    + "\\nUsername: mahbas\\nPassword: " + store.getHotspotProxyToken();
+            String data = "3araby Proxy\nHost: " + HotspotProxyServer.detectHotspotIp()
+                    + "\nPort: " + HotspotProxyServer.PROXY_PORT
+                    + "\nUsername: mahbas\nPassword: " + store.getHotspotProxyToken();
             ClipboardManager clipboard = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
             if (clipboard != null) {
                 clipboard.setPrimaryClip(ClipData.newPlainText("3araby Proxy Credentials", data));
@@ -542,8 +542,8 @@ public final class SettingsTabBuilder {
                 pal.surface2, pal.danger, pal.primaryText);
         btnRotateProxy.setOnClickListener(v -> {
             store.rotateHotspotProxyToken();
-            tvProxyAuth.setText("🔐 تسجيل الدخول مطلوب\\nاسم المستخدم: mahbas\\nكلمة المرور: "
-                    + store.getHotspotProxyToken() + "\\nتم تغيير كلمة المرور؛ حدّثها على الأجهزة المتصلة.");
+            tvProxyAuth.setText("🔐 تسجيل الدخول مطلوب\nاسم المستخدم: mahbas\nكلمة المرور: "
+                    + store.getHotspotProxyToken() + "\nتم تغيير كلمة المرور؛ حدّثها على الأجهزة المتصلة.");
             Toast.makeText(act, "تم تغيير كلمة مرور البروكسي", Toast.LENGTH_SHORT).show();
         });
         proxyAuthButtons.addView(btnCopyProxy, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));

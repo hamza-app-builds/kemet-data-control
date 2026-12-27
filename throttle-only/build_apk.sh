@@ -2,17 +2,31 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")" && pwd)"
-SDK="/opt/android-sdk"
-BT="$SDK/build-tools/35.0.0"
+SDK="${ANDROID_SDK_ROOT:-/opt/android-sdk}"
+BUILD_TOOLS_VERSION="${ANDROID_BUILD_TOOLS_VERSION:-35.0.0}"
+BT="$SDK/build-tools/$BUILD_TOOLS_VERSION"
 PLATFORM="$SDK/platforms/android-35/android.jar"
 
 BUILD="$ROOT/build/apk"
-KEYDIR="/home/antigravity/.kemet-keys"
-KEYSTORE="$KEYDIR/kemet-throttle.keystore"
+KEYSTORE="${KEYSTORE_PATH:-$HOME/.kemet-keys/kemet-throttle.keystore}"
+KEY_ALIAS="${KEY_ALIAS:-kemetthrottle}"
 OUT_APK="$ROOT/downloads/mahbas-eldata-v2.2.apk"
 
+: "${KEYSTORE_PASSWORD:?Set KEYSTORE_PASSWORD in the build environment}"
+KEY_PASSWORD="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+
+if [ ! -f "$KEYSTORE" ]; then
+  echo "ERROR: Signing keystore not found at KEYSTORE_PATH." >&2
+  echo "Create or securely provision a release keystore; do not commit it to the repository." >&2
+  exit 1
+fi
+if [ ! -x "$BT/aapt2" ] || [ ! -f "$PLATFORM" ]; then
+  echo "ERROR: Android SDK/build-tools not found. Set ANDROID_SDK_ROOT and ANDROID_BUILD_TOOLS_VERSION." >&2
+  exit 1
+fi
+
 rm -rf "$BUILD"
-mkdir -p "$BUILD/gen" "$BUILD/obj" "$BUILD/dex" "$BUILD/res-compiled" "$ROOT/downloads" "$KEYDIR"
+mkdir -p "$BUILD/gen" "$BUILD/obj" "$BUILD/dex" "$BUILD/res-compiled" "$ROOT/downloads"
 
 echo "1) Compiling Android resources with aapt2..."
 "$BT/aapt2" compile --dir "$ROOT/res" -o "$BUILD/res-compiled/res.zip"
@@ -25,15 +39,12 @@ echo "1) Compiling Android resources with aapt2..."
   "$BUILD/res-compiled/res.zip"
 
 echo "2) Compiling pure-Java sources against Android 35..."
-javac -encoding UTF-8 -source 11 -target 11 \
-  -cp "$PLATFORM" \
-  -d "$BUILD/obj" \
-  $(find "$ROOT/src" "$BUILD/gen" -name "*.java")
+find "$ROOT/src" "$BUILD/gen" -name "*.java" -print0 | \
+  xargs -0 javac -encoding UTF-8 -source 11 -target 11 -cp "$PLATFORM" -d "$BUILD/obj"
 
 echo "3) Converting classes to DEX with d8..."
-"$BT/d8" --release --min-api 24 --lib "$PLATFORM" \
-  --output "$BUILD/dex" \
-  $(find "$BUILD/obj" -name "*.class")
+find "$BUILD/obj" -name "*.class" -print0 | \
+  xargs -0 "$BT/d8" --release --min-api 24 --lib "$PLATFORM" --output "$BUILD/dex"
 
 echo "4) Packaging classes.dex into APK..."
 cp "$BUILD/dex/classes.dex" "$BUILD/classes.dex"
@@ -42,19 +53,12 @@ cp "$BUILD/dex/classes.dex" "$BUILD/classes.dex"
 echo "5) Aligning APK with zipalign..."
 "$BT/zipalign" -f -p 4 "$BUILD/unsigned.apk" "$BUILD/aligned.apk"
 
-echo "6) Signing APK with standalone release keystore..."
-if [ ! -f "$KEYSTORE" ]; then
-  keytool -genkeypair -v -keystore "$KEYSTORE" \
-    -alias kemetthrottle -keyalg RSA -keysize 2048 -validity 10000 \
-    -storepass KemetThrottle2026! -keypass KemetThrottle2026! \
-    -dname "CN=Mahbas ElData, OU=Mobile, O=Kemet, L=Cairo, C=EG"
-fi
-
+echo "6) Signing APK with externally supplied release credentials..."
 "$BT/apksigner" sign \
   --ks "$KEYSTORE" \
-  --ks-key-alias kemetthrottle \
-  --ks-pass "pass:KemetThrottle2026!" \
-  --key-pass "pass:KemetThrottle2026!" \
+  --ks-key-alias "$KEY_ALIAS" \
+  --ks-pass env:KEYSTORE_PASSWORD \
+  --key-pass env:KEY_PASSWORD \
   --v1-signing-enabled true \
   --v2-signing-enabled true \
   --v3-signing-enabled true \
@@ -62,5 +66,5 @@ fi
   "$BUILD/aligned.apk"
 
 echo "7) Verifying APK signature..."
-"$BT/apksigner" verify --print-certs "$OUT_APK"
+"$BT/apksigner" verify --verbose --print-certs "$OUT_APK"
 ls -lh "$OUT_APK"

@@ -89,7 +89,7 @@ grep -Fq 'conn.setInstanceFollowRedirects(false)' "$SRC/TunProxyEngine.java"
 grep -Fq 'DoH response exceeds 2048-byte safety limit' "$SRC/TunProxyEngine.java"
 grep -Fq 'https://1.1.1.1/dns-query' "$SRC/RuleStore.java"
 grep -Fq 'https://94.140.14.14/dns-query' "$SRC/RuleStore.java"
-
+# Hotspot proxy must rate-limit repeated bad credentials per client IP.\ngrep -Fq 'MAX_AUTH_FAILURES = 5' "$SRC/HotspotProxyServer.java"\ngrep -Fq 'AUTH_LOCKOUT_MS = 60_000L' "$SRC/HotspotProxyServer.java"\ngrep -Fq 'isAuthRateLimited(client)' "$SRC/HotspotProxyServer.java"\ngrep -Fq 'recordAuthFailure(client)' "$SRC/HotspotProxyServer.java"\ngrep -Fq 'clearAuthFailures(client)' "$SRC/HotspotProxyServer.java"\n
 
 grep -Fq -- '--rename-manifest-package "$APP_ID"' "$ROOT/build_apk.sh"
 grep -Fq 'APP_ID="${APP_ID:-com.hamza.araby.saverdata}"' "$ROOT/build_apk.sh"

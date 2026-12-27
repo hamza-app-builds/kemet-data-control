@@ -959,9 +959,13 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             pm.getMenu().add(0, -2, 6, "✏️ إدخال سرعة مخصصة لواتساب...");
         } else {
             pm.getMenu().add(0, 0, 0, "🟢 مفتوح / حسب السرعة العامة");
-            pm.getMenu().add(0, 45, 1, "🎬 180p (45 KB/s)");
-            pm.getMenu().add(0, 100, 2, "🎚️ 100 KB/s");
-            pm.getMenu().add(0, 150, 3, "🎚️ 150 KB/s");
+            pm.getMenu().add(0, 16, 1, "🎚️ 16 KB/s");
+            pm.getMenu().add(0, 32, 2, "🎚️ 32 KB/s");
+            pm.getMenu().add(0, 45, 3, "🎬 180p (45 KB/s)");
+            pm.getMenu().add(0, 64, 4, "🎚️ 64 KB/s");
+            pm.getMenu().add(0, 100, 5, "🎚️ 100 KB/s");
+            pm.getMenu().add(0, 128, 6, "🎚️ 128 KB/s");
+            pm.getMenu().add(0, 150, 7, "🎚️ 150 KB/s");
             pm.getMenu().add(0, 180, 4, "🎚️ 180 KB/s");
             pm.getMenu().add(0, 200, 5, "🎚️ 200 KB/s");
             pm.getMenu().add(0, 250, 6, "🎚️ 250 KB/s");

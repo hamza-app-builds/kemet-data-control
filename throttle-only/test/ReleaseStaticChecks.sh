@@ -17,7 +17,7 @@ app = root.find("application")
 def attr(node, name):
     return node.get(ns + name)
 
-assert root.get("package") == "com.hamza.kemet.throttle", "Package ID changed unexpectedly"
+assert root.get("package") == "com.hamza.kemet.throttle", "Java/R namespace changed unexpectedly; APK application ID is set by aapt2 rename"
 assert attr(root, "versionCode") == "30", "Unexpected versionCode"
 assert attr(root, "versionName") == "3.0", "Unexpected versionName"
 assert app is not None, "Missing application element"
@@ -83,4 +83,6 @@ grep -Fq 'throttleOnMobile = true' "$SRC/RuleStore.java"
 grep -Fq 'sp.getBoolean("throttleOnWifi", true)' "$SRC/RuleStore.java"
 grep -Fq 'sp.getBoolean("throttleOnMobile", true)' "$SRC/RuleStore.java"
 
-echo "NETWORK AND QUEUE SAFETY STATIC CHECKS PASSED"
+grep -Fq '--rename-manifest-package "$APP_ID"' "$ROOT/build_apk.sh"
+grep -Fq 'APP_ID="${APP_ID:-com.hamza.araby.saverdata}"' "$ROOT/build_apk.sh"
+echo "NETWORK, QUEUE AND STANDALONE PACKAGE CHECKS PASSED"

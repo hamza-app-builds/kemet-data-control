@@ -711,8 +711,9 @@ public final class TunProxyEngine {
         // Never drop WhatsApp UDP/QUIC/VoIP call packets!
         boolean waExempt = isWhatsAppExempt(effPkg);
         boolean throttled = !waExempt && ((limit > 0) || (getMasterGlobalBucket(effPkg) != null));
-        if (!isDns && throttled && (dstPort == 443 || dstPort == 80
-                || (RuleStore.isSocialOrBrowserPkg(effPkg) && dataLen > 400))) {
+        // QUIC is UDP/443. Honor the user's explicit switch and avoid
+        // false-positive blocking of UDP/80 or arbitrary large social-app datagrams.
+        if (!isDns && !waExempt && store.blockQuic && throttled && dstPort == 443) {
             store.incBlockedQuic();
             return;
         }

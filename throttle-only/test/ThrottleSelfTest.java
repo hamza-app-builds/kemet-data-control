@@ -34,6 +34,15 @@ public final class ThrottleSelfTest {
         long elapsed = System.currentTimeMillis() - t0;
         check(elapsed >= 150 && elapsed < 2000, "Blocking pacer should throttle cleanly (elapsed=" + elapsed + "ms)");
 
+        // Large proxy reads must be paced in burst-sized chunks, not admitted
+        // merely because half a burst is available.
+        TokenBucket largeRead = new TokenBucket(100);
+        long largeStart = System.currentTimeMillis();
+        largeRead.acquireBlocking(32 * 1024);
+        long largeElapsed = System.currentTimeMillis() - largeStart;
+        check(largeElapsed >= 150 && largeElapsed < 2500,
+                "Large proxy read must wait for sufficient tokens (elapsed=" + largeElapsed + "ms)");
+
         // 2) PacketUtil TCP/UDP/IPv4 checksum & DNS tests
         int srcIp = 0x0A6FDE01; // 10.111.222.1
         int dstIp = 0x01010101; // 1.1.1.1

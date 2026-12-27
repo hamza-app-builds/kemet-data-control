@@ -100,6 +100,10 @@ grep -Fq 'AUTH_LOCKOUT_MS = 60_000L' "$SRC/HotspotProxyServer.java"
 grep -Fq 'isAuthRateLimited(client)' "$SRC/HotspotProxyServer.java"
 grep -Fq 'recordAuthFailure(client)' "$SRC/HotspotProxyServer.java"
 grep -Fq 'clearAuthFailures(client)' "$SRC/HotspotProxyServer.java"
+grep -Fq 'same handshake' "$SRC/TunProxyEngine.java"
+grep -Fq 'long synAckSeq = (s.serverSeq - 1)' "$SRC/TunProxyEngine.java"
+grep -Fq 'long finSequence = (seq + dataLen)' "$SRC/TunProxyEngine.java"
+grep -Fq 'if (finSequence == s.clientNextSeq)' "$SRC/TunProxyEngine.java"
 
 
 grep -Fq -- '--rename-manifest-package "$APP_ID"' "$ROOT/build_apk.sh"

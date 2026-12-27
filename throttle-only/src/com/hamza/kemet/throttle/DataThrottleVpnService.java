@@ -132,7 +132,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private final Runnable sleepDebounceTask = new Runnable() {
         @Override
         public void run() {
-            if (!isRunning || store == null || !store.autoWakeEnabled) return;
+            if (!isRunning || store == null) return;
             if (NetworkStateHelper.hasRealInternet(DataThrottleVpnService.this)) {
                 DiagLog.log(DataThrottleVpnService.this, "SLEEP_ABORT", "Network still present after debounce: "
                         + NetworkStateHelper.describeNetworks(DataThrottleVpnService.this));
@@ -189,7 +189,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         @Override
         public void onLost(Network network) {
             refreshNetworkType();
-            if (isRunning && store != null && store.autoWakeEnabled) {
+            if (isRunning && store != null) {
                 handler.removeCallbacks(sleepDebounceTask);
                 handler.postDelayed(sleepDebounceTask, 3500L);
             }
@@ -211,7 +211,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             if (ticks % 4 == 0) {
                 syncQuickTile();
             }
-            if (ticks % 6 == 0 && store != null && store.autoWakeEnabled
+            if (ticks % 6 == 0 && store != null
                     && !NetworkStateHelper.hasRealInternet(DataThrottleVpnService.this)) {
                 handler.removeCallbacks(sleepDebounceTask);
                 handler.postDelayed(sleepDebounceTask, 3500L);
@@ -424,7 +424,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         WakeArmer.disarmSleepWatchers(this);
 
         // If user starts while both Wi-Fi and Data are OFF and auto-wake is enabled -> sleep immediately & arm wake!
-        if (store.autoWakeEnabled && !NetworkStateHelper.hasRealInternet(this)) {
+        if (!NetworkStateHelper.hasRealInternet(this)) {
             DiagLog.log(this, "SVC_SLEEP_INIT", "Started with no internet -> arming auto-wake and sleeping cleanly");
             enterFullSleepForNoInternet();
             return START_NOT_STICKY;

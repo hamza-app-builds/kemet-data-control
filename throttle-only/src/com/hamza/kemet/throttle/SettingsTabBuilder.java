@@ -496,10 +496,14 @@ public final class SettingsTabBuilder {
         card.addView(UiKit.divider(act, pal));
 
         // PATH B: Built-in Proxy :8899 + Optional LocalOnlyHotspot
+        String detectedHotspotIp = HotspotProxyServer.detectHotspotIp();
+        String hotspotAddressHint = detectedHotspotIp.isEmpty()
+                ? "عنوان الهوت سبوت غير مكتشف حاليًا؛ شغّل الهوت سبوت ثم أعد فتح الإعدادات."
+                : detectedHotspotIp + " منفذ 8899";
         UiKit.addSettingSwitch(card, act, pal,
                 "الطريق (ب): بروكسي الهوت سبوت (HTTP / SOCKS5 منفذ 8899)",
-                "يفرض سقف السرعة (" + store.hotspotCapKBps + " KB/s) والحصة فعليًا بدون روت. شغّل الهوت سبوت العادي أو شبكة البرنامج بالأسفل، وفي الجهاز المتصل اضبط بروكسي الواي فاي مرة واحدة على: "
-                        + HotspotProxyServer.detectHotspotIp() + " منفذ 8899 (ملاحظة: على شبكة البرنامج بدون بروكسي لا يمر النت في أندرويد العادي لغياب NAT).",
+                "يفرض سقف السرعة (" + store.hotspotCapKBps + " KB/s) والحصة فعليًا بدون روت. شغّل الهوت سبوت العادي أو شبكة البرنامج بالأسفل، وفي الجهاز المتصل اضبط بروكسي الواي فاي على: "
+                        + hotspotAddressHint + " (ملاحظة: على شبكة البرنامج بدون بروكسي لا يمر النت في أندرويد العادي لغياب NAT).",
                 store.hotspotGuardEnabled, (b, checked) -> {
                     store.hotspotGuardEnabled = checked;
                     store.saveSettings();
@@ -507,8 +511,8 @@ public final class SettingsTabBuilder {
                 });
 
         TextView tvProxyInfo = UiKit.mutedText(act, pal,
-                (HotspotProxyServer.isRunning ? "🟢 البروكسي شغال الآن على " : "⚪ البروكسي متوقف · العنوان عند التشغيل: ")
-                        + HotspotProxyServer.detectHotspotIp() + ":" + HotspotProxyServer.PROXY_PORT
+                (HotspotProxyServer.isRunning ? "🟢 البروكسي شغال الآن على " : "⚪ البروكسي متوقف · العنوان المكتشف: ")
+                        + (detectedHotspotIp.isEmpty() ? "غير متاح — لن يتم فتح البروكسي على كل واجهات الشبكة" : detectedHotspotIp + ":" + HotspotProxyServer.PROXY_PORT)
                         + (HotspotProxyServer.localHotspotSsid.isEmpty() ? ""
                            : ("\n📶 شبكة البرنامج: " + HotspotProxyServer.localHotspotSsid
                               + " | كلمة السر: " + HotspotProxyServer.localHotspotPass)));
@@ -529,7 +533,12 @@ public final class SettingsTabBuilder {
         Button btnCopyProxy = UiKit.outlineBtn(act, pal, "نسخ بيانات البروكسي",
                 pal.surface2, pal.primary, pal.primaryText);
         btnCopyProxy.setOnClickListener(v -> {
-            String data = "3araby Proxy\nHost: " + HotspotProxyServer.detectHotspotIp()
+            String proxyHost = HotspotProxyServer.detectHotspotIp();
+            if (proxyHost.isEmpty()) {
+                Toast.makeText(act, "عنوان الهوت سبوت غير مكتشف. شغّل الهوت سبوت أولًا.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            String data = "3araby Proxy\nHost: " + proxyHost
                     + "\nPort: " + HotspotProxyServer.PROXY_PORT
                     + "\nUsername: mahbas\nPassword: " + store.getHotspotProxyToken();
             ClipboardManager clipboard = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);

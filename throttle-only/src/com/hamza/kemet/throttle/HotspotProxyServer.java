@@ -597,9 +597,11 @@ public final class HotspotProxyServer {
                             || !addr.isSiteLocalAddress()) continue;
                     String ip = addr.getHostAddress();
                     if (ip == null) continue;
-                    boolean knownHotspotSubnet = ip.startsWith("192.168.43.")
-                            || ip.startsWith("192.168.49.");
-                    if (hotspotName || knownHotspotSubnet) return (Inet4Address) addr;
+                    // Do not infer hotspot ownership from a private subnet alone.
+                    // Normal Wi-Fi LANs can use the same RFC1918 ranges; binding there
+                    // would expose the proxy on an unrelated network. Require an
+                    // interface name that strongly indicates SoftAP/tethering.
+                    if (hotspotName) return (Inet4Address) addr;
                 }
             }
         } catch (Throwable ignored) {}

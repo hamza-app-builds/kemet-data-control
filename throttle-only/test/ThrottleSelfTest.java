@@ -65,6 +65,24 @@ public final class ThrottleSelfTest {
         check(PinHasher.verify("4826", legacyPin), "Legacy SHA-256 PIN must remain verifiable");
         check(!PinHasher.verify("4827", legacyPin), "Wrong legacy PIN must fail");
 
+        // 1b) UDP queue stress/regression: enforce both ceilings, FIFO, and exact byte accounting.
+        BoundedPacketQueue udpQueue = new BoundedPacketQueue(64, 256 * 1024);
+        byte[] datagram = new byte[4096];
+        for (int i = 0; i < 64; i++) check(udpQueue.offer(datagram), "UDP queue accepts within packet/byte bounds");
+        check(udpQueue.size() == 64 && udpQueue.bytes() == 64 * 4096, "UDP queue tracks packet and byte totals");
+        check(!udpQueue.offer(datagram), "UDP queue rejects packet 65");
+        udpQueue.pollFirst();
+        check(udpQueue.size() == 63 && udpQueue.bytes() == 63 * 4096, "UDP queue decrements exact bytes on drain");
+        check(udpQueue.offer(datagram), "UDP queue resumes accepting after drain");
+        udpQueue.clear();
+        check(udpQueue.isEmpty() && udpQueue.bytes() == 0, "UDP queue clear resets all accounting");
+        BoundedPacketQueue byteLimited = new BoundedPacketQueue(100, 256 * 1024);
+        byte[] maxDatagram = new byte[256 * 1024];
+        check(byteLimited.offer(maxDatagram), "UDP queue accepts exact byte ceiling");
+        check(!byteLimited.offer(new byte[] { 1 }), "UDP queue rejects byte ceiling overflow");
+        byteLimited.pollFirst();
+        check(byteLimited.offer(new byte[] { 7 }), "UDP queue recovers after byte-limited drain");
+
         // 2) PacketUtil TCP/UDP/IPv4 checksum & DNS tests
         int srcIp = 0x0A6FDE01; // 10.111.222.1
         int dstIp = 0x01010101; // 1.1.1.1

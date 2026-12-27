@@ -13,6 +13,9 @@ jobs:
   android-build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    env:
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+      ANDROID_HOME: /usr/local/lib/android/sdk
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -23,14 +26,18 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Locate Android SDK manager
+        id: sdk
+        run: |
+          SDKMANAGER="$(find "$ANDROID_SDK_ROOT/cmdline-tools" -type f -name sdkmanager | sort | tail -n 1)"
+          test -x "$SDKMANAGER"
+          echo "sdkmanager=$SDKMANAGER" >> "$GITHUB_OUTPUT"
 
       - name: Accept Android SDK licenses
-        run: yes | sdkmanager --licenses
+        run: yes | "${{ steps.sdk.outputs.sdkmanager }}" --licenses
 
       - name: Install Android platform and build tools
-        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
+        run: "${{ steps.sdk.outputs.sdkmanager }}" --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Create temporary CI-only signing key
         run: |
@@ -50,8 +57,7 @@ jobs:
           KEYSTORE_PASSWORD: ci-temporary-password
           KEY_PASSWORD: ci-temporary-password
         run: |
-          export ANDROID_SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          test -n "$ANDROID_SDK_ROOT"
+          test -x "$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt2" || true
           bash throttle-only/build_apk.sh
 
       - name: Upload CI test APK

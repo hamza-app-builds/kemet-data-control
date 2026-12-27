@@ -1076,6 +1076,11 @@ public final class TunProxyEngine {
             }
             us.pendingDownload.addLast(payload);
             us.pendingDownloadBytes += n;
+            if (us.pendingDownload.size() >= MAX_UDP_QUEUE_PACKETS
+                    || us.pendingDownloadBytes >= MAX_UDP_QUEUE_BYTES) {
+                if (us.selKey != null && us.selKey.isValid())
+                    us.selKey.interestOps(us.selKey.interestOps() & ~SelectionKey.OP_READ);
+            }
             drainUdpDownload(us);
         } catch (Throwable t) {
             closeUdpSession(us);
@@ -1142,6 +1147,11 @@ public final class TunProxyEngine {
             if (state == 0) break;
             us.pendingDownload.removeFirst();
             us.pendingDownloadBytes -= packet.length;
+            if (us.pendingDownload.size() < MAX_UDP_QUEUE_PACKETS
+                    && us.pendingDownloadBytes < MAX_UDP_QUEUE_BYTES
+                    && us.selKey != null && us.selKey.isValid()) {
+                us.selKey.interestOps(us.selKey.interestOps() | SelectionKey.OP_READ);
+            }
             byte[] tunPacket = PacketUtil.buildUdpPacket(
                     us.remoteIp, us.remotePort, us.clientIp, us.clientPort,
                     packet, 0, packet.length);

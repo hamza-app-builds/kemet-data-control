@@ -18,6 +18,7 @@ import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URL;
+import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -208,13 +209,35 @@ public final class HotspotProxyServer {
     private void handleSocks5(Socket client, InputStream in, OutputStream out) throws IOException {
         int ver = in.read();
         int nMethods = in.read();
-        if (ver != 5 || nMethods <= 0) return;
+        if (ver != 5 || nMethods <= 0 || nMethods > 32) return;
+        boolean supportsUserPass = false;
         for (int i = 0; i < nMethods; i++) {
-            if (in.read() < 0) return;
+            int method = in.read();
+            if (method < 0) return;
+            if (method == 0x02) supportsUserPass = true;
         }
-        // Reply: SOCKS5, no authentication required
-        out.write(new byte[] { 0x05, 0x00 });
+        // Require RFC 1929 username/password authentication. No anonymous fallback.
+        if (!supportsUserPass) {
+            out.write(new byte[] { 0x05, (byte) 0xff });
+            out.flush();
+            return;
+        }
+        out.write(new byte[] { 0x05, 0x02 });
         out.flush();
+
+        int authVer = in.read();
+        int userLen = in.read();
+        if (authVer != 1 || userLen <= 0) return;
+        byte[] userBytes = readExact(in, userLen);
+        int passLen = in.read();
+        if (passLen <= 0) return;
+        byte[] passBytes = readExact(in, passLen);
+        boolean authenticated = verifyProxyCredentials(
+                new String(userBytes, StandardCharsets.UTF_8),
+                new String(passBytes, StandardCharsets.UTF_8));
+        out.write(new byte[] { 0x01, (byte) (authenticated ? 0x00 : 0x01) });
+        out.flush();
+        if (!authenticated) return;
 
         int rVer = in.read();
         int cmd = in.read();
@@ -277,17 +300,24 @@ public final class HotspotProxyServer {
 
         ByteArrayOutputStream headerBuf = new ByteArrayOutputStream();
         String hostHeader = "";
+        String proxyAuthorization = "";
         String line;
         while ((line = readLineAscii(in)) != null && !line.isEmpty()) {
             String low = line.toLowerCase(Locale.US);
             if (low.startsWith("host:")) {
                 hostHeader = line.substring(5).trim();
-            }
-            if (!low.startsWith("proxy-connection:")) {
+            } else if (low.startsWith("proxy-authorization:")) {
+                proxyAuthorization = line.substring("proxy-authorization:".length()).trim();
+            } else if (!low.startsWith("proxy-connection:")) {
                 headerBuf.write(line.getBytes(StandardCharsets.ISO_8859_1));
                 headerBuf.write('\r');
                 headerBuf.write('\n');
             }
+        }
+
+        if (!verifyHttpProxyAuthorization(proxyAuthorization)) {
+            sendHttpProxyAuthRequired(out);
+            return;
         }
 
         if ("CONNECT".equalsIgnoreCase(method)) {
@@ -383,6 +413,39 @@ public final class HotspotProxyServer {
                 out.write(buf, 0, n);
                 out.flush();
             }
+        } catch (Throwable ignored) {}
+    }
+
+
+    private boolean verifyProxyCredentials(String username, String password) {
+        if (username == null || password == null) return false;
+        byte[] expected = ("mahbas:" + store.getHotspotProxyToken()).getBytes(StandardCharsets.UTF_8);
+        byte[] supplied = (username + ":" + password).getBytes(StandardCharsets.UTF_8);
+        return MessageDigest.isEqual(expected, supplied);
+    }
+
+    private boolean verifyHttpProxyAuthorization(String authorization) {
+        if (authorization == null || !authorization.regionMatches(true, 0, "Basic ", 0, 6)) return false;
+        try {
+            byte[] decoded = android.util.Base64.decode(authorization.substring(6).trim(), android.util.Base64.DEFAULT);
+            String credentials = new String(decoded, StandardCharsets.UTF_8);
+            int colon = credentials.indexOf(':');
+            if (colon <= 0) return false;
+            return verifyProxyCredentials(credentials.substring(0, colon), credentials.substring(colon + 1));
+        } catch (IllegalArgumentException ignored) {
+            return false;
+        }
+    }
+
+    private static void sendHttpProxyAuthRequired(OutputStream out) {
+        try {
+            String body = "Proxy authentication required";
+            String response = "HTTP/1.1 407 Proxy Authentication Required\r\n"
+                    + "Proxy-Authenticate: Basic realm=\\"3araby Hotspot Proxy\\"\r\n"
+                    + "Content-Type: text/plain\r\nContent-Length: " + body.length()
+                    + "\r\nConnection: close\r\n\r\n" + body;
+            out.write(response.getBytes(StandardCharsets.US_ASCII));
+            out.flush();
         } catch (Throwable ignored) {}
     }
 

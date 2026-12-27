@@ -175,15 +175,15 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private final ConnectivityManager.NetworkCallback realNetCallback = new ConnectivityManager.NetworkCallback() {
         @Override
         public void onAvailable(Network network) {
-            handler.removeCallbacks(sleepDebounceTask);
             refreshNetworkType();
+            updateNoInternetSleepTimer();
         }
 
         @Override
         public void onCapabilitiesChanged(Network network, NetworkCapabilities nc) {
-            handler.removeCallbacks(sleepDebounceTask);
             refreshNetworkType();
             lastSsidCheckMs = 0L;
+            updateNoInternetSleepTimer();
         }
 
         @Override

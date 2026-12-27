@@ -286,7 +286,10 @@ public final class TunProxyEngine {
      * (unless the user explicitly applied a manual Cut-Net/Frozen/Throttle rule on WhatsApp).
      */
     private boolean isWhatsAppExempt(String pkg) {
-        if (!store.waExemptFromThrottle || !RuleStore.isWhatsAppPkg(pkg)) return false;
+        // WhatsApp is exempt only while it is genuinely in the background;
+        // when opened by the user it obeys the device-wide and per-app speed caps.
+        if (!store.waExemptFromThrottle || !RuleStore.isWhatsAppPkg(pkg)
+                || !isAppInBackground(pkg, false)) return false;
         RuleStore.AppRule r = store.getRule(pkg);
         if (r != null && (RuleStore.MODE_BLOCK.equals(r.mode)
                 || RuleStore.MODE_FROZEN.equals(r.mode)
@@ -310,11 +313,6 @@ public final class TunProxyEngine {
         //    Unaffected by global speed changes, Wi-Fi/Data toggles, or reconnects.
         if (rule != null && (RuleStore.MODE_FROZEN.equals(rule.mode) || RuleStore.MODE_BLOCK.equals(rule.mode))) {
             return -1;
-        }
-
-        // 2) Notification "Pause" button temporarily pauses throttling while keeping Cut-Net intact
-        if (store.pausedByUser) {
-            return 0;
         }
 
         boolean inBg = isAppInBackground(pkg, isNewConnection);
@@ -353,8 +351,12 @@ public final class TunProxyEngine {
         boolean schedActive = store.isInsideScheduleWindow();
         boolean ssidStrictBg = "strict_bg".equals(ssidOverride);
         if (inBg) {
-            if (store.waBgLiteMode && RuleStore.isWhatsAppPkg(pkg)) {
-                return Math.max(16, store.waBgSpeedKBps);
+            // The strict background policy always keeps WhatsApp reachable.
+            // A manual permanent block/freeze is still honored above.
+            if (store.strictBackgroundLock && RuleStore.isWhatsAppPkg(pkg)) {
+                if (rule != null && RuleStore.MODE_THROTTLE.equals(rule.mode)) return Math.max(16, rule.limitKBps);
+                if (rule != null && RuleStore.MODE_VIDEO_180P.equals(rule.mode)) return RuleStore.VIDEO_180P_KBPS;
+                return Math.max(0, store.waBgSpeedKBps);
             }
             boolean exempt = (rule != null && rule.exemptBgLock);
             if (!exempt && (store.strictBackgroundLock || ssidStrictBg || schedActive || (!host.isScreenOn() && store.screenOffBlock))) {
@@ -366,6 +368,10 @@ public final class TunProxyEngine {
                 return -1;
             }
         }
+
+        // User pause stops speed caps, but does not undo explicit blocks or the
+        // strict background firewall / WhatsApp exception.
+        if (store.pausedByUser) return 0;
 
         // 7) Per-App Daily MB Quota check
         if (pkg != null && store.isOverDailyCap(pkg)) {

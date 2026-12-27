@@ -66,4 +66,21 @@ grep -Fq 'MAX_TCP_UPLOAD_QUEUE_BYTES = 256 * 1024' "$SRC/TunProxyEngine.java"
 grep -Fq 'store.userWantedVpn' "$SRC/WakeArmer.java"
 grep -Fq 'updateNoInternetSleepTimer' "$SRC/DataThrottleVpnService.java"
 
+# IPv6 must remain fail-closed until the packet engine implements IPv6 end-to-end.
+# Removing this route would bypass the VPN; accepting IPv6 in the reader without
+# a complete parser/transport implementation would risk malformed forwarding.
+grep -Fq 'b.addRoute("::", 0)' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'if (((buf[0] >>> 4) & 0x0F) != 4) continue;' "$SRC/TunProxyEngine.java"
+grep -Fq 'Current engine is IPv4-only, so IPv6 traffic is intentionally fail-closed.' "$SRC/DataThrottleVpnService.java"
+
+# Network loss must be confirmed after the debounce, not inferred from onLost alone.
+grep -Fq 'if (NetworkStateHelper.hasRealInternet(DataThrottleVpnService.this))' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'handler.postDelayed(sleepDebounceTask, 3500L)' "$SRC/DataThrottleVpnService.java"
+
+# Both transports remain enabled by default and are persisted independently.
+grep -Fq 'throttleOnWifi = true' "$SRC/RuleStore.java"
+grep -Fq 'throttleOnMobile = true' "$SRC/RuleStore.java"
+grep -Fq 'sp.getBoolean("throttleOnWifi", true)' "$SRC/RuleStore.java"
+grep -Fq 'sp.getBoolean("throttleOnMobile", true)' "$SRC/RuleStore.java"
+
 echo "NETWORK AND QUEUE SAFETY STATIC CHECKS PASSED"

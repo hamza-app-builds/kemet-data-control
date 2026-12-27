@@ -65,12 +65,13 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
     private static final int TAB_SETTINGS = 4;
 
     private static final int[] READY_SPEEDS_KBPS = {
-        150, 200, 250, 300, 350, 400, 600, 800, 1024, 1536, 2048, 3072, 4096
+        16, 32, 64, 100, 128, 150, 200, 250, 300, 350, 400, 600, 800, 1024, 1536, 2048, 3072, 4096
     };
     private static final String[] READY_SPEED_LABELS = {
-        "150 KB/s", "200 KB/s", "250 KB/s", "300 KB/s", "350 KB/s", "400 KB/s",
-        "600 KB/s", "800 KB/s", "1M (1024 KB/s)", "1.5M (1536 KB/s)",
-        "2M (2048 KB/s)", "3M (3072 KB/s)", "4M (4096 KB/s)"
+        "16 KB/s", "32 KB/s", "64 KB/s", "100 KB/s", "128 KB/s", "150 KB/s",
+        "200 KB/s", "250 KB/s", "300 KB/s", "350 KB/s", "400 KB/s", "600 KB/s",
+        "800 KB/s", "1M (1024 KB/s)", "1.5M (1536 KB/s)", "2M (2048 KB/s)",
+        "3M (3072 KB/s)", "4M (4096 KB/s)"
     };
 
     private static final class AppEntry {
@@ -249,13 +250,13 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         LinearLayout titleBox = new LinearLayout(this);
         titleBox.setOrientation(LinearLayout.VERTICAL);
         TextView tvAppTitle = new TextView(this);
-        tvAppTitle.setText("3araby");
+        tvAppTitle.setText("3araby Saver Data");
         tvAppTitle.setTextColor(pal.appBarText);
         tvAppTitle.setTextSize(16f);
         tvAppTitle.setSingleLine(true);
         tvAppTitle.setTypeface(Typeface.DEFAULT_BOLD);
         TextView tvAppSub = new TextView(this);
-        tvAppSub.setText("v2.2 · واي فاي + داتا · واتساب مستقل");
+        tvAppSub.setText("تحكم فردي وعام في سرعة الإنترنت");
         tvAppSub.setTextColor(pal.appBarText);
         tvAppSub.setAlpha(0.85f);
         tvAppSub.setTextSize(10f);
@@ -381,7 +382,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             int wp = ThemePalette.dp(this, 10);
             warn.setPadding(wp, wp, wp, wp);
             TextView wt = new TextView(this);
-            wt.setText("⚠️ فعّل إذن «التطبيق المفتوح» لعمل قفل الخلفية بدقة 100%");
+            wt.setText("⚠️ فعّل إذن «الوصول إلى بيانات الاستخدام» لتحديد التطبيق المفتوح بدقة");
             wt.setTextColor(pal.amber);
             wt.setTextSize(12f);
             wt.setTypeface(Typeface.DEFAULT_BOLD);
@@ -456,7 +457,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         LinearLayout spHd = new LinearLayout(this);
         spHd.setOrientation(LinearLayout.HORIZONTAL);
         spHd.setGravity(Gravity.CENTER_VERTICAL);
-        TextView spTitle = UiKit.cardTitle(this, pal, "🎚️ سرعة الجهاز كله (تطبيق فوري)");
+        TextView spTitle = UiKit.cardTitle(this, pal, "🎚️ سقف سرعة الإنترنت للهاتف كله");
         spHd.addView(spTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         tvGlobalBadge = new TextView(this);
         tvGlobalBadge.setTextSize(12f);
@@ -469,7 +470,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         spRow.setOrientation(LinearLayout.HORIZONTAL);
         spRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        etGlobalSpeed = UiKit.styledInput(this, pal, "مثال: 200", InputType.TYPE_CLASS_NUMBER);
+        etGlobalSpeed = UiKit.styledInput(this, pal, "اكتب السرعة KB/s", InputType.TYPE_CLASS_NUMBER);
         etGlobalSpeed.setGravity(Gravity.CENTER);
         if (store.globalCustomSpeedKBps > 0) etGlobalSpeed.setText(String.valueOf(store.globalCustomSpeedKBps));
         LinearLayout.LayoutParams inpLp = new LinearLayout.LayoutParams(0, ThemePalette.dp(this, 42), 1.15f);
@@ -501,7 +502,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
 
         speedCard.addView(spRow);
         TextView spNote = UiKit.mutedText(this, pal,
-                "السرعات الجاهزة: 150 · 200 · 250 · 300 · 350 · 400 · 600 · 800 · 1M · 1.5M · 2M · 3M · 4M (التطبيقات المقطوع عنها النت نهائيًا تظل مقطوعة دائمًا).");
+                "اختر سرعة من 16 KB/s حتى 4 MB/s أو اكتب رقمًا مخصصًا. القطع والتجميد المحفوظان لكل تطبيق يظلان ساريين حتى بعد فصل الإنترنت وإعادته.");
         spNote.setPadding(0, ThemePalette.dp(this, 6), 0, 0);
         speedCard.addView(spNote);
         root.addView(speedCard);
@@ -527,7 +528,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                 });
 
         addTwoButtonRow(swCard,
-                store.strictBackgroundLock ? "🔒 قفل الخلفية: شغال ✅" : "🔒 قفل الخلفية: متوقف ⚪",
+                store.strictBackgroundLock ? "🔒 قفل الخلفية (واتساب فقط مستثنى): شغال ✅" : "🔒 قفل الخلفية (واتساب فقط مستثنى): متوقف ⚪",
                 store.strictBackgroundLock, v -> {
                     store.strictBackgroundLock = !store.strictBackgroundLock;
                     store.saveSettings();

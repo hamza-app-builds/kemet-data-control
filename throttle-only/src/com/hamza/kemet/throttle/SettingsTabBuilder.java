@@ -872,15 +872,13 @@ public final class SettingsTabBuilder {
         btnSavePin.setOnClickListener(v -> {
             String p = etPin.getText().toString().trim();
             if (p.length() < 4) { Toast.makeText(act, "أدخل 4 أرقام على الأقل", Toast.LENGTH_SHORT).show(); return; }
-            store.pinHash = RuleStore.hashPin(p);
-            store.saveSettings();
+            store.setPin(p);
             etPin.setText("");
             Toast.makeText(act, "✅ تم تفعيل قفل التطبيق (بصمة/وجه + PIN)", Toast.LENGTH_SHORT).show();
             actions.onRefreshUi();
         });
         btnClearPin.setOnClickListener(v -> {
-            store.pinHash = "";
-            store.saveSettings();
+            store.clearPin();
             Toast.makeText(act, "🔓 تم إلغاء قفل التطبيق", Toast.LENGTH_SHORT).show();
             actions.onRefreshUi();
         });

@@ -83,6 +83,6 @@ grep -Fq 'throttleOnMobile = true' "$SRC/RuleStore.java"
 grep -Fq 'sp.getBoolean("throttleOnWifi", true)' "$SRC/RuleStore.java"
 grep -Fq 'sp.getBoolean("throttleOnMobile", true)' "$SRC/RuleStore.java"
 
-grep -Fq '--rename-manifest-package "$APP_ID"' "$ROOT/build_apk.sh"
+grep -Fq -- '--rename-manifest-package "$APP_ID"' "$ROOT/build_apk.sh"
 grep -Fq 'APP_ID="${APP_ID:-com.hamza.araby.saverdata}"' "$ROOT/build_apk.sh"
 echo "NETWORK, QUEUE AND STANDALONE PACKAGE CHECKS PASSED"

@@ -26,8 +26,11 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
 
+      - name: Accept Android SDK licenses
+        run: yes | sdkmanager --licenses
+
       - name: Install Android platform and build tools
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
       - name: Create temporary CI-only signing key
         run: |
@@ -41,13 +44,15 @@ jobs:
 
       - name: Compile, run JVM tests, package and verify APK
         env:
-          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
           ANDROID_BUILD_TOOLS_VERSION: "35.0.0"
           KEYSTORE_PATH: ${{ runner.temp }}/3araby-ci.keystore
           KEY_ALIAS: ci-test
           KEYSTORE_PASSWORD: ci-temporary-password
           KEY_PASSWORD: ci-temporary-password
-        run: bash throttle-only/build_apk.sh
+        run: |
+          export ANDROID_SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$ANDROID_SDK_ROOT"
+          bash throttle-only/build_apk.sh
 
       - name: Upload CI test APK
         uses: actions/upload-artifact@v4

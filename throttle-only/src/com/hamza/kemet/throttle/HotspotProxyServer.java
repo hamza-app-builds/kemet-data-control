@@ -54,10 +54,16 @@ public final class HotspotProxyServer {
     private final Set<Socket> openSockets = ConcurrentHashMap.newKeySet();
     private final AtomicInteger clientCount = new AtomicInteger(0);
     // A bounded pool prevents unauthenticated LAN clients from creating unbounded threads.
-    private final ExecutorService workers = new ThreadPoolExecutor(
-            MAX_CLIENTS, MAX_CLIENTS, 0L, TimeUnit.MILLISECONDS,
-            new ArrayBlockingQueue<Runnable>(MAX_QUEUED_CLIENTS),
-            new ThreadPoolExecutor.AbortPolicy());
+    private final ExecutorService workers = createWorkerPool();
+
+    private static ExecutorService createWorkerPool() {
+        ThreadPoolExecutor pool = new ThreadPoolExecutor(
+                2, MAX_CLIENTS, 30L, TimeUnit.SECONDS,
+                new ArrayBlockingQueue<Runnable>(MAX_QUEUED_CLIENTS),
+                new ThreadPoolExecutor.AbortPolicy());
+        pool.allowCoreThreadTimeOut(true);
+        return pool;
+    }
 
     private ServerSocket serverSocket;
     private Thread acceptThread;

@@ -101,7 +101,7 @@ grep -Fq 'isAuthRateLimited(client)' "$SRC/HotspotProxyServer.java"
 grep -Fq 'recordAuthFailure(client)' "$SRC/HotspotProxyServer.java"
 grep -Fq 'clearAuthFailures(client)' "$SRC/HotspotProxyServer.java"
 grep -Fq 'retransmitted SYN belongs to the existing handshake' "$SRC/TunProxyEngine.java"
-grep -Fq 'long synAckSeq = (s.serverSeq - 1)' "$SRC/TunProxyEngine.java"
+grep -Fq 'long synAckSeq = s.initialServerSeq' "$SRC/TunProxyEngine.java"
 grep -Fq 'long finSequence = (seq + dataLen)' "$SRC/TunProxyEngine.java"
 grep -Fq 'if (finSequence == s.clientNextSeq)' "$SRC/TunProxyEngine.java"
 

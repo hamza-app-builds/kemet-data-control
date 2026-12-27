@@ -16,6 +16,7 @@ import java.nio.channels.DatagramChannel;
 import java.nio.channels.SelectionKey;
 import java.nio.channels.Selector;
 import java.nio.channels.SocketChannel;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
@@ -55,6 +56,8 @@ public final class TunProxyEngine {
     private static final int TCP_MSS = 1360;
     private static final long TCP_IDLE_MS = 65_000L;
     private static final long UDP_IDLE_MS = 35_000L;
+    private static final int MAX_UDP_QUEUE_PACKETS = 64;
+    private static final int MAX_UDP_QUEUE_BYTES = 256 * 1024;
 
     private final VpnService vpn;
     private final ParcelFileDescriptor tunFd;
@@ -141,6 +144,10 @@ public final class TunProxyEngine {
         volatile String dnsDomain;
         DatagramChannel channel;
         SelectionKey selKey;
+        final ArrayDeque<byte[]> pendingUpload = new ArrayDeque<>();
+        final ArrayDeque<byte[]> pendingDownload = new ArrayDeque<>();
+        int pendingUploadBytes = 0;
+        int pendingDownloadBytes = 0;
         long lastActivityMs = System.currentTimeMillis();
 
         UdpSession(String key, int cIp, int cPort, int rIp, int rPort, String pkg, boolean isDns, String dnsDomain) {
@@ -800,6 +807,7 @@ public final class TunProxyEngine {
                     long delta = pausedReads.peek().resumeAtMs - now;
                     selectTimeout = Math.max(5L, Math.min(80L, delta));
                 }
+                drainAllUdpQueues();
 
                 int ready = selector.select(selectTimeout);
                 if (ready > 0) {
@@ -1027,18 +1035,21 @@ public final class TunProxyEngine {
                 us.dnsDomain = dnsDomain;
             }
             us.lastActivityMs = System.currentTimeMillis();
-            us.channel.write(ByteBuffer.wrap(payload));
-            int wireLen = payload.length + 28;
-            if (!isDns) {
-                TokenBucket gb = getMasterGlobalBucket(pkg);
-                if (gb != null) gb.consume(wireLen);
+            if (us.pendingUpload.size() >= MAX_UDP_QUEUE_PACKETS
+                    || us.pendingUploadBytes + payload.length > MAX_UDP_QUEUE_BYTES) {
+                // Bounded backpressure: discard only when the per-flow safety queue is full.
+                return;
             }
-            recordTraffic(pkg, wireLen);
+            us.pendingUpload.addLast(payload);
+            us.pendingUploadBytes += payload.length;
+            drainUdpUpload(us);
         } catch (Throwable ignored) {}
     }
 
     private void handleUdpSelection(SelectionKey key, UdpSession us, ByteBuffer readBuf) {
         try {
+            if (key.isWritable()) drainUdpUpload(us);
+            if (!key.isReadable()) return;
             readBuf.clear();
             readBuf.limit(4096);
             int n = us.channel.read(readBuf);
@@ -1055,25 +1066,17 @@ public final class TunProxyEngine {
                     dnsCache.put(us.dnsDomain, new CachedDns(copy, System.currentTimeMillis() + 300_000L));
                     indexDnsAnswerIps(us.dnsDomain, copy, n);
                 }
-            } else if (!us.isDns) {
-                int eff = resolveEffectiveLimitKBps(us.pkg, false);
-                if (eff < 0) return;
-                TokenBucket gb = getMasterGlobalBucket(us.pkg);
-                if (gb != null) {
-                    if (gb.availableForRead(wireLen) <= 0) return;
-                    gb.consume(wireLen);
-                }
-                if (eff > 0) {
-                    TokenBucket b = getBucketFor(us.pkg, eff);
-                    if (b.availableForRead(wireLen) <= 0) return;
-                    b.consume(wireLen);
-                }
             }
-            recordTraffic(us.pkg, wireLen);
-            byte[] resp = PacketUtil.buildUdpPacket(
-                    us.remoteIp, us.remotePort, us.clientIp, us.clientPort,
-                    readBuf.array(), 0, n);
-            writeTun(resp);
+            byte[] payload = new byte[n];
+            System.arraycopy(readBuf.array(), 0, payload, 0, n);
+            if (us.pendingDownload.size() >= MAX_UDP_QUEUE_PACKETS
+                    || us.pendingDownloadBytes + n > MAX_UDP_QUEUE_BYTES) {
+                // Keep memory bounded; do not grow queues indefinitely under a slow cap.
+                return;
+            }
+            us.pendingDownload.addLast(payload);
+            us.pendingDownloadBytes += n;
+            drainUdpDownload(us);
         } catch (Throwable t) {
             closeUdpSession(us);
         }
@@ -1095,6 +1098,10 @@ public final class TunProxyEngine {
 
     private void closeUdpSession(UdpSession us) {
         if (us == null) return;
+        us.pendingUpload.clear();
+        us.pendingDownload.clear();
+        us.pendingUploadBytes = 0;
+        us.pendingDownloadBytes = 0;
         udpSessions.remove(us.key);
         try { if (us.selKey != null) us.selKey.cancel(); } catch (Exception ignored) {}
         try { if (us.channel != null) us.channel.close(); } catch (Exception ignored) {}

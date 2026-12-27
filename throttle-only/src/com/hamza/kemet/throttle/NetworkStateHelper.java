@@ -54,28 +54,16 @@ public final class NetworkStateHelper {
             ConnectivityManager cm = (ConnectivityManager) ctx.getApplicationContext()
                     .getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) return false;
+            // Classify the default route only. A secondary Wi-Fi network may be
+            // connected while the phone is actually routing traffic over cellular.
             Network active = cm.getActiveNetwork();
-            if (active != null) {
-                NetworkCapabilities nc = cm.getNetworkCapabilities(active);
-                if (nc != null
-                        && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                        && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                        && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                        && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return true;
-            }
-            Network[] all = cm.getAllNetworks();
-            if (all != null) {
-                for (Network n : all) {
-                    NetworkCapabilities nc = cm.getNetworkCapabilities(n);
-                    if (nc != null
-                            && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                            && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                            && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                            && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                        return true;
-                    }
-                }
-            }
+            if (active == null) return false;
+            NetworkCapabilities nc = cm.getNetworkCapabilities(active);
+            return nc != null
+                    && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
         } catch (Throwable ignored) {}
         return false;
     }

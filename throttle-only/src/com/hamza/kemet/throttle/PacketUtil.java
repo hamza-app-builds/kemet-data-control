@@ -238,6 +238,71 @@ public final class PacketUtil {
         return sb.length() > 0 ? sb.toString() : null;
     }
 
+    /** Cache key includes the first question's QNAME, QTYPE and QCLASS. Multi-question packets are not cached. */
+    public static String dnsQuestionCacheKey(byte[] dns, int off, int len) {
+        if (dns == null || off < 0 || len < 17 || off + len > dns.length) return null;
+        if ((readU16(dns, off + 2) & 0x8000) != 0 || readU16(dns, off + 4) != 1) return null;
+        String domain = parseDnsQueryDomain(dns, off, len);
+        if (domain == null) return null;
+        int idx = off + 12;
+        int end = off + len;
+        int guard = 0;
+        while (idx < end && guard++ < 128) {
+            int label = dns[idx] & 0xFF;
+            if (label == 0) { idx++; break; }
+            if ((label & 0xC0) != 0 || label > 63 || idx + 1 + label > end) return null;
+            idx += 1 + label;
+        }
+        if (idx + 4 > end) return null;
+        int qtype = readU16(dns, idx);
+        int qclass = readU16(dns, idx + 2);
+        return domain + "|" + qtype + "|" + qclass;
+    }
+
+    /** Returns the minimum answer-section TTL in milliseconds, or 0 for uncacheable responses. */
+    public static long dnsAnswerTtlMillis(byte[] dns, int off, int len) {
+        if (dns == null || off < 0 || len < 12 || off + len > dns.length) return 0L;
+        if ((readU16(dns, off + 2) & 0x8000) == 0 || (readU16(dns, off + 2) & 0x000F) != 0) return 0L;
+        int questions = readU16(dns, off + 4);
+        int answers = readU16(dns, off + 6);
+        if (questions < 1 || answers < 1) return 0L;
+        int end = off + len;
+        int idx = off + 12;
+        for (int i = 0; i < questions; i++) {
+            idx = skipDnsName(dns, idx, end);
+            if (idx < 0 || idx + 4 > end) return 0L;
+            idx += 4;
+        }
+        long minTtl = Long.MAX_VALUE;
+        for (int i = 0; i < answers; i++) {
+            idx = skipDnsName(dns, idx, end);
+            if (idx < 0 || idx + 10 > end) return 0L;
+            long ttl = ((long) (dns[idx + 4] & 0xFF) << 24)
+                    | ((long) (dns[idx + 5] & 0xFF) << 16)
+                    | ((long) (dns[idx + 6] & 0xFF) << 8)
+                    | (long) (dns[idx + 7] & 0xFF);
+            int rdLength = readU16(dns, idx + 8);
+            idx += 10;
+            if (idx + rdLength > end) return 0L;
+            if (ttl < minTtl) minTtl = ttl;
+            idx += rdLength;
+        }
+        if (minTtl == Long.MAX_VALUE || minTtl <= 0L) return 0L;
+        return Math.min(minTtl, 86400L) * 1000L;
+    }
+
+    private static int skipDnsName(byte[] dns, int idx, int end) {
+        int guard = 0;
+        while (idx < end && guard++ < 128) {
+            int label = dns[idx] & 0xFF;
+            if (label == 0) return idx + 1;
+            if ((label & 0xC0) == 0xC0) return idx + 2 <= end ? idx + 2 : -1;
+            if ((label & 0xC0) != 0 || label > 63 || idx + 1 + label > end) return -1;
+            idx += 1 + label;
+        }
+        return -1;
+    }
+
     /** Craft an instant DNS NXDOMAIN response for a blocked ad/tracker query. */
     public static byte[] buildDnsNxDomainResponse(byte[] query, int off, int len) {
         if (query == null || len < 12) return null;

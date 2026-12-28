@@ -233,10 +233,45 @@ public final class TunLiveProbeActivity extends Activity {
             if (!goodStatus.startsWith("HTTP/1.1 502")) {
                 throw new IllegalStateException("Hotspot TLS listener did not accept pinned/authenticated request before SSRF guard: " + goodStatus);
             }
+            probeHotspotTlsConcurrency(proxy, port, pin, goodAuth);
             Log.i(TAG, "TLS_HOTSPOT_E2E=PASS REAL_LISTENER ACCEPT_PIN REJECT_WRONG_PIN REJECT_BAD_AUTH ACCEPT_GOOD_AUTH");
             Log.i(TAG, "TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN");
         } finally {
             proxy.stop();
+        }
+    }
+
+    /** Stress the production TLS listener with eight simultaneous authenticated clients. */
+    private void probeHotspotTlsConcurrency(HotspotProxyServer proxy, int port,
+                                            String pin, String authorization) throws Exception {
+        final int clients = 8;
+        java.util.concurrent.ExecutorService workers =
+                java.util.concurrent.Executors.newFixedThreadPool(clients);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        java.util.List<java.util.concurrent.Future<String>> results = new java.util.ArrayList<>();
+        try {
+            for (int i = 0; i < clients; i++) {
+                results.add(workers.submit(() -> {
+                    start.await();
+                    return sendPinnedProxyConnect(port, pin, authorization);
+                }));
+            }
+            start.countDown();
+            for (java.util.concurrent.Future<String> result : results) {
+                String status = result.get(10, java.util.concurrent.TimeUnit.SECONDS);
+                if (!status.startsWith("HTTP/1.1 502")) {
+                    throw new IllegalStateException("Concurrent hotspot TLS client did not reach authenticated proxy handler: "
+                            + status);
+                }
+            }
+            if (!proxy.isTlsRunning() || !HotspotProxyServer.isRunning) {
+                throw new IllegalStateException("Hotspot TLS listener stopped during concurrent client load");
+            }
+            Log.i(TAG, "HOTSPOT_TLS_STABILITY=PASS concurrentClients=" + clients
+                    + " authenticatedRequests=" + clients + " listenerRemainedRunning=true");
+        } finally {
+            start.countDown();
+            workers.shutdownNow();
         }
     }
 

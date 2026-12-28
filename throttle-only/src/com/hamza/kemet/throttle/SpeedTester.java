@@ -54,7 +54,7 @@ public final class SpeedTester {
         try (Socket s = new Socket()) {
             s.connect(new InetSocketAddress(host, port), 2500);
             return Math.max(1L, (System.nanoTime() - t0) / 1_000_000L);
-        } catch (Throwable ignored) {
+        } catch (Exception ignored) {
             return -1L;
         }
     }
@@ -86,9 +86,9 @@ public final class SpeedTester {
                         return (total / 1024.0) / (dtMs / 1000.0);
                     }
                 }
-            } catch (Throwable ignored) {
+            } catch (Exception ignored) {
             } finally {
-                if (conn != null) try { conn.disconnect(); } catch (Throwable ignored) {}
+                if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
             }
         }
         return 0.0;

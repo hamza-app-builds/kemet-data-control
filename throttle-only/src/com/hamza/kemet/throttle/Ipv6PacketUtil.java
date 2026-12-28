@@ -64,18 +64,21 @@ public final class Ipv6PacketUtil {
             if (next == NEXT_FRAGMENT) {
                 if (offset + 8 > packetLength) throw new IllegalArgumentException("Truncated IPv6 fragment header");
                 int fragmentField = readU16(packet, offset + 2);
-                if ((fragmentField & 0xFFF8) != 0 || (fragmentField & 0x0001) != 0) {
+                if ((fragmentField & 0xFFF8) != 0 || (fragmentField & 0x0007) != 0) {
                     throw new IllegalArgumentException("Fragmented IPv6 datagrams require reassembly");
                 }
                 next = packet[offset] & 0xFF;
                 offset += 8;
             } else {
+                if (next == NEXT_HOP_BY_HOP && offset != IPV6_HEADER_BYTES) {
+                    throw new IllegalArgumentException("IPv6 Hop-by-Hop header must immediately follow the base header");
+                }
                 if (offset + 2 > packetLength) throw new IllegalArgumentException("Truncated IPv6 extension header");
                 int following = packet[offset] & 0xFF;
                 int headerLength = next == NEXT_AH
                         ? ((packet[offset + 1] & 0xFF) + 2) * 4
                         : ((packet[offset + 1] & 0xFF) + 1) * 8;
-                if (headerLength < 8 || offset + headerLength > packetLength) {
+                if (headerLength < (next == NEXT_AH ? 12 : 8) || offset + headerLength > packetLength) {
                     throw new IllegalArgumentException("Invalid IPv6 extension-header length");
                 }
                 next = following;
@@ -99,7 +102,7 @@ public final class Ipv6PacketUtil {
         } else if (parsed.nextHeader == NEXT_UDP) {
             if (length < 8) return false;
             int udpLength = readU16(packet, parsed.transportOffset + 4);
-            if (udpLength < 8 || udpLength > length) return false;
+            if (udpLength < 8 || udpLength != length) return false;
             if (readU16(packet, parsed.transportOffset + 6) == 0) return false;
             length = udpLength;
         } else {

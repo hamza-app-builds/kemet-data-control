@@ -196,6 +196,21 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
      * initial VALIDATED capability; treating that startup window as a loss restarts
      * an otherwise healthy TUN in the middle of its first flows.
      */
+    private void updateVpnUnderlyingNetworks(String source) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP_MR1) return;
+        Network[] underlying = NetworkStateHelper.getUnderlyingInternetNetworks(this);
+        try {
+            boolean accepted = setUnderlyingNetworks(underlying);
+            if (liveTunTestMode) {
+                android.util.Log.i("TUN_LIVE_TEST", "VPN_UNDERLYING_NETWORKS source=" + source
+                        + " count=" + underlying.length + " accepted=" + accepted);
+            }
+        } catch (Exception error) {
+            DiagLog.log(this, "VPN_UNDERLYING_NETWORKS_ERROR",
+                    source + " " + error.getClass().getSimpleName() + ": " + error.getMessage());
+        }
+    }
+
     private void observePhysicalNetworkState() {
         boolean validated = NetworkStateHelper.hasRealInternet(this);
         if (validated) {
@@ -215,6 +230,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         @Override
         public void onAvailable(Network network) {
             refreshNetworkType();
+            updateVpnUnderlyingNetworks("available");
             observePhysicalNetworkState();
             updateNoInternetSleepTimer();
             maybeRestartVpnAfterNetworkReturn("available");
@@ -224,6 +240,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         public void onCapabilitiesChanged(Network network, NetworkCapabilities nc) {
             refreshNetworkType();
             lastSsidCheckMs = 0L;
+            updateVpnUnderlyingNetworks("capabilities");
             observePhysicalNetworkState();
             updateNoInternetSleepTimer();
             maybeRestartVpnAfterNetworkReturn("capabilities");
@@ -232,6 +249,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         @Override
         public void onLost(Network network) {
             refreshNetworkType();
+            updateVpnUnderlyingNetworks("lost");
             observePhysicalNetworkState();
             if (isRunning && store != null) {
                 handler.removeCallbacks(sleepDebounceTask);
@@ -842,6 +860,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 stopSelf();
                 return;
             }
+            updateVpnUnderlyingNetworks("established");
 
             engine = new TunProxyEngine(this, tunFd, store, this);
             engine.start();

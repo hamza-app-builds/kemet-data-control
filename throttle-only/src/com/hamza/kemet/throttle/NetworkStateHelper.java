@@ -58,6 +58,38 @@ public final class NetworkStateHelper {
         return false;
     }
 
+    /**
+     * Returns every non-VPN Internet-capable transport, including networks still
+     * validating. Advertising all of them as VPN underlays prevents Android from
+     * disconnecting the VPN Network when Wi-Fi hands over to cellular (or vice versa).
+     */
+    public static Network[] getUnderlyingInternetNetworks(Context ctx) {
+        if (ctx == null) return new Network[0];
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getApplicationContext()
+                    .getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return new Network[0];
+            java.util.ArrayList<Network> result = new java.util.ArrayList<>();
+            Network[] all = cm.getAllNetworks();
+            if (all != null) {
+                for (Network net : all) {
+                    NetworkCapabilities nc = cm.getNetworkCapabilities(net);
+                    if (nc == null
+                            || !nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                            || !nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) continue;
+                    if (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                            || nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                            || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
+                        result.add(net);
+                    }
+                }
+            }
+            return result.toArray(new Network[0]);
+        } catch (Exception ignored) {
+            return new Network[0];
+        }
+    }
+
     public static boolean isRealInternetNetwork(ConnectivityManager cm, Network net) {
         if (cm == null || net == null) return false;
         try {

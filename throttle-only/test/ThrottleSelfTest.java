@@ -270,6 +270,23 @@ public final class ThrottleSelfTest {
                 "Third duplicate ACK fast-retransmits the first unsacked hole");
         check(sackSender.congestionWindowBytes() > 1360L,
                 "Fast retransmit enters Reno fast recovery rather than timeout collapse");
+        TcpReliability.Sender renoSender = new TcpReliability.Sender(1000);
+        check(renoSender.track(9000L, new byte[100], 1000L), "Reno test tracks first flight segment");
+        check(renoSender.track(9100L, new byte[100], 1000L), "Reno test tracks second flight segment");
+        check(renoSender.noteDuplicateAck(9000L, null, 1100L) == null
+                        && renoSender.noteDuplicateAck(9000L, null, 1101L) == null,
+                "Reno fast recovery waits for three duplicate ACKs");
+        check(renoSender.noteDuplicateAck(9000L, null, 1102L) != null,
+                "Reno fast recovery retransmits on the third duplicate ACK");
+        long recoveryCwnd = renoSender.congestionWindowBytes();
+        renoSender.noteDuplicateAck(9000L, null, 1103L);
+        check(renoSender.congestionWindowBytes() == recoveryCwnd + 1000L,
+                "Reno fast recovery inflates congestion window for each additional duplicate ACK");
+        check(renoSender.acknowledge(9100L, 1200L) == 100,
+                "Reno fast recovery exits on forward cumulative ACK");
+        check(renoSender.congestionWindowBytes() < recoveryCwnd,
+                "Reno fast recovery deflates congestion window to slow-start threshold on recovery ACK");
+
         TcpReliability.Sender timeoutScoreboard = new TcpReliability.Sender(1360);
         check(timeoutScoreboard.track(7000L, new byte[100], 1000L), "RTO scoreboard tracks first segment");
         check(timeoutScoreboard.track(7100L, new byte[100], 1000L), "RTO scoreboard tracks unsacked hole");

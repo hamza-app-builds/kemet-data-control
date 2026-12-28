@@ -555,6 +555,11 @@ public final class SettingsTabBuilder {
                 Toast.makeText(act, "عنوان الهوت سبوت غير مكتشف. شغّل الهوت سبوت أولًا.", Toast.LENGTH_LONG).show();
                 return;
             }
+            HotspotProxyServer tlsProxy = DataThrottleVpnService.activeHotspotServer;
+            if (tlsProxy == null || !tlsProxy.isTlsRunning() || "غير متاح".equals(tlsFingerprint)) {
+                Toast.makeText(act, "منفذ TLS غير جاهز حاليًا؛ شغّل حارس البروكسي أولًا.", Toast.LENGTH_LONG).show();
+                return;
+            }
             String data = "3araby TLS Proxy\nHost: " + proxyHost
                     + "\nPort: " + HotspotProxyServer.PROXY_TLS_PORT
                     + "\nSHA256: " + tlsFingerprint

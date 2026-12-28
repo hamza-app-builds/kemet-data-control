@@ -190,6 +190,17 @@ public final class ThrottleSelfTest {
                 "TCP SYN option parser recognizes SACK permitted");
         check(!TcpReliability.hasSackPermitted(new byte[] { 1, 1, 3, 3, 7, 0 }),
                 "TCP SYN option parser does not infer SACK when absent");
+        byte[] encodedSack = new byte[] {
+                5, 18, 0, 0, 0, 100, 0, 0, 0, 120,
+                0, 0, 0, (byte) 130, 0, 0, 0, (byte) 150, 0, 0
+        };
+        long[][] parsedSack = TcpReliability.parseSackBlocks(encodedSack);
+        check(parsedSack.length == 2 && parsedSack[0][0] == 100L
+                        && parsedSack[0][1] == 120L && parsedSack[1][0] == 130L,
+                "TCP SACK parser decodes multiple blocks and wrap-safe sequence edges");
+        check(TcpReliability.parseSackBlocks(new byte[] { 5, 9, 0, 0, 0, 1, 0, 0, 0, 2 }).length == 0,
+                "TCP SACK parser rejects malformed block lengths");
+
         long[][] sackBlocks = new long[][] { { 110L, 120L }, { 130L, 140L } };
         byte[] sackOption = TcpReliability.buildSackOption(sackBlocks);
         check(sackOption.length == 20 && (sackOption[0] & 0xff) == 5
@@ -244,6 +255,22 @@ public final class ThrottleSelfTest {
                 "TCP sender tracks first outstanding segment across sequence wrap");
         check(sender.track((0xfffffff0L + 1000L) & 0xffffffffL, secondFlight, 1001L),
                 "TCP sender tracks contiguous outstanding segment");
+        TcpReliability.Sender sackSender = new TcpReliability.Sender(1360);
+        check(sackSender.track(1000L, new byte[100], 1000L), "SACK sender tracks first segment");
+        check(sackSender.track(1100L, new byte[100], 1000L), "SACK sender tracks second segment");
+        check(sackSender.track(1200L, new byte[100], 1000L), "SACK sender tracks third segment");
+        long[][] receivedOutOfOrder = new long[][] { { 1100L, 1200L } };
+        check(sackSender.noteDuplicateAck(1000L, receivedOutOfOrder, 1100L) == null,
+                "First duplicate ACK records SACK state without retransmission");
+        check(sackSender.noteDuplicateAck(1000L, receivedOutOfOrder, 1101L) == null,
+                "Second duplicate ACK does not retransmit prematurely");
+        TcpReliability.Sender.Transmission fastRetry =
+                sackSender.noteDuplicateAck(1000L, receivedOutOfOrder, 1102L);
+        check(fastRetry != null && fastRetry.sequence == 1000L,
+                "Third duplicate ACK fast-retransmits the first unsacked hole");
+        check(sackSender.congestionWindowBytes() > 1360L,
+                "Fast retransmit enters Reno fast recovery rather than timeout collapse");
+
         check(sender.inFlightBytes() == 1500L && sender.outstandingSegments() == 2,
                 "TCP sender bounds and accounts outstanding data");
         check(sender.acknowledge(0xfffffff0L + 500L, 1100L) == 500,

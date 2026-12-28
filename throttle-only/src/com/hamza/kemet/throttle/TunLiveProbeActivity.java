@@ -262,33 +262,34 @@ public final class TunLiveProbeActivity extends Activity {
     private void probeIpv6TunCapture() throws Exception {
         assertActiveVpnIpv6DefaultRoute();
         TunProxyEngine.armLiveTestIpv6CaptureProbe();
-        Socket socket = new Socket();
+        Socket socket = null;
         try {
             android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
                     getSystemService(CONNECTIVITY_SERVICE);
             android.net.Network vpnNetwork = cm != null ? cm.getActiveNetwork() : null;
             if (vpnNetwork == null) {
-                throw new IllegalStateException("Active VPN network disappeared before IPv6 socket bind");
+                throw new IllegalStateException("Active VPN network disappeared before IPv6 socket creation");
             }
-            // Bind explicitly to the app-visible VPN Network. Some emulator images retain
-            // an IPv4-only physical default and otherwise fail the IPv6 connect before
-            // emitting a SYN, even though the VPN LinkProperties already advertise ::/0.
-            vpnNetwork.bindSocket(socket);
+            // Create the socket from the VPN Network's factory, not the process default.
+            // This forces Android's network-bound socket routing on emulator images whose
+            // physical wlan0 network has no global IPv6 default route.
+            socket = vpnNetwork.getSocketFactory().createSocket();
             try {
                 socket.connect(new InetSocketAddress(
                         InetAddress.getByName("2606:4700:4700::1111"), 443), 2500);
             } catch (java.io.IOException expectedUnreachableGlobalAddress) {
-                // The hosted runner may not have global IPv6 upstream. The proof is that
-                // the SYN was captured and translated before the upstream connect failed.
+                Log.i(TAG, "IPV6_PROBE_CONNECT=EXPECTED_UPSTREAM_UNAVAILABLE "
+                        + expectedUnreachableGlobalAddress.getClass().getSimpleName());
             }
             int captured = TunProxyEngine.getLiveTestIpv6CapturedPacketCount();
             if (captured < 1) {
-                throw new IllegalStateException("Global IPv6 TCP packet did not enter the active TUN translator; captured=" + captured);
+                throw new IllegalStateException("Global IPv6 TCP packet did not enter the active TUN translator; captured="
+                        + captured + " vpnNetwork=" + vpnNetwork);
             }
             Log.i(TAG, "IPV6_TUN_CAPTURE=PASS translatedPackets=" + captured + " route=::/0");
         } finally {
             TunProxyEngine.disarmLiveTestIpv6CaptureProbe();
-            try { socket.close(); } catch (Exception ignored) {}
+            if (socket != null) try { socket.close(); } catch (Exception ignored) {}
         }
     }
 

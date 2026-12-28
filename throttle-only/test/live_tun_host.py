@@ -2,6 +2,7 @@
 """Local TCP bulk-response and UDP echo endpoints for the Android emulator TUN test."""
 import socket
 import threading
+import time
 
 TCP_PORT = 18888
 UDP_PORT = 18889
@@ -11,9 +12,14 @@ PAYLOAD = bytes((i % 251 for i in range(256 * 1024)))
 def tcp_worker(conn):
     try:
         conn.settimeout(10)
+        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         while conn.recv(4096):
             pass
-        conn.sendall(PAYLOAD)
+        # Deliberately pace small writes so packets continue arriving after the
+        # injected middle-stream loss and the receiver can emit 3+ duplicate ACKs.
+        for offset in range(0, len(PAYLOAD), 1024):
+            conn.sendall(PAYLOAD[offset:offset + 1024])
+            time.sleep(0.001)
         conn.shutdown(socket.SHUT_WR)
     except OSError:
         pass

@@ -287,7 +287,14 @@ public final class TunLiveProbeActivity extends Activity {
             byte[] buffer = new byte[8192];
             int total = 0;
             int n;
-            while ((n = in.read(buffer)) != -1) total += n;
+            try {
+                while ((n = in.read(buffer)) != -1) total += n;
+            } catch (java.net.SocketTimeoutException timeout) {
+                java.net.SocketTimeoutException withProgress = new java.net.SocketTimeoutException(
+                        "Read timed out after " + total + " of " + EXPECTED_TCP_BYTES + " TCP bytes");
+                withProgress.initCause(timeout);
+                throw withProgress;
+            }
             return total;
         } finally {
             try { socket.close(); } catch (Exception ignored) {}

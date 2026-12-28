@@ -429,6 +429,9 @@ grep -Fq 'cmd connectivity airplane-mode disable' "$ROOT/test/run_live_tun.sh"
 grep -Fq 'TUN_NETWORK_RECOVERY=PASS' "$ROOT/test/run_live_tun.sh"
 grep -Fq "grep -v 'ni{VPN'" "$ROOT/test/run_live_tun.sh"
 echo "FULL PHYSICAL NETWORK LOSS AND VALIDATED AUTO-WAKE TEST GUARDS PASSED"
+grep -Fq 'stopSelf(startId)' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'lastUnderlyingNetworkSignature' "$SRC/DataThrottleVpnService.java"
+echo "START-ID-SCOPED VPN STOP AND UNDERLAY DEDUPLICATION GUARDS PASSED"
 echo "NETWORK-LOSS SLEEP AND AUTOMATIC VPN WAKE TEST GUARDS PASSED"
 
 # Product-scope guard: hotspot proxy, TLS, QR and per-device shaping are absent.

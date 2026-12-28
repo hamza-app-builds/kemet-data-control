@@ -434,7 +434,8 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             stopVpnInternal();
             stopForegroundCompat(true);
             syncQuickTile();
-            stopSelf();
+            // A stale ACTION_STOP must not terminate a later ACTION_START.
+            stopSelf(startId);
             return START_NOT_STICKY;
         }
 

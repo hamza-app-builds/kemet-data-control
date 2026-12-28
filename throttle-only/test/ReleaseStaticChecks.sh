@@ -393,6 +393,7 @@ grep -Fq 'ProxyTlsIdentity.createServerSocket(ctx, hotspotAddress, PROXY_TLS_POR
 grep -Fq 'if (client instanceof SSLSocket) ((SSLSocket) client).startHandshake();' "$SRC/HotspotProxyServer.java"
 grep -Fq 'SSLSocket connectPinned(String host, int port, String expectedFingerprint)' "$SRC/ProxyTlsIdentity.java"
 grep -Fq 'Proxy TLS certificate fingerprint mismatch' "$SRC/ProxyTlsIdentity.java"
+grep -Fq 'setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256)' "$SRC/ProxyTlsIdentity.java"
 grep -Fq 'TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'testProxyTlsPinning();' "$SRC/TunLiveProbeActivity.java"
 echo "PINNED HOTSPOT TLS ACCEPT/REJECT CHECKS PASSED"

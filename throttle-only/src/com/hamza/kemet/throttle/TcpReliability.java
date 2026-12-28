@@ -152,6 +152,7 @@ public final class TcpReliability {
             long lastSentAt;
             int retransmissions;
             boolean rttSampleEligible = true;
+            boolean sacked;
             Outstanding(long seq, byte[] data, long now) {
                 sequence = seq; payload = Arrays.copyOf(data, data.length); lastSentAt = now;
             }
@@ -163,6 +164,8 @@ public final class TcpReliability {
         private final Congestion congestion;
         private int outstandingBytes;
         private long lastAckProgressAt;
+        private long lastAck = -1L;
+        private int duplicateAcks;
 
         public Sender(int mss) { congestion = new Congestion(mss); }
 
@@ -202,9 +205,50 @@ public final class TcpReliability {
             if (removed > 0) {
                 congestion.onAck(removed);
                 lastAckProgressAt = nowMs;
+                duplicateAcks = 0;
+                lastAck = ack;
                 rto.onProgress();
             }
             return removed;
+        }
+
+        /** Applies valid SACK ranges to fully covered transmissions in the bounded scoreboard. */
+        public synchronized void markSacked(long[][] blocks) {
+            if (blocks == null) return;
+            for (Outstanding item : outstanding) {
+                long itemEnd = item.end();
+                for (long[] block : blocks) {
+                    if (block == null || block.length < 2) continue;
+                    long span = distance(block[0], block[1]);
+                    long start = distance(block[0], item.sequence);
+                    long end = distance(block[0], itemEnd);
+                    if (span < 0x80000000L && start < span && end <= span && start < end) {
+                        item.sacked = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        /** Three duplicate ACKs trigger one Reno fast retransmission of the first unsacked hole. */
+        public synchronized Transmission noteDuplicateAck(long ack, long[][] sackBlocks, long nowMs) {
+            if (lastAck != ack) {
+                lastAck = ack;
+                duplicateAcks = 1;
+            } else {
+                duplicateAcks++;
+            }
+            markSacked(sackBlocks);
+            if (duplicateAcks != 3 || outstanding.isEmpty()) return null;
+            Outstanding hole = null;
+            for (Outstanding item : outstanding) {
+                if (!item.sacked) { hole = item; break; }
+            }
+            if (hole == null) hole = outstanding.get(0); // SACK is renegable; recover conservatively.
+            hole.lastSentAt = nowMs;
+            hole.retransmissions++;
+            congestion.onDuplicateAck();
+            return new Transmission(hole.sequence, hole.payload, hole.retransmissions);
         }
 
         /** Returns at most the oldest due segment and applies timeout backoff/loss response. */
@@ -308,6 +352,41 @@ public final class TcpReliability {
             i += len;
         }
         return false;
+    }
+
+    /** Parses the SACK option from a TCP options field; malformed options are ignored. */
+    public static long[][] parseSackBlocks(byte[] options) {
+        if (options == null) return new long[0][];
+        int i = 0;
+        while (i < options.length) {
+            int kind = options[i] & 0xff;
+            if (kind == 0) break;
+            if (kind == 1) { i++; continue; }
+            if (i + 1 >= options.length) return new long[0][];
+            int len = options[i + 1] & 0xff;
+            if (len < 2 || i + len > options.length) return new long[0][];
+            if (kind == 5) {
+                if (len < 10 || ((len - 2) % 8) != 0) return new long[0][];
+                int count = (len - 2) / 8;
+                long[][] blocks = new long[count][2];
+                for (int n = 0; n < count; n++) {
+                    blocks[n][0] = readU32(options, i + 2 + n * 8);
+                    blocks[n][1] = readU32(options, i + 6 + n * 8);
+                    long span = distance(blocks[n][0], blocks[n][1]);
+                    if (span == 0 || span >= 0x80000000L) return new long[0][];
+                }
+                return blocks;
+            }
+            i += len;
+        }
+        return new long[0][];
+    }
+
+    private static long readU32(byte[] data, int offset) {
+        return ((long)(data[offset] & 0xff) << 24)
+                | ((long)(data[offset + 1] & 0xff) << 16)
+                | ((long)(data[offset + 2] & 0xff) << 8)
+                | (long)(data[offset + 3] & 0xff);
     }
 
     /** Encodes up to three SACK blocks as a correctly padded TCP option. */

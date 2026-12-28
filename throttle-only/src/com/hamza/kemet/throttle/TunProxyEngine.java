@@ -709,7 +709,28 @@ public final class TunProxyEngine {
                 && PacketUtil.isTcpAckInRange(PacketUtil.readU32(pkt, ipHdrLen + 8),
                         s.clientAckedServerSeq, s.serverSeq)) {
             long ackNumber = PacketUtil.readU32(pkt, ipHdrLen + 8);
-            s.downloadSender.acknowledge(ackNumber, System.currentTimeMillis());
+            long nowAckMs = System.currentTimeMillis();
+            int newlyAcked = s.downloadSender.acknowledge(ackNumber, nowAckMs);
+            if (newlyAcked == 0 && ackNumber == s.clientAckedServerSeq && s.clientSackPermitted
+                    && tcpHdrLen > 20) {
+                byte[] ackOptions = java.util.Arrays.copyOfRange(
+                        pkt, ipHdrLen + 20, ipHdrLen + tcpHdrLen);
+                long[][] sackBlocks = TcpReliability.parseSackBlocks(ackOptions);
+                TcpReliability.Sender.Transmission fastRetry =
+                        s.downloadSender.noteDuplicateAck(ackNumber, sackBlocks, nowAckMs);
+                if (fastRetry != null) {
+                    int retryLimit = resolveEffectiveLimitKBps(s.pkg, false);
+                    int retryWindow = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(retryLimit);
+                    byte[] retryPacket = PacketUtil.buildTcpPacket(
+                            s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
+                            fastRetry.sequence, s.clientNextSeq,
+                            PacketUtil.TCP_PSH | PacketUtil.TCP_ACK, retryWindow,
+                            fastRetry.payload, 0, fastRetry.payload.length);
+                    writeTun(retryPacket);
+                    DiagLog.log(vpn, "TCP_FAST_RETRANSMIT", "flow=" + s.key
+                            + " bytes=" + fastRetry.payload.length);
+                }
+            }
             int scaledClientWindow = s.clientWindowScale >= 0
                     ? (int) Math.min(Integer.MAX_VALUE, (long) window << s.clientWindowScale) : window;
             if (ackNumber != s.clientAckedServerSeq || scaledClientWindow != s.clientWindow) {

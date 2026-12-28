@@ -205,6 +205,33 @@ public final class ThrottleSelfTest {
         check(congestion.window() == 1360L && congestion.slowStartThreshold() >= 2720L,
                 "TCP congestion response reduces cwnd and updates slow-start threshold");
 
+        TcpReliability.Sender sender = new TcpReliability.Sender(1360);
+        byte[] firstFlight = new byte[1000];
+        byte[] secondFlight = new byte[500];
+        check(sender.track(0xfffffff0L, firstFlight, 1000L),
+                "TCP sender tracks first outstanding segment across sequence wrap");
+        check(sender.track((0xfffffff0L + 1000L) & 0xffffffffL, secondFlight, 1001L),
+                "TCP sender tracks contiguous outstanding segment");
+        check(sender.inFlightBytes() == 1500L && sender.outstandingSegments() == 2,
+                "TCP sender bounds and accounts outstanding data");
+        check(sender.acknowledge(0xfffffff0L + 500L, 1100L) == 500,
+                "TCP sender accepts partial cumulative ACK");
+        check(sender.inFlightBytes() == 1000L,
+                "Partial ACK trims only acknowledged bytes");
+        check(sender.acknowledge((0xfffffff0L + 1500L) & 0xffffffffL, 1200L) == 1000,
+                "TCP sender removes fully acknowledged data across wrap");
+        check(sender.inFlightBytes() == 0L && sender.outstandingSegments() == 0,
+                "TCP sender releases all acknowledged bytes");
+        check(sender.track(3000L, new byte[100], 2000L),
+                "TCP sender tracks retransmittable data");
+        check(sender.pollExpired(2999L) == null,
+                "TCP sender does not retransmit before RTO expires");
+        TcpReliability.Sender.Transmission retry = sender.pollExpired(3000L);
+        check(retry != null && retry.sequence == 3000L && retry.retransmissions == 1,
+                "TCP sender retransmits oldest unacknowledged segment at RTO");
+        check(sender.congestionWindowBytes() == 1360L,
+                "TCP timeout invokes congestion loss response");
+
         // 2) PacketUtil TCP/UDP/IPv4 checksum & DNS tests
         int srcIp = 0x0A6FDE01; // 10.111.222.1
         int dstIp = 0x01010101; // 1.1.1.1

@@ -710,10 +710,11 @@ public final class TunProxyEngine {
                         s.clientAckedServerSeq, s.serverSeq)) {
             long ackNumber = PacketUtil.readU32(pkt, ipHdrLen + 8);
             s.downloadSender.acknowledge(ackNumber, System.currentTimeMillis());
-            if (ackNumber != s.clientAckedServerSeq || window != s.clientWindow) {
+            int scaledClientWindow = s.clientWindowScale >= 0
+                    ? (int) Math.min(Integer.MAX_VALUE, (long) window << s.clientWindowScale) : window;
+            if (ackNumber != s.clientAckedServerSeq || scaledClientWindow != s.clientWindow) {
                 s.clientAckedServerSeq = ackNumber;
-                s.clientWindow = s.clientWindowScale >= 0
-                        ? (int) Math.min(Integer.MAX_VALUE, (long) window << s.clientWindowScale) : window;
+                s.clientWindow = scaledClientWindow;
                 postToSelector(() -> {
                     if (!s.closed && s.selKey != null && s.selKey.isValid() && !s.readPaused) {
                         int available = PacketUtil.tcpWindowAvailable(

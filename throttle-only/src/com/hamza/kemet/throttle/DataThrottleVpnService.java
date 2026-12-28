@@ -117,6 +117,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private volatile String cachedSsid = "";
     private volatile long lastSsidCheckMs = 0L;
     private volatile boolean physicalNetworkWasLost = false;
+    private volatile boolean hasSeenValidatedPhysicalNetwork = false;
     private volatile boolean networkReturnRebuildScheduled = false;
 
     private boolean currentWholeDevice = false;
@@ -189,13 +190,32 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         }
     }
 
+    /**
+     * Distinguishes a first, still-unvalidated network announcement from a real loss
+     * after Internet was previously validated. Android emits onAvailable before the
+     * initial VALIDATED capability; treating that startup window as a loss restarts
+     * an otherwise healthy TUN in the middle of its first flows.
+     */
+    private void observePhysicalNetworkState() {
+        boolean validated = NetworkStateHelper.hasRealInternet(this);
+        if (validated) {
+            if (!hasSeenValidatedPhysicalNetwork) {
+                hasSeenValidatedPhysicalNetwork = true;
+                // In production, a VPN already running before the first usable network
+                // should be rebuilt once Internet is validated. The isolated live probe
+                // intentionally starts before its local host route is validated.
+                if (!liveTunTestMode && isRunning) physicalNetworkWasLost = true;
+            }
+        } else if (hasSeenValidatedPhysicalNetwork) {
+            physicalNetworkWasLost = true;
+        }
+    }
+
     private final ConnectivityManager.NetworkCallback realNetCallback = new ConnectivityManager.NetworkCallback() {
         @Override
         public void onAvailable(Network network) {
             refreshNetworkType();
-            if (!NetworkStateHelper.hasRealInternet(DataThrottleVpnService.this)) {
-                physicalNetworkWasLost = true;
-            }
+            observePhysicalNetworkState();
             updateNoInternetSleepTimer();
             maybeRestartVpnAfterNetworkReturn("available");
         }
@@ -204,9 +224,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         public void onCapabilitiesChanged(Network network, NetworkCapabilities nc) {
             refreshNetworkType();
             lastSsidCheckMs = 0L;
-            if (!NetworkStateHelper.hasRealInternet(DataThrottleVpnService.this)) {
-                physicalNetworkWasLost = true;
-            }
+            observePhysicalNetworkState();
             updateNoInternetSleepTimer();
             maybeRestartVpnAfterNetworkReturn("capabilities");
         }
@@ -214,9 +232,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         @Override
         public void onLost(Network network) {
             refreshNetworkType();
-            if (!NetworkStateHelper.hasRealInternet(DataThrottleVpnService.this)) {
-                physicalNetworkWasLost = true;
-            }
+            observePhysicalNetworkState();
             if (isRunning && store != null) {
                 handler.removeCallbacks(sleepDebounceTask);
                 handler.postDelayed(sleepDebounceTask, 3500L);
@@ -832,6 +848,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             isRunning = true;
             physicalNetworkWasLost = false;
             networkReturnRebuildScheduled = false;
+            if (NetworkStateHelper.hasRealInternet(this)) hasSeenValidatedPhysicalNetwork = true;
             vpnStartGeneration++;
             liveTunTestReady = liveTunTestMode;
             if (liveTunTestReady) {

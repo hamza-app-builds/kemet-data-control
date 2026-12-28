@@ -6,6 +6,7 @@ import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import java.io.ByteArrayOutputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.OutputStream;

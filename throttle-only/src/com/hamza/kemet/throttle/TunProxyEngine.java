@@ -292,7 +292,7 @@ public final class TunProxyEngine {
 
     private void writeTun(byte[] packet) {
         if (!running || packet == null) return;
-        if (LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.compareAndSet(true, false) && isTcpPayloadPacket(packet)) {
+        if (isTcpPayloadPacket(packet) && LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.compareAndSet(true, false)) {
             LIVE_TEST_DROPPED_TCP_PACKETS.incrementAndGet();
             DiagLog.log(vpn, "LIVE_TUN_TEST_DROP", "Injected one TCP payload loss on the live TUN write path.");
             return;

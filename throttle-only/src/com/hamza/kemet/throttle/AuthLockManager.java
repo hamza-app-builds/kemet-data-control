@@ -40,7 +40,7 @@ public final class AuthLockManager {
                 return bm != null && bm.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS;
             }
             return true;
-        } catch (Throwable ignored) {
+        } catch (Exception ignored) {
             return false;
         }
     }
@@ -91,7 +91,7 @@ public final class AuthLockManager {
                     // Let system prompt allow retry or user can tap "استخدام كود PIN"
                 }
             });
-        } catch (Throwable t) {
+        } catch (Exception t) {
             showPinDialog(act, store, cb);
         }
     }

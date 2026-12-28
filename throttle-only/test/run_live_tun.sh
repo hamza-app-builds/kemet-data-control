@@ -97,15 +97,35 @@ fi
 
 # Exercise the real connectivity-loss sleep and auto-wake path with Wi-Fi and mobile data both off.
 adb shell log -p i -t TUN_LIVE_TEST NETWORK_RECOVERY_ARMED
+# Force loss of every physical transport; disabling Wi-Fi alone leaves emulator cellular active.
+adb shell cmd connectivity airplane-mode enable || true
+adb shell settings put global airplane_mode_on 1
+adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/dev/null || true
+adb shell svc wifi disable || true
 adb shell svc data disable || true
-adb shell svc wifi disable
 sleep 6
-adb shell svc wifi enable
-# Wait for Android to validate the restored upstream network before checking auto-wake.
+REAL_NETWORKS="$(adb shell dumpsys connectivity | grep 'NetworkAgentInfo' | grep -E 'Transports:.*(WIFI|CELLULAR|ETHERNET)' | grep -v 'VPN' | grep 'VALIDATED' || true)"
+if [ -n "$REAL_NETWORKS" ]; then
+  echo "Physical validated network remained active during the forced outage:"
+  echo "$REAL_NETWORKS"
+  exit 1
+fi
+adb shell cmd connectivity airplane-mode disable || true
+adb shell settings put global airplane_mode_on 0
+adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state false >/dev/null || true
+adb shell svc wifi enable || true
+adb shell svc data enable || true
+# Wait for a validated non-VPN physical network before expecting the auto-wake receiver to run.
 for attempt in $(seq 1 60); do
-  if adb shell dumpsys connectivity | grep -E 'NetworkAgentInfo.*VALIDATED' >/dev/null; then break; fi
+  REAL_NETWORKS="$(adb shell dumpsys connectivity | grep 'NetworkAgentInfo' | grep -E 'Transports:.*(WIFI|CELLULAR|ETHERNET)' | grep -v 'VPN' | grep 'VALIDATED' || true)"
+  if [ -n "$REAL_NETWORKS" ]; then break; fi
   sleep 2
 done
+if [ -z "$REAL_NETWORKS" ]; then
+  echo "No validated physical network returned after airplane mode was disabled."
+  adb shell dumpsys connectivity || true
+  exit 1
+fi
 for attempt in $(seq 1 60); do
   NETWORK_LOG="$(adb logcat -d -s TUN_LIVE_TEST:I)"
   ARM_LINE="$(echo "$NETWORK_LOG" | grep -n 'NETWORK_RECOVERY_ARMED' | tail -n 1 | cut -d: -f1 || true)"

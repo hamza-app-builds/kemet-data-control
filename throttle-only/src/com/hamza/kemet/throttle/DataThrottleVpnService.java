@@ -258,7 +258,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 mobileHardwareBytesPerSec = 0L;
             }
             prevTrafficTimeMs = now;
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     @Override
@@ -285,7 +285,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 registerReceiver(screenReceiver, f);
             }
             screenReceiverRegistered = true;
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(this, "SVC_WARN", "registerReceiver failed: " + t.getMessage());
         }
 
@@ -298,7 +298,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 cm.registerNetworkCallback(req, realNetCallback);
                 netCallbackRegistered = true;
             }
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(this, "SVC_WARN", "registerNetworkCallback failed: " + t.getMessage());
         }
     }
@@ -319,7 +319,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 && !ACTION_STOP_LOCAL_HOTSPOT.equals(action)) {
             try {
                 startForegroundCompat(buildNotification());
-            } catch (Throwable t) {
+            } catch (Exception t) {
                 DiagLog.log(this, "FGS_ERR", "Immediate startForeground failed: " + t.getClass().getSimpleName() + ": " + t.getMessage());
             }
         }
@@ -460,7 +460,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         try {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) nm.cancel(NOTIF_ID);
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         syncQuickTile();
         stopSelf();
     }
@@ -519,7 +519,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
     private void stopHotspotProxy() {
         if (hotspotServer != null) {
-            try { hotspotServer.stop(); } catch (Throwable ignored) {}
+            try { hotspotServer.stop(); } catch (Exception ignored) {}
             hotspotServer = null;
         }
         activeHotspotServer = null;
@@ -530,7 +530,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         try {
             ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
             if (am != null) am.killBackgroundProcesses(pkg);
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     private void cancelAlertNotif(String pkg) {
@@ -565,11 +565,11 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         removeFloatingMeter();
         stopVpnInternal();
         if (screenReceiverRegistered) {
-            try { unregisterReceiver(screenReceiver); } catch (Throwable ignored) {}
+            try { unregisterReceiver(screenReceiver); } catch (Exception ignored) {}
             screenReceiverRegistered = false;
         }
         if (netCallbackRegistered && cm != null) {
-            try { cm.unregisterNetworkCallback(realNetCallback); } catch (Throwable ignored) {}
+            try { cm.unregisterNetworkCallback(realNetCallback); } catch (Exception ignored) {}
             netCallbackRegistered = false;
         }
         syncQuickTile();
@@ -577,10 +577,10 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     }
 
     private void syncQuickTile() {
-        try { DataWidgetProvider.updateAllWidgets(this); } catch (Throwable ignored) {}
+        try { DataWidgetProvider.updateAllWidgets(this); } catch (Exception ignored) {}
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             try { TileService.requestListeningState(this, new ComponentName(this, DataTileService.class)); }
-            catch (Throwable ignored) {}
+            catch (Exception ignored) {}
         }
     }
 
@@ -605,7 +605,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 if (floatingView != null) {
                     floatingView.configure(store.floatingShape, store.floatingTheme, store.floatingScale, store.floatingAlpha);
                     floatingView.setSpeed(computeDisplayBytesPerSec(), store.globalCustomSpeedKBps);
-                    try { windowManager.updateViewLayout(floatingView, floatParams); } catch (Throwable ignored) {}
+                    try { windowManager.updateViewLayout(floatingView, floatParams); } catch (Exception ignored) {}
                     return;
                 }
                 FloatingSpeedView v = new FloatingSpeedView(this);
@@ -645,7 +645,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                             if (Math.abs(dx) > 6 || Math.abs(dy) > 6) moved = true;
                             floatParams.x = initX + dx;
                             floatParams.y = initY + dy;
-                            try { windowManager.updateViewLayout(view, floatParams); } catch (Throwable ignored) {}
+                            try { windowManager.updateViewLayout(view, floatParams); } catch (Exception ignored) {}
                             return true;
                         } else if (e.getAction() == MotionEvent.ACTION_UP) {
                             if (moved && store != null) {
@@ -659,7 +659,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
                 windowManager.addView(v, floatParams);
                 floatingView = v;
-            } catch (Throwable t) {
+            } catch (Exception t) {
                 DiagLog.log(this, "FLOAT_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
             }
         });
@@ -677,7 +677,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private void removeFloatingMeter() {
         handler.post(() -> {
             if (floatingView != null) {
-                try { windowManager.removeView(floatingView); } catch (Throwable ignored) {}
+                try { windowManager.removeView(floatingView); } catch (Exception ignored) {}
                 floatingView = null;
             }
         });
@@ -693,7 +693,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         refreshNetworkType();
         try {
             startForegroundCompat(buildNotification());
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(this, "FGS_ERR", "startForeground in startOrReconfigure failed: " + t.getMessage());
         }
 
@@ -709,7 +709,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             try {
                 b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 128);
                 b.addRoute("::", 0);
-            } catch (Throwable ipv6RouteError) {
+            } catch (Exception ipv6RouteError) {
                 // Do not establish a partial VPN that could leak IPv6 outside the
                 // IPv4-only engine. Failing startup is safer than silent bypass.
                 throw new IllegalStateException(
@@ -778,7 +778,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             DiagLog.log(this, fromWake ? "VPN_AWAKE" : "VPN_ON",
                     "TUN established | global=" + store.globalCustomSpeedKBps
                     + "K | cut=" + store.getBlockedCount() + " | frozen=" + store.getFrozenCount());
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(this, "VPN_CRASH_AVOIDED", t.getClass().getSimpleName() + ": " + t.getMessage());
             isRunning = false;
             stopVpnInternal();
@@ -822,7 +822,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             } else {
                 stopForeground(removeNotif);
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     /**
@@ -840,13 +840,13 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                     try {
                         NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
                         if (nm != null) nm.cancel(NOTIF_ID);
-                    } catch (Throwable ignored) {}
+                    } catch (Exception ignored) {}
                 }
             }, 350L);
         } else {
             try {
                 startForegroundCompat(buildNotification());
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
         }
     }
 
@@ -975,7 +975,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             if (nm != null && isRunning) {
                 nm.notify(NOTIF_ID, buildNotification());
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     /* ==================== HOST CALLBACKS ==================== */
@@ -998,7 +998,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                         return pkgs[0];
                     }
                 }
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
         }
         return "";
     }
@@ -1042,7 +1042,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                     }
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         return cachedSsid;
     }
 
@@ -1054,7 +1054,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             AppOpsManager appOps = (AppOpsManager) getSystemService(Context.APP_OPS_SERVICE);
             int mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), getPackageName());
             cachedUsagePerm = (mode == AppOpsManager.MODE_ALLOWED);
-        } catch (Throwable ignored) { cachedUsagePerm = false; }
+        } catch (Exception ignored) { cachedUsagePerm = false; }
         return cachedUsagePerm;
     }
 
@@ -1132,7 +1132,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                     recentFgExpiryMs.put(latest, now + 3000L);
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         return cachedForegroundPkg;
     }
 
@@ -1165,7 +1165,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                       .setStyle(new Notification.BigTextStyle().bigText(msg))
                       .setAutoCancel(true)
                       .build());
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     @Override
@@ -1198,7 +1198,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                       .addAction(0, "🧊 تجميد", freezePi)
                       .setAutoCancel(true)
                       .build());
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     @Override
@@ -1217,6 +1217,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                       .setContentText(msg)
                       .setAutoCancel(true)
                       .build());
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 }

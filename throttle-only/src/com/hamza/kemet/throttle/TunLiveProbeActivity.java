@@ -108,7 +108,7 @@ public final class TunLiveProbeActivity extends Activity {
                     + " RTO_RETRANSMITS=" + rtoRetransmits;
             leaveVpnRunningForProcessRestart = true;
         } catch (Exception error) {
-            Log.e(TAG, "Live TUN/TLS probe failed", error);
+            Log.e(TAG, "Live TUN probe failed", error);
             result = "TUN_LIVE_TEST=FAIL " + error.getClass().getSimpleName() + ": " + error.getMessage()
                     + " TCP_BYTES=" + tcpBytes + " UDP_BYTES=" + udpBytes
                     + " DROPPED_AFTER_PAYLOADS=" + TunProxyEngine.getLiveTestPayloadsPassedBeforeDrop()

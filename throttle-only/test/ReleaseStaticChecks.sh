@@ -436,7 +436,8 @@ echo "START-ID-SCOPED VPN STOP AND UNDERLAY DEDUPLICATION GUARDS PASSED"
 echo "NETWORK-LOSS SLEEP AND AUTOMATIC VPN WAKE TEST GUARDS PASSED"
 
 # Product-scope guard: hotspot proxy, TLS, QR and per-device shaping are absent.
-! grep -R -E 'HotspotProxyServer|HotspotQrCode|ProxyTlsIdentity|ProxyTokenVault|hotspotGuardEnabled|hotspotPerDevice|WIFI:T:WPA' "$SRC"
+! grep -R -E 'HotspotProxyServer|HotspotQrCode|ProxyTlsIdentity|ProxyTokenVault|hotspotGuardEnabled|hotspotPerDevice|hotspotTls|hotspotTLS|hotspotProxy|startLocalOnlyHotspot|LocalOnlyHotspotCallback|WIFI:T:WPA' "$SRC"
+! grep -E 'HotspotProxyServer|HotspotQrCode|ProxyTlsIdentity|ProxyTokenVault|hotspotGuardEnabled|hotspotPerDevice|startLocalOnlyHotspot|WIFI:T:WPA' "$ROOT/AndroidManifest.xml"
 test ! -e "$SRC/HotspotProxyServer.java"
 test ! -e "$SRC/HotspotQrCode.java"
 test ! -e "$SRC/ProxyTlsIdentity.java"

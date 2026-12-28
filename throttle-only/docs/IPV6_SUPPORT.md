@@ -31,3 +31,15 @@ For accepted global-unicast IPv6 TCP/UDP:
 
 Do not describe this as unrestricted “full IPv6” until fragmentation, ICMPv6,
 and broader real-device dual-stack tests are complete.
+
+
+## Verified CI evidence (2026-12-28)
+
+On commit `baf45cf7356b96d5455829ecb1e6770b9b93f7c5`, GitHub Actions run [#444](https://github.com/hamza-app-builds/kemet-data-control/actions/runs/52319206842) completed successfully. Its live Android emulator log recorded:
+
+- `IPV6_ROUTE_ACTIVE=PASS` on `tun0` with `::/0` installed.
+- `IPV6_TUN_CAPTURE=PASS translatedPackets=1`, proving a global IPv6 TCP packet entered the translator.
+- The attempted public IPv6 connection reported `EXPECTED_UPSTREAM_UNAVAILABLE`; therefore this run does **not** prove successful remote IPv6 transport or a physical-device IPv6 leak test.
+- `IPV6_FAIL_CLOSED=PASS ulaPacketsDropped=3`, proving the tested ULA packets were rejected inside TUN without creating an upstream socket.
+
+This is emulator capture/fail-closed evidence only. Real global IPv6 TCP/UDP reachability and no-leak verification on a dual-stack and IPv6-only physical network remain open release gates.

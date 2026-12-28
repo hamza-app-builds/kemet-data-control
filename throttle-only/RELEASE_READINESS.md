@@ -32,3 +32,17 @@ This branch is a hardening and validation branch. It is **not yet certified as p
 ## Product scope decision
 
 - Hotspot sharing/proxy functionality, hotspot TLS transport, QR-to-hotspot, and per-device hotspot caps are intentionally excluded from the product. They are not release or CI acceptance items.
+
+
+## Exact CI evidence recorded on 2026-12-28
+
+Commit `baf45cf7356b96d5455829ecb1e6770b9b93f7c5` completed GitHub Actions [run #444](https://github.com/hamza-app-builds/kemet-data-control/actions/runs/52319206842) successfully. The run log (not merely the job conclusion) contains these live-emulator results:
+
+- `TUN_LIVE_TEST=PASS TCP_BYTES=262144 UDP_BYTES=17 DROPPED_TCP=1 FAST_RETRANSMITS=1 RTO_RETRANSMITS=0`.
+- `APP_RATE_CAP_TEST=PASS UID_ATTRIBUTED` for 262,144 bytes at a configured 100 KB/s cap (measured 95.7 KB/s).
+- `TUN_PROCESS_RECOVERY=PASS TCP_BYTES=262144 UDP_BYTES=17 GENERATION=1` after terminating the app process and allowing the sticky VPN service to recover.
+- Physical transport outage/return triggered `NETWORK_RETURN_REBUILD`, followed by `TUN_NETWORK_RECOVERY=PASS TCP_BYTES=262144 UDP_BYTES=17 GENERATION=2`.
+- `TUN_STABILITY_SOAK=PASS durationMs=601597 exchanges=60 generation=3` for a persistent TCP flow over ten minutes.
+- IPv6 route/capture and ULA fail-closed results are detailed in [IPv6 support status](docs/IPV6_SUPPORT.md); the public IPv6 upstream was unavailable, so global IPv6 Internet reachability and physical-device leak tests are still open.
+
+These results close the named emulator scenarios only; they do not certify a complete userspace TCP stack, OEM behavior, or physical-device release readiness. The run used a temporary CI-only signing key because the original upgrade signer was not provisioned; its APK artifact is not an installable in-place update. Hotspot/proxy/TLS/QR-to-hotspot/per-device shaping remain excluded product scope, and the static source/manifest guard is required to keep those paths absent.

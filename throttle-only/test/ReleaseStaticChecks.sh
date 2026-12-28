@@ -391,7 +391,7 @@ echo "HOTSPOT DEVICE SCOPE LIMITATION CHECKS PASSED"
 # Hotspot proxy TLS listener and pin-verifying client must be real TLS transports.
 grep -Fq 'ProxyTlsIdentity.createServerSocket(ctx, hotspotAddress, PROXY_TLS_PORT)' "$SRC/HotspotProxyServer.java"
 grep -Fq 'if (client instanceof SSLSocket) ((SSLSocket) client).startHandshake();' "$SRC/HotspotProxyServer.java"
-grep -Fq 'ProxyTlsIdentity.connectPinned' "$SRC/ProxyTlsIdentity.java"
+grep -Fq 'SSLSocket connectPinned(String host, int port, String expectedFingerprint)' "$SRC/ProxyTlsIdentity.java"
 grep -Fq 'Proxy TLS certificate fingerprint mismatch' "$SRC/ProxyTlsIdentity.java"
 grep -Fq 'TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'testProxyTlsPinning();' "$SRC/TunLiveProbeActivity.java"

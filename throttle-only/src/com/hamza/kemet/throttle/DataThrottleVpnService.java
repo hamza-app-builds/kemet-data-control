@@ -357,7 +357,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         if (ACTION_KILL_PKG.equals(action)) {
             String pkg = intent != null ? intent.getStringExtra(EXTRA_PKG) : null;
             if (engine != null && pkg != null) engine.killSessionsForPackage(pkg);
-            killBgProcess(pkg);
             return START_STICKY;
         }
 
@@ -381,8 +380,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             if (pkg != null && !pkg.isEmpty()) {
                 store.setRule(pkg, RuleStore.MODE_FROZEN, 100, 0, RuleStore.CAP_ACTION_BLOCK);
                 if (engine != null) engine.killSessionsForPackage(pkg);
-                killBgProcess(pkg);
-                cancelAlertNotif(pkg);
+                    cancelAlertNotif(pkg);
                 if (isRunning) smartReconfigure();
             }
             return START_STICKY;
@@ -523,14 +521,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             hotspotServer = null;
         }
         activeHotspotServer = null;
-    }
-
-    private void killBgProcess(String pkg) {
-        if (pkg == null || pkg.isEmpty()) return;
-        try {
-            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-            if (am != null) am.killBackgroundProcesses(pkg);
-        } catch (Exception ignored) {}
     }
 
     private void cancelAlertNotif(String pkg) {

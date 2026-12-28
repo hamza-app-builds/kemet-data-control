@@ -156,8 +156,15 @@ jobs:
       - name: Capture emulator diagnostics
         if: always()
         run: |
-          echo "=== KVM availability ==="
-          if [ -e /dev/kvm ]; then ls -l /dev/kvm; else echo "/dev/kvm unavailable; TCG fallback was requested"; fi
+          export PATH="$ANDROID_SDK_ROOT/platform-tools:$ANDROID_SDK_ROOT/emulator:$PATH"
+          echo "=== Runner identity and KVM access ==="
+          id
+          if [ -e /dev/kvm ]; then
+            ls -l /dev/kvm
+            if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then echo "KVM is readable and writable"; else echo "KVM exists but runner cannot access it; TCG fallback was requested"; fi
+          else
+            echo "/dev/kvm unavailable; TCG fallback was requested"
+          fi
           echo "=== ADB devices ==="
           adb devices -l || true
           echo "=== Emulator processes ==="

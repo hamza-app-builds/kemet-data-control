@@ -102,12 +102,19 @@ jobs:
           sleep 1
           kill -0 "$(cat "$RUNNER_TEMP/live-tun-host.pid")"
 
+      - name: Enable KVM access for the ephemeral hosted runner
+        run: |
+          if [ -e /dev/kvm ]; then
+            sudo chmod a+rw /dev/kvm
+            test -r /dev/kvm && test -w /dev/kvm
+            echo "KVM device is accessible to the runner."
+          else
+            echo "::error::This runner has no /dev/kvm device; live Android TUN test cannot use hardware acceleration."
+            exit 1
+          fi
+
       - name: Live Android TUN TCP UDP and loss recovery test
         uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # GitHub-hosted Linux runners may not expose /dev/kvm. Current Emulator
-          # builds reject -accel off unless TCG is explicitly opted into.
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
@@ -119,6 +126,7 @@ jobs:
           emulator-boot-timeout: 900
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -camera-back none -no-metrics -show-kernel -verbose
           disable-animations: true
+          disable-linux-hw-accel: false
           script: |
             set -euo pipefail
             adb wait-for-device

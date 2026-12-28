@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -564,6 +565,62 @@ public final class RuleStore {
         synchronized (dailyHistoryBytes) { out.putAll(dailyHistoryBytes); }
         out.put(todayKey(), totalTodayBytes.get());
         return out;
+    }
+
+    /**
+     * Builds a seven-calendar-day usage report from persisted daily totals.
+     * Missing dates are shown as zero; malformed dates and negative values are ignored.
+     * The end date is injectable so the calculation is deterministic in JVM tests.
+     */
+    public static String formatWeeklyUsageReport(Map<String, Long> history, String endDate) {
+        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        dateFormat.setLenient(false);
+        Calendar end = Calendar.getInstance(Locale.US);
+        try {
+            Date parsed = dateFormat.parse(endDate);
+            if (parsed == null) return "تعذر إنشاء التقرير: التاريخ غير صالح.";
+            end.setTime(parsed);
+        } catch (Exception e) {
+            return "تعذر إنشاء التقرير: التاريخ غير صالح.";
+        }
+
+        TreeMap<String, Long> days = new TreeMap<>();
+        long total = 0L;
+        long peak = -1L;
+        String peakDate = "";
+        Calendar day = (Calendar) end.clone();
+        day.add(Calendar.DAY_OF_YEAR, -6);
+        StringBuilder detail = new StringBuilder();
+        for (int i = 0; i < 7; i++) {
+            String key = dateFormat.format(day.getTime());
+            Long raw = history != null ? history.get(key) : null;
+            long bytes = raw != null ? Math.max(0L, raw) : 0L;
+            days.put(key, bytes);
+            total = bytes > Long.MAX_VALUE - total ? Long.MAX_VALUE : total + bytes;
+            if (bytes > peak) { peak = bytes; peakDate = key; }
+            detail.append(key).append(": ").append(formatUsageBytes(bytes));
+            if (i < 6) detail.append("\\n");
+            day.add(Calendar.DAY_OF_YEAR, 1);
+        }
+        long average = total / 7L;
+        return "تقرير استهلاك آخر 7 أيام\\n"
+                + "من " + dateFormat.format(days.firstKey() == null ? end.getTime() : parseDateQuietly(dateFormat, days.firstKey()))
+                + " إلى " + endDate + "\\n"
+                + "الإجمالي: " + formatUsageBytes(total) + "\\n"
+                + "المتوسط اليومي: " + formatUsageBytes(average) + "\\n"
+                + "أعلى استهلاك: " + peakDate + " — " + formatUsageBytes(Math.max(0L, peak)) + "\\n\\n"
+                + detail;
+    }
+
+    private static Date parseDateQuietly(SimpleDateFormat format, String value) {
+        try { return format.parse(value); } catch (Exception ignored) { return new Date(0L); }
+    }
+
+    private static String formatUsageBytes(long bytes) {
+        if (bytes >= 1024L * 1024L * 1024L) return String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0));
+        if (bytes >= 1024L * 1024L) return String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0));
+        if (bytes >= 1024L) return String.format(Locale.US, "%.2f KB", bytes / 1024.0);
+        return bytes + " B";
     }
 
     private synchronized void load() {

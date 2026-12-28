@@ -112,9 +112,13 @@ jobs:
           cores: 2
           ram-size: 2048M
           heap-size: 512M
-          emulator-boot-timeout: 600
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -camera-back none
+          emulator-boot-timeout: 900
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -wipe-data -camera-back none -no-metrics -show-kernel -verbose
           disable-animations: true
+          env:
+            # GitHub-hosted Linux runners may not expose /dev/kvm. Current Emulator
+            # builds reject -accel off unless TCG is explicitly opted into.
+            ANDROID_I_WANT_MY_TCG: "yes"
           script: |
             set -euo pipefail
             adb wait-for-device
@@ -131,6 +135,18 @@ jobs:
             RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_LIVE_TEST=' | tail -n 1)"
             printf '%s\\n' "$RESULT"
             echo "$RESULT" | grep -Fq 'TUN_LIVE_TEST=PASS'
+
+      - name: Capture emulator diagnostics
+        if: always()
+        run: |
+          echo "=== KVM availability ==="
+          if [ -e /dev/kvm ]; then ls -l /dev/kvm; else echo "/dev/kvm unavailable; TCG fallback was requested"; fi
+          echo "=== ADB devices ==="
+          adb devices -l || true
+          echo "=== Emulator processes ==="
+          pgrep -af 'emulator|qemu' || true
+          echo "=== AVD configuration ==="
+          find "$HOME/.android/avd" -name config.ini -maxdepth 3 -print -exec sed -n '1,120p' {} \; 2>/dev/null || true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

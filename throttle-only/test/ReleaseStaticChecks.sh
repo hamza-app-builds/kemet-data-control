@@ -204,6 +204,19 @@ grep -Fq 'if (hasPendingTcpRetransmissions()) selectTimeout = Math.min(selectTim
 grep -Fq 'retransmitExpiredTcp(now);' "$SRC/TunProxyEngine.java"
 grep -Fq 'TcpReliability.Sender.Transmission retry = s.downloadSender.pollExpired(nowMs);' "$SRC/TunProxyEngine.java"
 grep -Fq 'rto.onTimeout();' "$SRC/TcpReliability.java"
+# SACK sender recovery, congestion-window gating, and deterministic loss/reorder simulation.
+grep -Fq 'parseSackBlocks' "$SRC/TcpReliability.java"
+grep -Fq 'markSacked(long[][] blocks)' "$SRC/TcpReliability.java"
+grep -Fq 'noteDuplicateAck(long ack, long[][] sackBlocks' "$SRC/TcpReliability.java"
+grep -Fq 'congestion.onDuplicateAck();' "$SRC/TcpReliability.java"
+grep -Fq 's.downloadSender.markSacked(sackBlocks);' "$SRC/TunProxyEngine.java"
+grep -Fq 's.downloadSender.noteDuplicateAck(ackNumber, sackBlocks, nowAckMs)' "$SRC/TunProxyEngine.java"
+grep -Fq 'long congestionAvailable = s.downloadSender.congestionWindowBytes()' "$SRC/TunProxyEngine.java"
+grep -Fq 'Math.min(congestionAvailable, senderBufferAvailable)' "$SRC/TunProxyEngine.java"
+grep -Fq 'Receiver buffers the first reordered segment after simulated loss' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'Third duplicate ACK retransmits exactly the simulated missing segment' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'Cumulative ACK closes the recovered four-segment flight' "$ROOT/test/ThrottleSelfTest.java"
+echo "TCP SACK, CONGESTION WINDOW AND LOSS/REORDER REGRESSION GUARDS PASSED"
 python3 - "$SRC/TunProxyEngine.java" <<'PY'
 import sys
 source = open(sys.argv[1], encoding="utf-8").read()

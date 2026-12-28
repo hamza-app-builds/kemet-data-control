@@ -400,14 +400,69 @@ public final class RuleStore {
 
     public int getDailyBudgetAllowanceMB() {
         if (!monthlyBudgetEnabled || monthlyBudgetGB <= 0) return 0;
-        int days = Math.max(1, monthlyCycleDays);
-        return Math.max(50, (monthlyBudgetGB * 1024) / days);
+        checkMonthlyCycleReset();
+        int elapsedDays = Math.max(0, daysBetweenDateKeys(monthlyCycleStartDate, todayKey()));
+        long todayBytes = getTotalTodayBytes();
+        long consumedBeforeToday = Math.max(0L, monthlyCycleBytes.get() - todayBytes);
+        return calculateSmartDailyAllowanceMB(monthlyBudgetGB, monthlyCycleDays, elapsedDays, consumedBeforeToday);
+    }
+
+    /** Rebalances today's allowance using the remaining monthly budget and remaining cycle days. */
+    public static int calculateSmartDailyAllowanceMB(int budgetGB, int cycleDays, int elapsedDays, long consumedBeforeTodayBytes) {
+        if (budgetGB <= 0 || cycleDays <= 0 || elapsedDays < 0 || elapsedDays >= cycleDays) return 0;
+        long budgetBytes = budgetGB > Long.MAX_VALUE / (1024L * 1024L * 1024L)
+                ? Long.MAX_VALUE : (long) budgetGB * 1024L * 1024L * 1024L;
+        long consumed = Math.max(0L, consumedBeforeTodayBytes);
+        long remaining = Math.max(0L, budgetBytes - Math.min(budgetBytes, consumed));
+        if (remaining == 0L) return 0;
+        int daysRemaining = Math.max(1, cycleDays - elapsedDays);
+        long allowanceMB = (remaining / daysRemaining) / (1024L * 1024L);
+        return (int) Math.max(1L, Math.min((long) Integer.MAX_VALUE, allowanceMB));
+    }
+
+    public synchronized void setMonthlyBudgetEnabled(boolean enabled) {
+        if (enabled && !monthlyBudgetEnabled) {
+            monthlyCycleStartDate = todayKey();
+            monthlyCycleBytes.set(0L);
+        }
+        monthlyBudgetEnabled = enabled;
+        saveSettings();
+        saveStats();
+    }
+
+    private synchronized void checkMonthlyCycleReset() {
+        if (!monthlyBudgetEnabled) return;
+        int elapsed = daysBetweenDateKeys(monthlyCycleStartDate, todayKey());
+        if (elapsed < 0 || elapsed >= Math.max(1, monthlyCycleDays)) {
+            monthlyCycleStartDate = todayKey();
+            monthlyCycleBytes.set(0L);
+            saveStats();
+        }
+    }
+
+    private static int daysBetweenDateKeys(String startDate, String endDate) {
+        SimpleDateFormat fmt = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        fmt.setLenient(false);
+        fmt.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        try {
+            Date start = fmt.parse(startDate);
+            Date end = fmt.parse(endDate);
+            if (start == null || end == null) return -1;
+            long difference = (end.getTime() / 86_400_000L) - (start.getTime() / 86_400_000L);
+            if (difference > Integer.MAX_VALUE || difference < Integer.MIN_VALUE) return -1;
+            return (int) difference;
+        } catch (Exception ignored) {
+            return -1;
+        }
     }
 
     public boolean isOverDailyGlobalBudget() {
+        if (!monthlyBudgetEnabled || monthlyBudgetGB <= 0) return false;
+        checkMonthlyCycleReset();
+        long budgetBytes = (long) monthlyBudgetGB * 1024L * 1024L * 1024L;
+        if (monthlyCycleBytes.get() >= budgetBytes) return true;
         int allowMB = getDailyBudgetAllowanceMB();
-        if (allowMB <= 0) return false;
-        return getTotalTodayBytes() >= (long) allowMB * 1024L * 1024L;
+        return allowMB > 0 && getTotalTodayBytes() >= (long) allowMB * 1024L * 1024L;
     }
 
     public boolean isInsideScheduleWindow() {

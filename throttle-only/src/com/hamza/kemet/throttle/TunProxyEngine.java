@@ -882,6 +882,7 @@ public final class TunProxyEngine {
         postToSelector(() -> sendUdpToRemote(key, srcIp, srcPort, dstIp, realDstIp, dstPort, effPkg, isDns, dnsDomain, payload));
     }
 
+    // Strict DoH mode: never downgrade to cleartext UDP/53.
     private void resolveOverDohWithFallback(int srcIp, int srcPort, int dstIp, int dstPort,
                                             String pkg, String domain, byte[] dnsQuery) {
         for (String endpoint : store.getDohFallbackEndpointUrls()) {

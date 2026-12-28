@@ -425,6 +425,19 @@ public final class ThrottleSelfTest {
         check(PacketUtil.isValidTransportChecksum(udp, 20, udp.length - 20,
                         srcIp, dstIp, PacketUtil.PROTO_UDP),
                 "UDP transport validator accepts a correct checksum");
+        byte[] maximumUdpPayload = new byte[65507];
+        for (int i = 0; i < maximumUdpPayload.length; i++) maximumUdpPayload[i] = (byte) (i * 31);
+        byte[] maximumUdpPacket = PacketUtil.buildUdpPacket(
+                srcIp, 53001, dstIp, 9000, maximumUdpPayload, 0, maximumUdpPayload.length);
+        check(maximumUdpPacket.length == 65535
+                        && PacketUtil.readU16(maximumUdpPacket, 2) == 65535,
+                "Maximum legal IPv4 UDP payload produces a full 65,535-byte IP packet");
+        check(PacketUtil.isValidIpv4HeaderChecksum(maximumUdpPacket, 20),
+                "Maximum-size UDP packet retains a valid IPv4 header checksum");
+        check(PacketUtil.isValidTransportChecksum(maximumUdpPacket, 20,
+                        maximumUdpPacket.length - 20, srcIp, dstIp, PacketUtil.PROTO_UDP),
+                "Maximum-size UDP packet retains a valid pseudo-header transport checksum");
+
         byte[] zeroChecksumUdp = udp.clone();
         zeroChecksumUdp[26] = 0;
         zeroChecksumUdp[27] = 0;

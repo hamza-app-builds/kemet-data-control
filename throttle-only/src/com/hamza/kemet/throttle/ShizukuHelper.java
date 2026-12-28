@@ -80,7 +80,7 @@ public final class ShizukuHelper {
         try {
             ctx.getPackageManager().getPackageInfo(SHIZUKU_PKG, 0);
             return true;
-        } catch (Throwable ignored) {
+        } catch (Exception ignored) {
             return false;
         }
     }
@@ -102,7 +102,7 @@ public final class ShizukuHelper {
                     return b;
                 }
             }
-        } catch (Throwable t) {
+        } catch (Exception t) {
             Log.w("MahbasShizuku", "getBinder failed: " + t.getClass().getSimpleName(), t);
         }
         return null;
@@ -123,7 +123,7 @@ public final class ShizukuHelper {
                 reply.readException();
                 return reply.readInt();
             }
-        } catch (Throwable ignored) {
+        } catch (Exception ignored) {
         } finally {
             data.recycle();
             reply.recycle();
@@ -137,7 +137,7 @@ public final class ShizukuHelper {
             if (ctx.checkSelfPermission("moe.shizuku.manager.permission.API_V23") == PackageManager.PERMISSION_GRANTED) {
                 return true;
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         IBinder b = getBinder(ctx);
         if (b == null) return false;
         Parcel data = Parcel.obtain();
@@ -148,7 +148,7 @@ public final class ShizukuHelper {
                 reply.readException();
                 return reply.readInt() == 1;
             }
-        } catch (Throwable ignored) {
+        } catch (Exception ignored) {
         } finally {
             data.recycle();
             reply.recycle();
@@ -167,7 +167,7 @@ public final class ShizukuHelper {
             b.transact(TX_REQUEST_PERM, data, reply, 0);
             reply.readException();
             return true;
-        } catch (Throwable t) {
+        } catch (Exception t) {
             Log.w("MahbasShizuku", "requestPermission failed: " + t.getClass().getSimpleName(), t);
             return false;
         } finally {
@@ -208,7 +208,7 @@ public final class ShizukuHelper {
             b.transact(TX_NEW_PROCESS, data, reply, 0);
             reply.readException();
             proc = reply.readStrongBinder();
-        } catch (Throwable t) {
+        } catch (Exception t) {
             Log.w("MahbasShizuku", "newProcess failed: " + t.getClass().getSimpleName(), t);
             return new ExecResult(false, -3, "", "فشل تشغيل الأمر: " + t.getMessage());
         } finally {
@@ -223,7 +223,7 @@ public final class ShizukuHelper {
             String err = readRemoteFd(proc, PTX_GET_ERROR_STREAM);
             int code = waitRemoteProcess(proc);
             return new ExecResult(code == 0, code, out.trim(), err.trim());
-        } catch (Throwable t) {
+        } catch (Exception t) {
             return new ExecResult(false, -5, "", t.getMessage());
         } finally {
             destroyRemoteProcess(proc);
@@ -252,7 +252,7 @@ public final class ShizukuHelper {
                     return new String(baos.toByteArray(), StandardCharsets.UTF_8);
                 }
             }
-        } catch (Throwable t) {
+        } catch (Exception t) {
             Log.w("MahbasShizuku", "readRemoteFd failed: " + t.getClass().getSimpleName(), t);
         } finally {
             d.recycle();
@@ -269,7 +269,7 @@ public final class ShizukuHelper {
             proc.transact(PTX_WAIT_FOR, d, r, 0);
             r.readException();
             return r.readInt();
-        } catch (Throwable t) {
+        } catch (Exception t) {
             Log.w("MahbasShizuku", "waitRemoteProcess failed: " + t.getClass().getSimpleName(), t);
             return -1;
         } finally {
@@ -284,7 +284,7 @@ public final class ShizukuHelper {
         try {
             d.writeInterfaceToken(I_REMOTE_PROCESS);
             proc.transact(PTX_DESTROY, d, r, 0);
-        } catch (Throwable ignored) {
+        } catch (Exception ignored) {
         } finally {
             d.recycle();
             r.recycle();

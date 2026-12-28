@@ -72,6 +72,7 @@ public final class TunLiveProbeActivity extends Activity {
                 throw new IllegalStateException("A fresh live-test VPN TUN generation did not become ready");
             }
 
+            probeIpv6FailClosed();
             TunProxyEngine.armLiveTestLossInjection();
             tcpBytes = probeTcp();
             Log.i(TAG, "TCP_PROBE=PASS bytes=" + tcpBytes);
@@ -272,6 +273,28 @@ public final class TunLiveProbeActivity extends Activity {
         if (rejectAccept.isAlive()) throw new IllegalStateException("TLS rejection test timed out");
         if (rejectServerFailure.get() != null) throw new IllegalStateException("TLS rejection server test failed", rejectServerFailure.get());
         Log.i(TAG, "TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN");
+    }
+
+    private void probeIpv6FailClosed() throws Exception {
+        TunProxyEngine.armLiveTestIpv6FailClosedProbe();
+        Socket socket = new Socket();
+        try {
+            try {
+                socket.connect(new InetSocketAddress(
+                        InetAddress.getByName("fd42:6d61:6862:6173::2"), 443), 2500);
+                throw new IllegalStateException("Non-global IPv6 unexpectedly reached an upstream socket");
+            } catch (java.net.SocketTimeoutException expectedDrop) {
+                // A captured-and-dropped SYN remains unanswered by design.
+            }
+            int drops = TunProxyEngine.getLiveTestIpv6FailClosedDropCount();
+            if (drops < 1) {
+                throw new IllegalStateException("IPv6 packet did not enter TUN fail-closed path; drops=" + drops);
+            }
+            Log.i(TAG, "IPV6_FAIL_CLOSED=PASS drops=" + drops + " route=::/0");
+        } finally {
+            TunProxyEngine.disarmLiveTestIpv6FailClosedProbe();
+            try { socket.close(); } catch (Exception ignored) {}
+        }
     }
 
     private int probeTcp() throws Exception {

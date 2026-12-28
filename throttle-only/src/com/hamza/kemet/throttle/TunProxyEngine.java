@@ -88,6 +88,8 @@ public final class TunProxyEngine {
     private static final AtomicInteger LIVE_TEST_DUP_ACK_CANDIDATES = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_SACK_DUP_ACKS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_WINDOW_CHANGED_DUP_ACKS = new AtomicInteger(0);
+    private static final AtomicBoolean LIVE_TEST_IPV6_FAIL_CLOSED_ARMED = new AtomicBoolean(false);
+    private static final AtomicInteger LIVE_TEST_IPV6_FAIL_CLOSED_DROPS = new AtomicInteger(0);
 
     public static void armLiveTestLossInjection() {
         LIVE_TEST_PAYLOADS_BEFORE_DROP.set(8);
@@ -109,6 +111,12 @@ public final class TunProxyEngine {
     public static int getLiveTestDuplicateAckCandidateCount() { return LIVE_TEST_DUP_ACK_CANDIDATES.get(); }
     public static int getLiveTestSackDuplicateAckCount() { return LIVE_TEST_SACK_DUP_ACKS.get(); }
     public static int getLiveTestWindowChangedDuplicateAckCount() { return LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.get(); }
+    public static void armLiveTestIpv6FailClosedProbe() {
+        LIVE_TEST_IPV6_FAIL_CLOSED_DROPS.set(0);
+        LIVE_TEST_IPV6_FAIL_CLOSED_ARMED.set(true);
+    }
+    public static int getLiveTestIpv6FailClosedDropCount() { return LIVE_TEST_IPV6_FAIL_CLOSED_DROPS.get(); }
+    public static void disarmLiveTestIpv6FailClosedProbe() { LIVE_TEST_IPV6_FAIL_CLOSED_ARMED.set(false); }
 
     private static boolean isTcpPayloadPacket(byte[] packet) {
         if (packet == null || packet.length < 40 || (packet[0] >>> 4 & 0x0F) != 4
@@ -645,8 +653,18 @@ public final class TunProxyEngine {
                 int packetLength = len;
                 int version = (buf[0] >>> 4) & 0x0F;
                 if (version == 6) {
+                    Ipv6PacketUtil.ParsedPacket parsedIpv6 = null;
+                    try { parsedIpv6 = Ipv6PacketUtil.parse(buf, len); }
+                    catch (RuntimeException malformedIpv6) { /* malformed packets fail closed */ }
                     packet = ipv6Translator.toIpv4(buf, len);
-                    if (packet == null) continue;
+                    if (packet == null) {
+                        if (LIVE_TEST_IPV6_FAIL_CLOSED_ARMED.get() && parsedIpv6 != null
+                                && (!Ipv6PacketUtil.isGlobalUnicast(parsedIpv6.source)
+                                    || !Ipv6PacketUtil.isGlobalUnicast(parsedIpv6.destination))) {
+                            LIVE_TEST_IPV6_FAIL_CLOSED_DROPS.incrementAndGet();
+                        }
+                        continue;
+                    }
                     packetLength = packet.length;
                 } else if (version != 4) {
                     continue;

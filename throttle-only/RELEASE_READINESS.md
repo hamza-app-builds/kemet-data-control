@@ -96,3 +96,8 @@ The FIN acceptance now multiplexes on the already-verified host TCP port `18888`
 
 
 The per-app rate-cap probe now uses the same `BULK` fixture protocol and process-default VPN socket as the primary live TCP probe. UID attribution remains checked with `getConnectionOwnerUid`, and the 100 KiB/s measured envelope remains mandatory; no rate assertion was removed.
+
+
+## TCP packet-path diagnostics refinement
+
+The live probe now records the remote socket read endpoint/port and raw IPv4/TCP header fields for the first classified packets. This distinguishes an upstream socket that never receives host data from malformed packet parsing or a test-port mismatch. These diagnostics do not alter routing, retransmission, or acceptance thresholds.

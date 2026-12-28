@@ -93,6 +93,7 @@ public final class TunProxyEngine {
     private static final AtomicInteger LIVE_TEST_TUN_WRITE_PACKETS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_TCP_CLASSIFIER_PACKETS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_HOST_TCP_PAYLOAD_CANDIDATES = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_REMOTE_READ_EVENTS = new AtomicInteger(0);
     private static final AtomicBoolean LIVE_TEST_IPV6_CAPTURE_ARMED = new AtomicBoolean(false);
     private static final AtomicInteger LIVE_TEST_IPV6_CAPTURED_PACKETS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_IPV6_FAIL_CLOSED_PACKETS = new AtomicInteger(0);
@@ -114,6 +115,7 @@ public final class TunProxyEngine {
         LIVE_TEST_TUN_WRITE_PACKETS.set(0);
         LIVE_TEST_TCP_CLASSIFIER_PACKETS.set(0);
         LIVE_TEST_HOST_TCP_PAYLOAD_CANDIDATES.set(0);
+        LIVE_TEST_REMOTE_READ_EVENTS.set(0);
         LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.set(true);
         android.util.Log.i("TUN_LIVE_TEST", "LOSS_INJECTION_ARMED=true dropAfterPayloads=8");
     }
@@ -128,6 +130,7 @@ public final class TunProxyEngine {
     public static int getLiveTestTunWritePacketCount() { return LIVE_TEST_TUN_WRITE_PACKETS.get(); }
     public static int getLiveTestTcpClassifierPacketCount() { return LIVE_TEST_TCP_CLASSIFIER_PACKETS.get(); }
     public static int getLiveTestHostTcpPayloadCandidateCount() { return LIVE_TEST_HOST_TCP_PAYLOAD_CANDIDATES.get(); }
+    public static int getLiveTestRemoteReadEventCount() { return LIVE_TEST_REMOTE_READ_EVENTS.get(); }
 
     private static void logLiveTcp(String message) {
         if ((LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get() || LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0)
@@ -392,10 +395,18 @@ public final class TunProxyEngine {
                     LIVE_TEST_TCP_CLASSIFIER_PACKETS.incrementAndGet();
                     int classifierEvent = LIVE_TEST_CLASSIFIER_EVENTS.getAndIncrement();
                     int ihl = (packet[0] & 0x0F) * 4;
-                    if (classifierEvent < 40 && ihl >= 20 && packet.length >= ihl + 4) {
-                        android.util.Log.i("TUN_LIVE_TEST", "LIVE_TCP_CLASSIFY srcPort="
-                                + PacketUtil.readU16(packet, ihl) + " dstPort="
-                                + PacketUtil.readU16(packet, ihl + 2) + " bytes=" + packet.length
+                    if (classifierEvent < 40) {
+                        int sourcePort = (ihl >= 20 && packet.length >= ihl + 4)
+                                ? PacketUtil.readU16(packet, ihl) : -1;
+                        int destinationPort = (ihl >= 20 && packet.length >= ihl + 4)
+                                ? PacketUtil.readU16(packet, ihl + 2) : -1;
+                        int tcpHeaderLength = (ihl >= 20 && packet.length >= ihl + 13)
+                                ? ((packet[ihl + 12] >>> 4) & 0x0F) * 4 : -1;
+                        android.util.Log.i("TUN_LIVE_TEST", "LIVE_TCP_CLASSIFY_RAW len=" + packet.length
+                                + " ip0=" + (packet[0] & 0xFF) + " ihl=" + ihl
+                                + " proto=" + (packet[9] & 0xFF)
+                                + " srcPort=" + sourcePort + " dstPort=" + destinationPort
+                                + " tcpHeaderLength=" + tcpHeaderLength
                                 + " match=" + isTcpPayloadPacket(packet));
                     }
                 }
@@ -1572,6 +1583,12 @@ public final class TunProxyEngine {
         }
         if (n == 0) return;
 
+        if (LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get()
+                && LIVE_TEST_REMOTE_READ_EVENTS.getAndIncrement() < 40) {
+            android.util.Log.i("TUN_LIVE_TEST", "LIVE_TCP_REMOTE_READ remotePort=" + s.remotePort
+                    + " clientPort=" + s.clientPort + " bytes=" + n
+                    + " clientWindow=" + s.clientWindow + " handshake=" + s.handshakeComplete);
+        }
         logLiveTcp("REMOTE_DATA seq=" + s.serverSeq + " bytes=" + n
                 + " inFlight=" + s.downloadSender.inFlightBytes()
                 + " cwnd=" + s.downloadSender.congestionWindowBytes());

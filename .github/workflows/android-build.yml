@@ -44,6 +44,15 @@ jobs:
           LEGACY_EXPECTED_CERT_SHA256: ${{ secrets.LEGACY_EXPECTED_CERT_SHA256 }}
         run: |
           set -euo pipefail
+          # Tolerate wrapped base64 and stray CR/LF copied into secrets.
+          LEGACY_RELEASE_KEYSTORE_BASE64="$(printf '%s' "${LEGACY_RELEASE_KEYSTORE_BASE64:-}" | tr -d '[:space:]')"
+          LEGACY_RELEASE_KEY_ALIAS="$(printf '%s' "${LEGACY_RELEASE_KEY_ALIAS:-}" | tr -d '\r\n')"
+          LEGACY_RELEASE_KEYSTORE_PASSWORD="$(printf '%s' "${LEGACY_RELEASE_KEYSTORE_PASSWORD:-}" | tr -d '\r\n')"
+          LEGACY_RELEASE_KEY_PASSWORD="$(printf '%s' "${LEGACY_RELEASE_KEY_PASSWORD:-}" | tr -d '\r\n')"
+          LEGACY_EXPECTED_CERT_SHA256="$(printf '%s' "${LEGACY_EXPECTED_CERT_SHA256:-}" | tr -d '[:space:]')"
+          export LEGACY_RELEASE_KEYSTORE_BASE64 LEGACY_RELEASE_KEY_ALIAS LEGACY_RELEASE_KEYSTORE_PASSWORD LEGACY_RELEASE_KEY_PASSWORD LEGACY_EXPECTED_CERT_SHA256
+          if [ -n "$LEGACY_RELEASE_KEYSTORE_PASSWORD" ]; then echo "::add-mask::$LEGACY_RELEASE_KEYSTORE_PASSWORD"; fi
+          if [ -n "$LEGACY_RELEASE_KEY_PASSWORD" ]; then echo "::add-mask::$LEGACY_RELEASE_KEY_PASSWORD"; fi
           for secret_name in LEGACY_RELEASE_KEYSTORE_BASE64 LEGACY_RELEASE_KEY_ALIAS LEGACY_RELEASE_KEYSTORE_PASSWORD LEGACY_EXPECTED_CERT_SHA256; do
             case "$secret_name" in
               LEGACY_RELEASE_KEYSTORE_BASE64) secret_value="${LEGACY_RELEASE_KEYSTORE_BASE64:-}" ;;
@@ -65,6 +74,11 @@ jobs:
             KEYSTORE="$RUNNER_TEMP/3araby-release.keystore"
             printf '%s' "$LEGACY_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
             test -s "$KEYSTORE"
+            if ! keytool -list -v -keystore "$KEYSTORE" -storepass:env LEGACY_RELEASE_KEYSTORE_PASSWORD -alias "$LEGACY_RELEASE_KEY_ALIAS" 2>/dev/null | grep -q 'Entry type: PrivateKeyEntry'; then
+              echo "::error::Release key alias does not resolve to a PrivateKeyEntry; check the alias secret (value not shown)."
+              exit 1
+            fi
+            echo "Release key alias verified as PrivateKeyEntry."
             echo "KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=$LEGACY_RELEASE_KEY_ALIAS" >> "$GITHUB_ENV"
             echo "KEYSTORE_PASSWORD=$LEGACY_RELEASE_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
@@ -75,17 +89,20 @@ jobs:
             echo "Release signing key loaded from repository secrets."
           else
             KEYSTORE="$RUNNER_TEMP/3araby-ci.keystore"
+            CI_KEY_PASSWORD="$(openssl rand -hex 24)"
+            echo "::add-mask::$CI_KEY_PASSWORD"
+            export CI_KEY_PASSWORD
             keytool -genkeypair -v \
               -keystore "$KEYSTORE" \
-              -storepass ci-temporary-password \
-              -keypass ci-temporary-password \
+              -storepass:env CI_KEY_PASSWORD \
+              -keypass:env CI_KEY_PASSWORD \
               -alias ci-test \
               -keyalg RSA -keysize 2048 -validity 2 \
               -dname "CN=3araby CI Test Only"
             echo "KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
             echo "KEY_ALIAS=ci-test" >> "$GITHUB_ENV"
-            echo "KEYSTORE_PASSWORD=ci-temporary-password" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=ci-temporary-password" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$CI_KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=$CI_KEY_PASSWORD" >> "$GITHUB_ENV"
             echo "release_signing=false" >> "$GITHUB_OUTPUT"
             echo "Legacy upgrade signing key or verified legacy certificate fingerprint missing; using a temporary CI-only key. No installable upgrade will be published."
           fi
@@ -93,6 +110,7 @@ jobs:
       - name: Compile, run JVM tests, package and verify APK
         env:
           ANDROID_BUILD_TOOLS_VERSION: "35.0.0"
+          KEMET_INCLUDE_LIVE_PROBE: "1"
         run: bash throttle-only/build_apk.sh
 
       - name: Start local TCP and UDP test endpoints
@@ -169,6 +187,12 @@ jobs:
           pgrep -af 'emulator|qemu' || true
           echo "=== AVD configuration ==="
           find "$HOME/.android/avd" -name config.ini -maxdepth 3 -print -exec sed -n '1,120p' {} \; 2>/dev/null || true
+
+      - name: Rebuild release APK without live probe
+        env:
+          ANDROID_BUILD_TOOLS_VERSION: "35.0.0"
+          KEMET_INCLUDE_LIVE_PROBE: "0"
+        run: bash throttle-only/build_apk.sh
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4

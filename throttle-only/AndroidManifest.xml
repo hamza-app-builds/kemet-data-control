@@ -42,7 +42,7 @@
 
         <activity
             android:name=".MainActivity"
-            android:label="3araby Saver Data"
+            android:label="محبس الداتا"
             android:icon="@mipmap/ic_launcher"
             android:exported="true"
             android:launchMode="singleTask"
@@ -98,7 +98,7 @@
 
         <receiver
             android:name=".DataWidgetProvider"
-            android:label="3araby Saver Data — ويدجت"
+            android:label="محبس الداتا — ويدجت"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -304,7 +304,7 @@ public final class HotspotProxyServer {
         try (Socket remote = new Socket()) {
             openSockets.add(remote);
             try {
-                remote.connect(new InetSocketAddress(host, port), 10_000);
+                connectToPublicHost(remote, host, port);
                 // Remote relay timeout is disabled after connect; keep idle tunnels alive.
                 remote.setTcpNoDelay(true);
                 out.write(new byte[] { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 });
@@ -386,7 +386,7 @@ public final class HotspotProxyServer {
             try (Socket remote = new Socket()) {
                 openSockets.add(remote);
                 try {
-                    remote.connect(new InetSocketAddress(host, port), 10_000);
+                    connectToPublicHost(remote, host, port);
                     // Remote relay timeout is disabled after connect; keep idle tunnels alive.
                     remote.setTcpNoDelay(true);
                     out.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
@@ -425,7 +425,7 @@ public final class HotspotProxyServer {
         try (Socket remote = new Socket()) {
             openSockets.add(remote);
             try {
-                remote.connect(new InetSocketAddress(host, port), 10_000);
+                connectToPublicHost(remote, host, port);
                 // Remote relay timeout is disabled after connect; keep idle tunnels alive.
                 remote.setTcpNoDelay(true);
                 OutputStream rOut = remote.getOutputStream();
@@ -545,6 +545,59 @@ public final class HotspotProxyServer {
     private void clearAuthFailures(Socket client) {
         String key = authClientKey(client);
         if (!key.isEmpty()) authFailures.remove(key);
+    }
+
+    /** Resolve once, reject every non-public answer, then connect to the chosen IP.
+     * This prevents LAN/loopback/metadata SSRF and avoids a second DNS lookup at connect time.
+     */
+    static boolean isPublicProxyAddress(InetAddress address) {
+        if (address == null || address.isAnyLocalAddress() || address.isLoopbackAddress()
+                || address.isLinkLocalAddress() || address.isSiteLocalAddress()
+                || address.isMulticastAddress()) return false;
+        byte[] b = address.getAddress();
+        if (address instanceof Inet4Address) {
+            int a = b[0] & 0xff, second = b[1] & 0xff, third = b[2] & 0xff;
+            if (a == 0 || a == 10 || a == 127 || a >= 224) return false;
+            if (a == 100 && second >= 64 && second <= 127) return false; // CGNAT
+            if (a == 169 && second == 254) return false; // link-local / metadata
+            if (a == 172 && second >= 16 && second <= 31) return false;
+            if (a == 192 && (second == 0 || second == 2 || second == 168)) return false;
+            if (a == 192 && second == 88 && third == 99) return false;
+            if (a == 198 && (second == 18 || second == 19
+                    || (second == 51 && third == 100))) return false;
+            if (a == 203 && second == 0 && third == 113) return false;
+            return true;
+        }
+        // Permit only globally-routable IPv6 unicast (2000::/3), excluding
+        // documentation, transition and 6to4 ranges that can embed private IPv4.
+        if ((b[0] & 0xe0) != 0x20) return false;
+        if ((b[0] & 0xff) == 0x20 && (b[1] & 0xff) == 0x01
+                && ((b[2] & 0xff) == 0x0d && (b[3] & 0xff) == 0xb8)) return false; // 2001:db8::/32
+        if ((b[0] & 0xff) == 0x20 && (b[1] & 0xff) == 0x02) return false; // 6to4
+        if ((b[0] & 0xff) == 0x20 && (b[1] & 0xff) == 0x01
+                && b[2] == 0 && b[3] == 0) return false; // Teredo
+        return true;
+    }
+
+    private static void connectToPublicHost(Socket socket, String host, int port) throws IOException {
+        if (port < 1 || port > 65535) throw new IOException("Invalid proxy destination port");
+        if (host == null) throw new IOException("Missing proxy destination host");
+        String normalized = host.trim();
+        if (normalized.startsWith("[") && normalized.endsWith("]")) {
+            normalized = normalized.substring(1, normalized.length() - 1);
+        }
+        if (normalized.isEmpty() || normalized.length() > 253
+                || normalized.matches(".*[\\\\s/\\\\\\\\].*")) {
+            throw new IOException("Invalid proxy destination host");
+        }
+        InetAddress[] resolved = InetAddress.getAllByName(normalized);
+        if (resolved.length == 0) throw new IOException("Proxy destination did not resolve");
+        for (InetAddress address : resolved) {
+            if (!isPublicProxyAddress(address)) {
+                throw new IOException("Proxy destination resolves to a non-public address");
+            }
+        }
+        socket.connect(new InetSocketAddress(resolved[0], port), 10_000);
     }
 
     private boolean verifyProxyCredentials(String username, String password) {

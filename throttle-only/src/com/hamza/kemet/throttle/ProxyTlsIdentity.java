@@ -25,7 +25,7 @@ import javax.net.ssl.X509TrustManager;
 
 /** TLS 1.2+ transport for hotspot proxy credentials, pinned to an AndroidKeyStore certificate. */
 public final class ProxyTlsIdentity {
-    private static final String KEY_ALIAS = "mahbas_hotspot_proxy_tls_v1";
+    private static final String KEY_ALIAS = "mahbas_hotspot_proxy_tls_v2";
     private static final int CONNECT_TIMEOUT_MS = 7000;
     private static final int SOCKET_TIMEOUT_MS = 15000;
 
@@ -41,7 +41,7 @@ public final class ProxyTlsIdentity {
             KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(
                     KEY_ALIAS, KeyProperties.PURPOSE_SIGN)
                     .setAlgorithmParameterSpec(new ECGenParameterSpec("secp256r1"))
-                    .setDigests(KeyProperties.DIGEST_SHA256)
+                    .setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256)
                     .setCertificateSubject(new javax.security.auth.x500.X500Principal(
                             "CN=Mahbas ElData Hotspot Proxy"))
                     .setCertificateSerialNumber(BigInteger.ONE)

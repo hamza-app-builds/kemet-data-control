@@ -117,6 +117,11 @@ grep -Fq 'long synAckSeq = s.initialServerSeq' "$SRC/TunProxyEngine.java"
 grep -Fq 'long finSequence = (seq + dataLen)' "$SRC/TunProxyEngine.java"
 grep -Fq 'if (finSequence == s.clientNextSeq)' "$SRC/TunProxyEngine.java"
 
+grep -Fq 'boolean finFromServerAcked = false' "$SRC/TunProxyEngine.java"
+grep -Fq 'long clientAck = PacketUtil.readU32(pkt, ipHdrLen + 8)' "$SRC/TunProxyEngine.java"
+grep -Fq 'if (clientAck == s.serverSeq)' "$SRC/TunProxyEngine.java"
+grep -Fq 'if (s.finFromServer && s.finFromServerAcked) closeTcpSession(s, false)' "$SRC/TunProxyEngine.java"
+
 
 grep -Fq -- '--rename-manifest-package "$APP_ID"' "$ROOT/build_apk.sh"
 grep -Fq 'APP_ID="${APP_ID:-com.hamza.kemet.throttle}"' "$ROOT/build_apk.sh"

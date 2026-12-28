@@ -36,6 +36,10 @@ public final class RuleStore {
     public static final String MODE_FROZEN = "frozen";
     public static final String MODE_BLOCK = "block";
 
+    public static final String BG_POLICY_INHERIT = "inherit";
+    public static final String BG_POLICY_EXEMPT = "exempt";
+    public static final String BG_POLICY_BLOCK = "block";
+
     public static final String CAP_ACTION_THROTTLE_100 = "throttle100";
     public static final String CAP_ACTION_BLOCK = "block";
     public static final String HOTSPOT_ACTION_BLOCK = "block";
@@ -62,6 +66,9 @@ public final class RuleStore {
         public String onCapAction = CAP_ACTION_THROTTLE_100;
         public boolean exemptBgLock = false;
         public boolean frozenViaShizuku = false;
+        public boolean backgroundManaged = false;
+        public int backgroundLimitKBps = 64;
+        public String backgroundPolicy = BG_POLICY_INHERIT;
 
         public JSONObject toJson() {
             JSONObject j = new JSONObject();
@@ -73,6 +80,9 @@ public final class RuleStore {
                 j.put("onCapAction", onCapAction != null ? onCapAction : CAP_ACTION_THROTTLE_100);
                 j.put("exemptBgLock", exemptBgLock);
                 j.put("frozenViaShizuku", frozenViaShizuku);
+                j.put("backgroundManaged", backgroundManaged);
+                j.put("backgroundLimitKBps", Math.max(0, Math.min(20000, backgroundLimitKBps)));
+                j.put("backgroundPolicy", backgroundPolicy != null ? backgroundPolicy : BG_POLICY_INHERIT);
             } catch (Exception ignored) {}
             return j;
         }
@@ -88,12 +98,16 @@ public final class RuleStore {
                 r.onCapAction = j.optString("onCapAction", CAP_ACTION_THROTTLE_100);
                 r.exemptBgLock = j.optBoolean("exemptBgLock", false);
                 r.frozenViaShizuku = j.optBoolean("frozenViaShizuku", false);
+                r.backgroundManaged = j.optBoolean("backgroundManaged", false);
+                r.backgroundLimitKBps = Math.max(0, Math.min(20000, j.optInt("backgroundLimitKBps", 64)));
+                String bp = j.optString("backgroundPolicy", BG_POLICY_INHERIT);
+                r.backgroundPolicy = BG_POLICY_EXEMPT.equals(bp) || BG_POLICY_BLOCK.equals(bp) ? bp : BG_POLICY_INHERIT;
             }
             return r;
         }
 
         public boolean isManaged() {
-            return !MODE_UNLIMITED.equals(mode) || dailyCapMB > 0 || exemptBgLock;
+            return !MODE_UNLIMITED.equals(mode) || dailyCapMB > 0 || exemptBgLock || backgroundManaged;
         }
     }
 
@@ -984,6 +998,13 @@ public final class RuleStore {
         r.onCapAction = onCapAction != null ? onCapAction : CAP_ACTION_THROTTLE_100;
         r.exemptBgLock = exemptBgLock;
         r.frozenViaShizuku = frozenViaShizuku;
+        // Preserve the independent background policy when foreground controls are edited.
+        AppRule previous = rules.get(pkg);
+        if (previous != null) {
+            r.backgroundManaged = previous.backgroundManaged;
+            r.backgroundLimitKBps = previous.backgroundLimitKBps;
+            r.backgroundPolicy = previous.backgroundPolicy;
+        }
         if (r.isManaged()) rules.put(pkg, r);
         else rules.remove(pkg);
         saveRules();
@@ -997,6 +1018,29 @@ public final class RuleStore {
     public void setRule(String pkg, String mode, int limitKBps, int dailyCapMB, String onCapAction) {
         AppRule prev = rules.get(pkg);
         setRule(pkg, mode, limitKBps, dailyCapMB, onCapAction, prev != null && prev.exemptBgLock, prev != null && prev.frozenViaShizuku);
+    }
+
+    public synchronized void setBackgroundRule(String pkg, boolean enabled, int limitKBps, String policy) {
+        if (pkg == null || pkg.isEmpty()) return;
+        AppRule r = rules.get(pkg);
+        if (r == null) {
+            r = new AppRule();
+            r.pkg = pkg;
+        }
+        r.backgroundManaged = enabled;
+        r.backgroundLimitKBps = Math.max(0, Math.min(20000, limitKBps));
+        r.backgroundPolicy = BG_POLICY_EXEMPT.equals(policy) || BG_POLICY_BLOCK.equals(policy)
+                ? policy : BG_POLICY_INHERIT;
+        if (r.isManaged()) rules.put(pkg, r); else rules.remove(pkg);
+        saveRules();
+    }
+
+    public Set<String> getBackgroundManagedPackages() {
+        Set<String> out = new HashSet<>();
+        for (Map.Entry<String, AppRule> e : rules.entrySet()) {
+            if (e.getValue().backgroundManaged) out.add(e.getKey());
+        }
+        return out;
     }
 
     public Set<String> getManagedPackages() {

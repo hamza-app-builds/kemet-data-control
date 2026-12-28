@@ -5,8 +5,11 @@ import com.hamza.kemet.throttle.ShizukuHelper;
 import com.hamza.kemet.throttle.PacketUtil;
 import com.hamza.kemet.throttle.PinHasher;
 import com.hamza.kemet.throttle.TokenBucket;
+import com.hamza.kemet.throttle.RuleStore;
 import com.hamza.kemet.throttle.TcpReliability;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import java.net.InetAddress;
 import java.util.HashSet;
 import java.util.Set;
@@ -57,6 +60,25 @@ public final class ThrottleSelfTest {
     }
 
     public static void main(String[] args) throws Exception {
+        // Weekly report covers exactly seven calendar days, fills missing days with zero,
+        // ignores older dates, and reports deterministic totals/average/peak.
+        Map<String, Long> weeklyHistory = new HashMap<>();
+        weeklyHistory.put("2026-12-21", 9999L);
+        weeklyHistory.put("2026-12-22", 100L);
+        weeklyHistory.put("2026-12-28", 700L);
+        String weeklyReport = RuleStore.formatWeeklyUsageReport(weeklyHistory, "2026-12-28");
+        check(weeklyReport.contains("الإجمالي: 800 B"),
+                "Weekly usage report sums only the requested seven calendar days");
+        check(weeklyReport.contains("المتوسط اليومي: 114 B"),
+                "Weekly usage report divides by seven days including missing days");
+        check(weeklyReport.contains("أعلى استهلاك: 2026-12-28 — 700 B"),
+                "Weekly usage report identifies the peak day and usage");
+        check(weeklyReport.contains("2026-12-23: 0 B"),
+                "Weekly usage report displays missing dates as zero");
+        check(RuleStore.formatWeeklyUsageReport(weeklyHistory, "not-a-date")
+                        .contains("التاريخ غير صالح"),
+                "Weekly usage report rejects invalid end dates");
+
         // 1) TokenBucket accuracy across agreed presets (16K, 32K, 45K, 180K WA, 200K Hotspot, 4M)
         TokenBucket wa = new TokenBucket(180);
         check(wa.getLimitKBps() == 180, "WA background bucket must be 180 KB/s");

@@ -178,8 +178,30 @@ public final class PacketUtil {
             long seqNum, long ackNum,
             int flags, int windowSize, byte[] tcpOptions,
             byte[] payload, int payloadOff, int payloadLen) {
+        return buildTcpPacketWithOptionsInternal(srcIp, srcPort, dstIp, dstPort,
+                seqNum, ackNum, flags, windowSize, tcpOptions, payload, payloadOff, payloadLen,
+                (flags & TCP_SYN) != 0, 1360);
+    }
 
-        boolean addMss = (flags & TCP_SYN) != 0;
+    /** Builds TCP with the caller's exact options; used when translating an existing SYN. */
+    public static byte[] buildTcpPacketWithOptionsExact(
+            int srcIp, int srcPort,
+            int dstIp, int dstPort,
+            long seqNum, long ackNum,
+            int flags, int windowSize, byte[] tcpOptions,
+            byte[] payload, int payloadOff, int payloadLen) {
+        return buildTcpPacketWithOptionsInternal(srcIp, srcPort, dstIp, dstPort,
+                seqNum, ackNum, flags, windowSize, tcpOptions, payload, payloadOff, payloadLen,
+                false, 0);
+    }
+
+    private static byte[] buildTcpPacketWithOptionsInternal(
+            int srcIp, int srcPort,
+            int dstIp, int dstPort,
+            long seqNum, long ackNum,
+            int flags, int windowSize, byte[] tcpOptions,
+            byte[] payload, int payloadOff, int payloadLen,
+            boolean addMss, int mss) {
         int optionLen = tcpOptions == null ? 0 : tcpOptions.length;
         if (optionLen > 40 || (optionLen & 3) != 0) throw new IllegalArgumentException("Invalid TCP option length");
         if (addMss && optionLen > 36) throw new IllegalArgumentException("SYN options exceed TCP header limit");
@@ -219,7 +241,7 @@ public final class PacketUtil {
         if (addMss) {
             pkt[optionOffset] = 0x02; // Kind: MSS
             pkt[optionOffset + 1] = 0x04; // Length: 4
-            writeU16(pkt, optionOffset + 2, 1360); // MSS = 1360 bytes
+            writeU16(pkt, optionOffset + 2, mss); // advertised MSS
             optionOffset += 4;
         }
         if (optionLen > 0) System.arraycopy(tcpOptions, 0, pkt, optionOffset, optionLen);

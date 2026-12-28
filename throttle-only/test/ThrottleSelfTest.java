@@ -4,6 +4,8 @@ import com.hamza.kemet.throttle.HotspotProxyServer;
 import com.hamza.kemet.throttle.ShizukuHelper;
 import com.hamza.kemet.throttle.PacketUtil;
 import com.hamza.kemet.throttle.Ipv6PacketUtil;
+import com.hamza.kemet.throttle.Ipv6AddressMap;
+import com.hamza.kemet.throttle.Ipv6PacketTranslator;
 import com.hamza.kemet.throttle.TunProxyEngine;
 import com.hamza.kemet.throttle.PinHasher;
 import com.hamza.kemet.throttle.TokenBucket;
@@ -12,6 +14,7 @@ import com.hamza.kemet.throttle.SettingsTabBuilder;
 import io.nayuki.qrcodegen.QrCode;
 import com.hamza.kemet.throttle.TcpReliability;
 import java.util.Collections;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
 import java.net.InetAddress;
@@ -115,6 +118,53 @@ public final class ThrottleSelfTest {
         check(!Ipv6PacketUtil.isValidTransportChecksum(corruptedIpv6Tcp,
                         Ipv6PacketUtil.parse(corruptedIpv6Tcp, corruptedIpv6Tcp.length)),
                 "IPv6 TCP checksum rejects corrupted payload");
+
+        Ipv6AddressMap ipv6AddressMap = new Ipv6AddressMap();
+        Ipv6PacketTranslator ipv6Translator = new Ipv6PacketTranslator(ipv6AddressMap);
+        byte[] translatedTcpSource = new byte[] { 2, 4, 0x05, (byte) 0xB4 };
+        byte[] translatedTcpPayload = "IPv6-to-IPv4-to-IPv6".getBytes(StandardCharsets.US_ASCII);
+        byte[] translatableIpv6Tcp = Ipv6PacketUtil.buildTcpPacketWithOptions(
+                ipv6Source, 41000, ipv6Destination, 443, 0x10203040L, 0x50607080L,
+                0x18, 32768, translatedTcpSource, translatedTcpPayload);
+        byte[] syntheticIpv4Tcp = ipv6Translator.toIpv4(translatableIpv6Tcp, translatableIpv6Tcp.length);
+        check(syntheticIpv4Tcp != null
+                        && PacketUtil.isValidIpv4HeaderChecksum(syntheticIpv4Tcp, 20)
+                        && PacketUtil.isValidTransportChecksum(syntheticIpv4Tcp, 20,
+                                PacketUtil.readU16(syntheticIpv4Tcp, 2) - 20,
+                                (int) PacketUtil.readU32(syntheticIpv4Tcp, 12),
+                                (int) PacketUtil.readU32(syntheticIpv4Tcp, 16), 6),
+                "IPv6 TCP translator builds a checksum-valid synthetic IPv4 segment");
+        byte[] roundTripIpv6Tcp = ipv6Translator.toIpv6(syntheticIpv4Tcp, syntheticIpv4Tcp.length);
+        Ipv6PacketUtil.ParsedPacket roundTripTcpParsed = Ipv6PacketUtil.parse(
+                roundTripIpv6Tcp, roundTripIpv6Tcp.length);
+        check(roundTripTcpParsed != null
+                        && Arrays.equals(roundTripTcpParsed.source, ipv6Source)
+                        && Arrays.equals(roundTripTcpParsed.destination, ipv6Destination)
+                        && Ipv6PacketUtil.isValidTransportChecksum(roundTripIpv6Tcp, roundTripTcpParsed)
+                        && Arrays.equals(Arrays.copyOfRange(roundTripIpv6Tcp,
+                                roundTripTcpParsed.transportOffset + 24, roundTripIpv6Tcp.length),
+                                translatedTcpPayload),
+                "IPv6 TCP translator round-trips addresses, options, payload and checksum");
+
+        byte[] syntheticIpv4Udp = ipv6Translator.toIpv4(ipv6Udp, ipv6Udp.length);
+        check(syntheticIpv4Udp != null
+                        && PacketUtil.isValidIpv4HeaderChecksum(syntheticIpv4Udp, 20)
+                        && PacketUtil.isValidTransportChecksum(syntheticIpv4Udp, 20,
+                                PacketUtil.readU16(syntheticIpv4Udp, 2) - 20,
+                                (int) PacketUtil.readU32(syntheticIpv4Udp, 12),
+                                (int) PacketUtil.readU32(syntheticIpv4Udp, 16), 17),
+                "IPv6 UDP translator builds a checksum-valid synthetic IPv4 datagram");
+        byte[] roundTripIpv6Udp = ipv6Translator.toIpv6(syntheticIpv4Udp, syntheticIpv4Udp.length);
+        Ipv6PacketUtil.ParsedPacket roundTripUdpParsed = Ipv6PacketUtil.parse(
+                roundTripIpv6Udp, roundTripIpv6Udp.length);
+        check(roundTripUdpParsed != null
+                        && Arrays.equals(roundTripUdpParsed.source, ipv6Source)
+                        && Arrays.equals(roundTripUdpParsed.destination, ipv6Destination)
+                        && Ipv6PacketUtil.isValidTransportChecksum(roundTripIpv6Udp, roundTripUdpParsed)
+                        && Arrays.equals(Arrays.copyOfRange(roundTripIpv6Udp,
+                                roundTripUdpParsed.transportOffset + 8, roundTripIpv6Udp.length),
+                                ipv6UdpPayload),
+                "IPv6 UDP translator round-trips addresses, payload and checksum");
 
         byte[] ipv6WithHopByHop = new byte[ipv6Udp.length + 8];
         System.arraycopy(ipv6Udp, 0, ipv6WithHopByHop, 0, 40);

@@ -5,6 +5,7 @@ import android.content.SharedPreferences;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.security.MessageDigest;
+import java.security.SecureRandom;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -27,6 +28,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * محبس الداتا v2.0 — Clean Thread-Safe Persistent Store.
+ * Contains ONLY agreed throttle, firewall, hotspot, floating meter, and auto-wake settings.
  */
 public final class RuleStore {
     public static final String MODE_UNLIMITED = "unlimited";
@@ -42,6 +44,8 @@ public final class RuleStore {
 
     public static final String CAP_ACTION_THROTTLE_100 = "throttle100";
     public static final String CAP_ACTION_BLOCK = "block";
+    public static final String HOTSPOT_ACTION_BLOCK = "block";
+    public static final String HOTSPOT_ACTION_THROTTLE32 = "throttle32";
 
     public static final int VIDEO_180P_KBPS = 45;
     public static final int WA_BG_KBPS = 180;
@@ -159,6 +163,7 @@ public final class RuleStore {
     private final AtomicLong blockedBgCount = new AtomicLong(0);
     private final AtomicLong dnsCacheHits = new AtomicLong(0);
     private final AtomicLong dohQueriesCount = new AtomicLong(0);
+    private final AtomicLong hotspotUsedBytes = new AtomicLong(0);
     private volatile long totalLiveKBps = 0;
     private volatile String statsDate = todayKey();
     private volatile String lastKnownSsid = "";
@@ -219,6 +224,18 @@ public final class RuleStore {
     public volatile int monthlyBudgetGB = 15;
     public volatile int monthlyCycleDays = 30;
     public volatile int egpPerGb = 15;
+
+    // Hotspot Guard (Path A: Shizuku tc + Path B: HTTP/SOCKS5 Proxy :8899)
+    public volatile boolean hotspotGuardEnabled = false;
+    public volatile int hotspotCapKBps = 200;
+    public volatile String hotspotProxyToken = "";
+    public volatile double hotspotQuotaGB = 0.0;         // 0 = unlimited
+    public volatile String hotspotQuotaAction = HOTSPOT_ACTION_THROTTLE32; // block | throttle32
+    // TLS is the default credential transport. Plaintext is an explicit, persisted
+    // compatibility opt-in; a TLS startup failure must never silently enable it.
+    public volatile boolean hotspotLegacyCleartextEnabled = false;
+    public volatile int hotspotPerDeviceCapKBps = 0;   // 0 = shared hotspot cap only
+    public volatile int hotspotPerDeviceQuotaMB = 0;   // 0 = no per-client-IP session quota
 
     // App lock (Biometric + PIN fallback)
     public volatile String pinHash = "";
@@ -619,6 +636,50 @@ public final class RuleStore {
         return false;
     }
 
+    // Hotspot quota helpers
+
+    private static boolean isValidProxyToken(String token) {
+        if (token == null || token.length() != 64) return false;
+        for (int i = 0; i < token.length(); i++) {
+            char c = token.charAt(i);
+            if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+        }
+        return true;
+    }
+
+    /** Per-installation random credential for the hotspot proxy. */
+    public synchronized String getHotspotProxyToken() {
+        if (!isValidProxyToken(hotspotProxyToken)) return rotateHotspotProxyToken();
+        return hotspotProxyToken;
+    }
+
+    public synchronized String rotateHotspotProxyToken() {
+        byte[] random = new byte[32];
+        new SecureRandom().nextBytes(random);
+        StringBuilder out = new StringBuilder(64);
+        for (byte b : random) out.append(String.format(Locale.US, "%02x", b & 0xff));
+        hotspotProxyToken = out.toString();
+        if (!ProxyTokenVault.store(sp, hotspotProxyToken)) {
+            hotspotProxyToken = "";
+            DiagLog.log(appContext, "PROXY_TOKEN", "Secure credential storage failed; hotspot proxy authentication disabled");
+        }
+        return hotspotProxyToken;
+    }
+
+    public long getHotspotUsedBytes() { return hotspotUsedBytes.get(); }
+    public void addHotspotUsedBytes(long bytes) {
+        if (bytes > 0) hotspotUsedBytes.addAndGet(bytes);
+    }
+    public void resetHotspotUsedBytes() {
+        hotspotUsedBytes.set(0L);
+        sp.edit().putLong("hotspotUsedBytes", 0L).apply();
+    }
+    public boolean isHotspotQuotaExceeded() {
+        if (hotspotQuotaGB <= 0.0) return false;
+        long capBytes = (long) (hotspotQuotaGB * 1024.0 * 1024.0 * 1024.0);
+        return hotspotUsedBytes.get() >= capBytes;
+    }
+
     private synchronized void checkMidnightReset() {
         String today = todayKey();
         if (!today.equals(statsDate)) {
@@ -790,6 +851,15 @@ public final class RuleStore {
         monthlyCycleDays = Math.max(1, sp.getInt("monthlyCycleDays", 30));
         egpPerGb = Math.max(1, sp.getInt("egpPerGb", 15));
 
+        hotspotGuardEnabled = sp.getBoolean("hotspotGuardEnabled", false);
+        hotspotCapKBps = Math.max(32, sp.getInt("hotspotCapKBps", 200));
+        hotspotQuotaGB = Double.longBitsToDouble(sp.getLong("hotspotQuotaGB_bits", Double.doubleToLongBits(0.0)));
+        hotspotQuotaAction = sp.getString("hotspotQuotaAction", HOTSPOT_ACTION_THROTTLE32);
+        hotspotLegacyCleartextEnabled = sp.getBoolean("hotspotLegacyCleartextEnabled", false);
+        hotspotPerDeviceCapKBps = Math.max(0, Math.min(20000, sp.getInt("hotspotPerDeviceCapKBps", 0)));
+        hotspotPerDeviceQuotaMB = Math.max(0, Math.min(102400, sp.getInt("hotspotPerDeviceQuotaMB", 0)));
+        hotspotUsedBytes.set(Math.max(0L, sp.getLong("hotspotUsedBytes", 0L)));
+        hotspotProxyToken = ProxyTokenVault.loadOrMigrate(sp);
 
         pinHash = sp.getString("pinHash", "");
         biometricEnabled = sp.getBoolean("biometricEnabled", true);
@@ -915,6 +985,14 @@ public final class RuleStore {
             .putInt("monthlyBudgetGB", Math.max(1, monthlyBudgetGB))
             .putInt("monthlyCycleDays", Math.max(1, monthlyCycleDays))
             .putInt("egpPerGb", Math.max(1, egpPerGb))
+            .putBoolean("hotspotGuardEnabled", hotspotGuardEnabled)
+            .putInt("hotspotCapKBps", Math.max(32, hotspotCapKBps))
+            .putLong("hotspotQuotaGB_bits", Double.doubleToLongBits(Math.max(0.0, hotspotQuotaGB)))
+            .putString("hotspotQuotaAction", hotspotQuotaAction != null ? hotspotQuotaAction : HOTSPOT_ACTION_THROTTLE32)
+            .putBoolean("hotspotLegacyCleartextEnabled", hotspotLegacyCleartextEnabled)
+            .putInt("hotspotPerDeviceCapKBps", Math.max(0, Math.min(20000, hotspotPerDeviceCapKBps)))
+            .putInt("hotspotPerDeviceQuotaMB", Math.max(0, Math.min(102400, hotspotPerDeviceQuotaMB)))
+            .putLong("hotspotUsedBytes", hotspotUsedBytes.get())
             .putString("pinHash", pinHash != null ? pinHash : "")
             .putBoolean("biometricEnabled", biometricEnabled)
             .putInt("pinFailedAttempts", Math.max(0, pinFailedAttempts))
@@ -978,6 +1056,7 @@ public final class RuleStore {
             .putLong("blocked_oem_ads", blockedOemAdsCount.get())
             .putLong("blocked_quic", blockedQuicCount.get())
             .putLong("blocked_bg", blockedBgCount.get())
+            .putLong("hotspotUsedBytes", hotspotUsedBytes.get())
             .putString("stats_pkg_json", sj.toString())
             .putString("daily_history_json", hj.toString())
             .apply();
@@ -1053,6 +1132,13 @@ public final class RuleStore {
             g.put("monthlyBudgetGB", monthlyBudgetGB);
             g.put("monthlyCycleDays", monthlyCycleDays);
             g.put("egpPerGb", egpPerGb);
+            g.put("hotspotGuardEnabled", hotspotGuardEnabled);
+            g.put("hotspotCapKBps", hotspotCapKBps);
+            g.put("hotspotQuotaGB", hotspotQuotaGB);
+            g.put("hotspotQuotaAction", hotspotQuotaAction);
+            g.put("hotspotLegacyCleartextEnabled", hotspotLegacyCleartextEnabled);
+            g.put("hotspotPerDeviceCapKBps", hotspotPerDeviceCapKBps);
+            g.put("hotspotPerDeviceQuotaMB", hotspotPerDeviceQuotaMB);
             g.put("themeId", themeId);
             root.put("settings", g);
 
@@ -1117,6 +1203,13 @@ public final class RuleStore {
                 monthlyBudgetGB = Math.max(1, g.optInt("monthlyBudgetGB", monthlyBudgetGB));
                 monthlyCycleDays = Math.max(1, g.optInt("monthlyCycleDays", monthlyCycleDays));
                 egpPerGb = Math.max(1, g.optInt("egpPerGb", egpPerGb));
+                hotspotGuardEnabled = g.optBoolean("hotspotGuardEnabled", hotspotGuardEnabled);
+                hotspotCapKBps = Math.max(32, g.optInt("hotspotCapKBps", hotspotCapKBps));
+                hotspotQuotaGB = Math.max(0.0, g.optDouble("hotspotQuotaGB", hotspotQuotaGB));
+                hotspotQuotaAction = g.optString("hotspotQuotaAction", hotspotQuotaAction);
+                hotspotLegacyCleartextEnabled = g.optBoolean("hotspotLegacyCleartextEnabled", hotspotLegacyCleartextEnabled);
+                hotspotPerDeviceCapKBps = Math.max(0, Math.min(20000, g.optInt("hotspotPerDeviceCapKBps", hotspotPerDeviceCapKBps)));
+                hotspotPerDeviceQuotaMB = Math.max(0, Math.min(102400, g.optInt("hotspotPerDeviceQuotaMB", hotspotPerDeviceQuotaMB)));
                 themeId = g.optString("themeId", themeId);
             }
             JSONArray da = root.optJSONArray("customDomains");

@@ -39,6 +39,9 @@ Actions secrets. Never commit keystores or passwords.
 - The VPN routes IPv4 and all IPv6 (`::/0`) into TUN. Only validated global-unicast IPv6 TCP/UDP (`2000::/3`, excluding reserved/special-use ranges) is forwarded; non-global and unsupported traffic is dropped inside TUN. Fragmentation,
   ICMPv6, and local-address boundaries are documented in
   [IPv6 support status](throttle-only/docs/IPV6_SUPPORT.md).
+- Hotspot proxy credentials use certificate-pinned TLS by default with no silent
+  cleartext downgrade. Explicit legacy compatibility and client limits are
+  documented in [proxy credential transport](throttle-only/docs/PROXY_CREDENTIAL_TRANSPORT.md).
 - At-rest token encryption does not imply transport encryption.
 
 ## Development discipline
@@ -46,4 +49,4 @@ Actions secrets. Never commit keystores or passwords.
 Work on the upgrade branch, preserve the application ID and signing identity,
 and require the Android build, JVM regression tests, and static release checks
 to pass for every change. CI success is not a substitute for real-device
-validation of VPN routing or update installation.
+validation of VPN routing, hotspot behavior, or update installation.

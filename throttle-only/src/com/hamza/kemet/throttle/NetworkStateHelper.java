@@ -32,6 +32,32 @@ public final class NetworkStateHelper {
         return false;
     }
 
+    /** Detect an Internet-capable non-VPN transport; test mode may allow it before validation completes. */
+    public static boolean hasInternetNetwork(Context ctx, boolean requireValidated) {
+        if (ctx == null) return false;
+        try {
+            ConnectivityManager cm = (ConnectivityManager) ctx.getApplicationContext()
+                    .getSystemService(Context.CONNECTIVITY_SERVICE);
+            if (cm == null) return false;
+            Network[] all = cm.getAllNetworks();
+            if (all != null) {
+                for (Network net : all) {
+                    NetworkCapabilities nc = cm.getNetworkCapabilities(net);
+                    if (nc == null
+                            || !nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                            || !nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                            || (requireValidated && !nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED))) {
+                        continue;
+                    }
+                    if (nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                            || nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                            || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) return true;
+                }
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
     public static boolean isRealInternetNetwork(ConnectivityManager cm, Network net) {
         if (cm == null || net == null) return false;
         try {

@@ -105,7 +105,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private final ConcurrentHashMap<String, Long> recentFgExpiryMs = new ConcurrentHashMap<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
 
-    private volatile boolean liveTunTestMode = false;
+    public static volatile boolean liveTunTestMode = false;
     private volatile boolean screenOn = true;
     private volatile long lastScreenCheckMs = 0L;
     private volatile long unlockGraceUntilMs = 0L;

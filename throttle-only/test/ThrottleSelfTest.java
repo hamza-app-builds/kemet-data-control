@@ -270,6 +270,21 @@ public final class ThrottleSelfTest {
                 "Third duplicate ACK fast-retransmits the first unsacked hole");
         check(sackSender.congestionWindowBytes() > 1360L,
                 "Fast retransmit enters Reno fast recovery rather than timeout collapse");
+        TcpReliability.Sender timeoutScoreboard = new TcpReliability.Sender(1360);
+        check(timeoutScoreboard.track(7000L, new byte[100], 1000L), "RTO scoreboard tracks first segment");
+        check(timeoutScoreboard.track(7100L, new byte[100], 1000L), "RTO scoreboard tracks unsacked hole");
+        check(timeoutScoreboard.track(7200L, new byte[100], 1000L), "RTO scoreboard tracks tail segment");
+        timeoutScoreboard.markSacked(new long[][] { { 7000L, 7100L }, { 7200L, 7300L } });
+        TcpReliability.Sender.Transmission holeRetry = timeoutScoreboard.pollExpired(3000L);
+        check(holeRetry != null && holeRetry.sequence == 7100L,
+                "RTO selects the oldest unsacked hole instead of retransmitting SACKed data");
+        TcpReliability.Sender renegingProbe = new TcpReliability.Sender(1360);
+        check(renegingProbe.track(8000L, new byte[100], 1000L), "SACK reneging test tracks data");
+        renegingProbe.markSacked(new long[][] { { 8000L, 8100L } });
+        TcpReliability.Sender.Transmission renegingRetry = renegingProbe.pollExpired(3000L);
+        check(renegingRetry != null && renegingRetry.sequence == 8000L,
+                "RTO probes oldest data when all SACK blocks may have been reneged");
+
         // Deterministic end-to-end loss/reordering simulation across sender scoreboard,
         // receiver reassembly, SACK feedback, fast retransmit, and cumulative recovery.
         TcpReliability.Sender networkSender = new TcpReliability.Sender(1360);

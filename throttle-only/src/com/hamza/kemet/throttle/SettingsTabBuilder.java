@@ -511,11 +511,12 @@ public final class SettingsTabBuilder {
         String detectedHotspotIp = HotspotProxyServer.detectHotspotIp();
         String hotspotAddressHint = detectedHotspotIp.isEmpty()
                 ? "عنوان الهوت سبوت غير مكتشف حاليًا؛ شغّل الهوت سبوت ثم أعد فتح الإعدادات."
-                : detectedHotspotIp + " منفذ 8899";
+                : detectedHotspotIp + " منفذ TLS " + HotspotProxyServer.PROXY_TLS_PORT;
         UiKit.addSettingSwitch(card, act, pal,
-                "الطريق (ب): بروكسي الهوت سبوت (HTTP / SOCKS5 منفذ 8899)",
-                "يفرض سقف السرعة (" + store.hotspotCapKBps + " KB/s) والحصة فعليًا بدون روت. شغّل الهوت سبوت العادي أو شبكة البرنامج بالأسفل، وفي الجهاز المتصل اضبط بروكسي الواي فاي على: "
-                        + hotspotAddressHint + " (ملاحظة: على شبكة البرنامج بدون بروكسي لا يمر النت في أندرويد العادي لغياب NAT).",
+                "الطريق (ب): بروكسي الهوت سبوت المشفر TLS (HTTP / SOCKS5)",
+                "يفرض سقف السرعة (" + store.hotspotCapKBps + " KB/s) والحصة فعليًا بدون روت. شغّل الهوت سبوت العادي أو شبكة البرنامج بالأسفل، ثم استخدم عميلًا يدعم TLS وتثبيت بصمة SHA-256 للاتصال بـ: "
+                        + hotspotAddressHint + ". المنفذ القديم " + HotspotProxyServer.PROXY_PORT
+                        + " غير مشفر ومخصص للتوافق فقط. (ملاحظة: على شبكة البرنامج بدون بروكسي لا يمر النت في أندرويد العادي لغياب NAT).",
                 store.hotspotGuardEnabled, (b, checked) -> {
                     store.hotspotGuardEnabled = checked;
                     store.saveSettings();

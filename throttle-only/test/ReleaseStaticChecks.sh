@@ -336,6 +336,18 @@ grep -Fq 'Hotspot device manager formats connected client IP and byte usage' "$R
 grep -Fq 'Hotspot device manager clamps negative session counters to zero' "$ROOT/test/ThrottleSelfTest.java"
 echo "HOTSPOT CLIENT TRACKING AND DISCONNECT REGRESSION CHECKS PASSED"
 
+# Smart monthly quota must persist cycle usage and rebalance daily allowance against remaining days.
+grep -Fq 'monthlyCycleBytes' "$SRC/RuleStore.java"
+grep -Fq 'monthlyCycleStartDate' "$SRC/RuleStore.java"
+grep -Fq 'calculateSmartDailyAllowanceMB' "$SRC/RuleStore.java"
+grep -Fq 'setMonthlyBudgetEnabled(c)' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'الحصة اليومية الذكية' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'Smart quota allocates remaining 20 GB across 20 remaining days' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'Smart quota lowers daily allowance after accelerated early-cycle usage' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'Smart quota reaches zero after monthly budget is exhausted' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'Smart quota does not allocate days beyond the cycle boundary' "$ROOT/test/ThrottleSelfTest.java"
+echo "ADAPTIVE MONTHLY SMART QUOTA REGRESSION CHECKS PASSED"
+
 # TCP retransmissions must consume aggregate/per-app quota and background accounting.
 grep -Fq 'private int accountTcpRetransmission(TcpSession s, int payloadBytes)' "$SRC/TunProxyEngine.java"
 grep -Fq 'int wireBytes = wireBytesTcp(payloadBytes)' "$SRC/TunProxyEngine.java"

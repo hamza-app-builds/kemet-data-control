@@ -732,7 +732,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             // forwards only validated global-unicast TCP/UDP; non-global/unsupported packets
             // are dropped here instead of falling through to the physical network.
             b.allowFamily(OsConstants.AF_INET6);
-            b.addAddress("fd42:6d61:6862:6173::1", 64);
+            b.addAddress("fd42:6d61:6862:6173::1", 128);
             b.addRoute("::", 0);
             b.addRoute("fe80::", 10);
             b.addRoute("ff00::", 8);

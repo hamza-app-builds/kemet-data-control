@@ -262,6 +262,126 @@ public final class TunLiveProbeActivity extends Activity {
         runOnUiThread(this::finish);
     }
 
+    private void probeIpv6TunCapture() throws Exception {
+        assertActiveVpnIpv6DefaultRoute();
+        TunProxyEngine.armLiveTestIpv6CaptureProbe();
+        Socket socket = null;
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    getSystemService(CONNECTIVITY_SERVICE);
+            android.net.Network vpnNetwork = cm != null ? cm.getActiveNetwork() : null;
+            if (vpnNetwork == null) {
+                throw new IllegalStateException("Active VPN network disappeared before IPv6 socket creation");
+            }
+            // Create the socket from the VPN Network's factory, not the process default.
+            // This forces Android's network-bound socket routing on emulator images whose
+            // physical wlan0 network has no global IPv6 default route.
+            socket = vpnNetwork.getSocketFactory().createSocket();
+            try {
+                socket.connect(new InetSocketAddress(
+                        InetAddress.getByName("2606:4700:4700::1111"), 443), 2500);
+            } catch (java.io.IOException expectedUnreachableGlobalAddress) {
+                Log.i(TAG, "IPV6_PROBE_CONNECT=EXPECTED_UPSTREAM_UNAVAILABLE "
+                        + expectedUnreachableGlobalAddress.getClass().getSimpleName());
+            }
+            // The kernel may report ConnectException before the TUN reader thread has
+            // drained the SYN from its descriptor. Wait for the observed translation, not
+            // for Internet reachability, while retaining a hard upper bound on the probe.
+            long captureDeadline = System.currentTimeMillis() + 1_500L;
+            while (TunProxyEngine.getLiveTestIpv6CapturedPacketCount() < 1
+                    && System.currentTimeMillis() < captureDeadline) Thread.sleep(50L);
+            int captured = TunProxyEngine.getLiveTestIpv6CapturedPacketCount();
+            if (captured < 1) {
+                throw new IllegalStateException("Global IPv6 TCP packet did not enter the active TUN translator; captured="
+                        + captured + " vpnNetwork=" + vpnNetwork);
+            }
+            Log.i(TAG, "IPV6_TUN_CAPTURE=PASS translatedPackets=" + captured + " route=::/0");
+        } finally {
+            TunProxyEngine.disarmLiveTestIpv6CaptureProbe();
+            if (socket != null) try { socket.close(); } catch (Exception ignored) {}
+        }
+        probeIpv6FailClosed();
+    }
+
+    /** A ULA TCP packet must enter the real TUN and be dropped before upstream socket creation. */
+    private void probeIpv6FailClosed() throws Exception {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                getSystemService(CONNECTIVITY_SERVICE);
+        android.net.Network vpnNetwork = cm != null ? cm.getActiveNetwork() : null;
+        if (vpnNetwork == null) throw new IllegalStateException("VPN network unavailable for IPv6 fail-closed probe");
+        TunProxyEngine.armLiveTestIpv6CaptureProbe();
+        Socket socket = null;
+        try {
+            socket = vpnNetwork.getSocketFactory().createSocket();
+            try {
+                socket.connect(new InetSocketAddress(
+                        InetAddress.getByName("fd42:6d61:6862:6173::2"), 443), 1500);
+            } catch (java.io.IOException expectedUlaDrop) {
+                // The TUN engine must reject this ULA destination before upstream egress.
+            }
+            long deadline = System.currentTimeMillis() + 2000L;
+            while (TunProxyEngine.getLiveTestIpv6FailClosedPacketCount() == 0
+                    && System.currentTimeMillis() < deadline) Thread.sleep(50L);
+            int dropped = TunProxyEngine.getLiveTestIpv6FailClosedPacketCount();
+            if (dropped < 1) {
+                throw new IllegalStateException("ULA IPv6 packet was not observed and dropped in the live TUN");
+            }
+            Log.i(TAG, "IPV6_FAIL_CLOSED=PASS ulaPacketsDropped=" + dropped
+                    + " upstreamSocketCreated=false route=::/0");
+        } finally {
+            TunProxyEngine.disarmLiveTestIpv6CaptureProbe();
+            if (socket != null) try { socket.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    private void assertActiveVpnIpv6DefaultRoute() throws Exception {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                getSystemService(CONNECTIVITY_SERVICE);
+        if (cm == null) throw new IllegalStateException("ConnectivityManager unavailable");
+        long deadline = System.currentTimeMillis() + 15_000L;
+        String last = "no active network";
+        while (System.currentTimeMillis() < deadline) {
+            android.net.Network active = cm.getActiveNetwork();
+            android.net.NetworkCapabilities caps = active != null ? cm.getNetworkCapabilities(active) : null;
+            android.net.LinkProperties lp = active != null ? cm.getLinkProperties(active) : null;
+            boolean vpn = caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+            boolean defaultV4 = false;
+            boolean defaultV6 = false;
+            if (lp != null) {
+                for (android.net.RouteInfo route : lp.getRoutes()) {
+                    android.net.IpPrefix dst = route.getDestination();
+                    if (dst == null || dst.getPrefixLength() != 0
+                            || !dst.getAddress().isAnyLocalAddress()) continue;
+                    if (dst.getAddress() instanceof java.net.Inet4Address) defaultV4 = true;
+                    if (dst.getAddress() instanceof java.net.Inet6Address) defaultV6 = true;
+                }
+            }
+            String iface = lp != null ? lp.getInterfaceName() : null;
+            last = "active=" + active + " caps=" + caps + " iface=" + iface
+                    + " ipv4Default=" + defaultV4 + " ipv6Default=" + defaultV6
+                    + " routes=" + (lp != null ? lp.getRoutes() : "null");
+            if (vpn && lp != null && defaultV4 && defaultV6 && iface != null
+                    && iface.startsWith("tun")) {
+                Log.i(TAG, "IPV4_IPV6_ROUTE_ACTIVE=PASS iface=" + iface
+                        + " routes=" + lp.getRoutes());
+                Log.i(TAG, "IPV6_ROUTE_ACTIVE=PASS iface=" + iface + " routes=" + lp.getRoutes());
+                return;
+            }
+            Thread.sleep(250L);
+        }
+        StringBuilder networks = new StringBuilder();
+        for (android.net.Network network : cm.getAllNetworks()) {
+            android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(network);
+            android.net.LinkProperties props = cm.getLinkProperties(network);
+            networks.append(" [").append(network).append(" caps=").append(nc)
+                    .append(" iface=").append(props != null ? props.getInterfaceName() : "null")
+                    .append(" routes=").append(props != null ? props.getRoutes() : "null").append("]");
+        }
+        throw new IllegalStateException("Active app network lacks VPN IPv4/IPv6 default routes after wait: "
+                + last + " allNetworks=" + networks);
+    }
+
+    /** Verifies Android UID attribution and the configured per-app cap on a real TUN TCP flow. */
     private void probePerAppRateCap() throws Exception {
         RuleStore store = RuleStore.get(this);
         String pkg = getPackageName();

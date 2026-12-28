@@ -720,7 +720,8 @@ public final class TunProxyEngine {
                 TcpReliability.Sender.Transmission fastRetry =
                         s.downloadSender.noteDuplicateAck(ackNumber, sackBlocks, nowAckMs);
                 if (fastRetry != null) {
-                    int retryLimit = resolveEffectiveLimitKBps(s.pkg, false);
+                    int retryLimit = accountTcpRetransmission(s, fastRetry.payload.length);
+                    if (retryLimit < 0 || s.closed) return;
                     int retryWindow = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(retryLimit);
                     byte[] retryPacket = PacketUtil.buildTcpPacket(
                             s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
@@ -1105,13 +1106,36 @@ public final class TunProxyEngine {
         return false;
     }
 
+    /**
+     * Retransmitted TCP payload is real network usage too. Charge it to both
+     * the aggregate and per-app buckets and to quota/background accounting;
+     * otherwise packet loss silently bypasses every configured data limit.
+     *
+     * @return the effective app limit for the advertised receive window, or
+     *         -1 when policy closed the flow.
+     */
+    private int accountTcpRetransmission(TcpSession s, int payloadBytes) {
+        int effectiveKBps = resolveEffectiveLimitKBps(s.pkg, false);
+        if (effectiveKBps < 0) {
+            closeTcpSession(s, true);
+            return -1;
+        }
+        int wireBytes = wireBytesTcp(payloadBytes);
+        TokenBucket global = getMasterGlobalBucket(s.pkg);
+        if (global != null) global.consume(wireBytes);
+        if (effectiveKBps > 0) getBucketFor(s.pkg, effectiveKBps).consume(wireBytes);
+        recordTraffic(s.pkg, wireBytes);
+        return s.closed ? -1 : effectiveKBps;
+    }
+
     /** Retransmit the oldest unacknowledged download segment when its RTO expires. */
     private void retransmitExpiredTcp(long nowMs) {
         for (TcpSession s : new ArrayList<>(tcpSessions.values())) {
             if (s.closed || !s.handshakeComplete) continue;
             TcpReliability.Sender.Transmission retry = s.downloadSender.pollExpired(nowMs);
             if (retry == null) continue;
-            int eff = resolveEffectiveLimitKBps(s.pkg, false);
+            int eff = accountTcpRetransmission(s, retry.payload.length);
+            if (eff < 0 || s.closed) continue;
             int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);
             byte[] packet = PacketUtil.buildTcpPacket(
                     s.remoteIp, s.remotePort, s.clientIp, s.clientPort,

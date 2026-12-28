@@ -244,3 +244,13 @@ grep -Fq 'EXPECTED_SIGNER_SHA256' "$ROOT/build_apk.sh"
 grep -Fq 'exec bash "$ROOT/throttle-only/build_apk.sh" "$@"' "$ROOT/../build_apk.sh" || grep -Fq 'exec bash "$ROOT/throttle-only/build_apk.sh" "$@"' "$ROOT/build_apk.sh"
 ! grep -Fq 'KemetData2026!' "$ROOT/../build_apk.sh"
 echo "NETWORK, QUEUE, BACKGROUND POLICY AND LEGACY PACKAGE UPGRADE CHECKS PASSED"
+
+# TCP retransmissions must consume aggregate/per-app quota and background accounting.
+grep -Fq 'private int accountTcpRetransmission(TcpSession s, int payloadBytes)' "$SRC/TunProxyEngine.java"
+grep -Fq 'int wireBytes = wireBytesTcp(payloadBytes)' "$SRC/TunProxyEngine.java"
+grep -Fq 'if (global != null) global.consume(wireBytes)' "$SRC/TunProxyEngine.java"
+grep -Fq 'if (effectiveKBps > 0) getBucketFor(s.pkg, effectiveKBps).consume(wireBytes)' "$SRC/TunProxyEngine.java"
+grep -Fq 'recordTraffic(s.pkg, wireBytes)' "$SRC/TunProxyEngine.java"
+grep -Fq 'accountTcpRetransmission(s, retry.payload.length)' "$SRC/TunProxyEngine.java"
+grep -Fq 'accountTcpRetransmission(s, fastRetry.payload.length)' "$SRC/TunProxyEngine.java"
+echo "TCP RETRANSMISSION QUOTA ACCOUNTING CHECKS PASSED"

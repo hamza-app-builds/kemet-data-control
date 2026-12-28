@@ -23,10 +23,12 @@ import java.util.Iterator;
 import java.util.Map;
 import java.util.PriorityQueue;
 import java.security.SecureRandom;
+import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -204,11 +206,54 @@ public final class TunProxyEngine {
     private volatile boolean running = false;
     private Thread readerThread;
     private Thread selectorThread;
-    private final ExecutorService dohExec = Executors.newFixedThreadPool(3);
+    // K6: bounded DoH queue so a DNS burst cannot grow memory without limit;
+    // saturation is measured (dohRejected/dohPeakQueue) before any thread-count change.
+    private static final int DOH_THREADS = 3;
+    private static final int DOH_QUEUE_CAPACITY = 64;
+    private final ThreadPoolExecutor dohExec = new ThreadPoolExecutor(
+            DOH_THREADS, DOH_THREADS, 0L, TimeUnit.MILLISECONDS,
+            new ArrayBlockingQueue<>(DOH_QUEUE_CAPACITY),
+            new ThreadPoolExecutor.AbortPolicy());
 
     private final ConcurrentHashMap<String, TcpSession> tcpSessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, UdpSession> udpSessions = new ConcurrentHashMap<>();
     private long udpDownloadQueueOverflows = 0L;
+    // K5/K6 capacity measurements: peaks and evictions prove whether the
+    // 120 TCP / 64 UDP ceilings actually bite before any limit is changed.
+    private final AtomicInteger peakTcpSessions = new AtomicInteger(0);
+    private final AtomicInteger peakUdpSessions = new AtomicInteger(0);
+    private final AtomicLong tcpSessionEvictions = new AtomicLong(0L);
+    private final AtomicLong udpSessionEvictions = new AtomicLong(0L);
+    private final AtomicLong dohSubmitted = new AtomicLong(0L);
+    private final AtomicLong dohRejected = new AtomicLong(0L);
+    private final AtomicInteger dohPeakQueue = new AtomicInteger(0);
+    private final AtomicLong dohLatencyTotalMs = new AtomicLong(0L);
+    private final AtomicLong dohLatencySamples = new AtomicLong(0L);
+
+    public String capacityMetricsSnapshot() {
+        long samples = dohLatencySamples.get();
+        long avgDohMs = samples > 0 ? dohLatencyTotalMs.get() / samples : 0L;
+        return "tcp=" + tcpSessions.size() + "/" + MAX_TCP_SESSIONS
+                + " peakTcp=" + peakTcpSessions.get()
+                + " tcpEvictions=" + tcpSessionEvictions.get()
+                + " udp=" + udpSessions.size() + "/" + MAX_UDP_SESSIONS
+                + " peakUdp=" + peakUdpSessions.get()
+                + " udpEvictions=" + udpSessionEvictions.get()
+                + " dohThreads=" + DOH_THREADS
+                + " dohQueue=" + dohExec.getQueue().size() + "/" + DOH_QUEUE_CAPACITY
+                + " dohPeakQueue=" + dohPeakQueue.get()
+                + " dohSubmitted=" + dohSubmitted.get()
+                + " dohRejected=" + dohRejected.get()
+                + " dohAvgMs=" + avgDohMs;
+    }
+
+    private static void recordPeak(AtomicInteger peak, int value) {
+        int prev;
+        do {
+            prev = peak.get();
+            if (value <= prev) return;
+        } while (!peak.compareAndSet(prev, value));
+    }
     private final ConcurrentHashMap<String, TokenBucket> bucketsByPkg = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CachedDns> dnsCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Integer, String> ipToDomainCache = new ConcurrentHashMap<>();
@@ -376,7 +421,28 @@ public final class TunProxyEngine {
                     }
                 }
             }
+            // UDP background sessions must die too, not only TCP.
+            for (UdpSession u : new ArrayList<>(udpSessions.values())) {
+                if (u.pkg != null && !u.pkg.isEmpty() && !u.pkg.equals(fg) && !host.isRecentlyForeground(u.pkg)) {
+                    if (store.waBgLiteMode && RuleStore.isWhatsAppPkg(u.pkg)) continue;
+                    RuleStore.AppRule r = store.getRule(u.pkg);
+                    if (r == null || !r.exemptBgLock) closeUdpSession(u);
+                }
+            }
         });
+    }
+
+    /**
+     * Strict background freeze decision. Foreground app keeps its full cap;
+     * background apps are cut. An unattributed connection cannot prove it is
+     * the foreground app, so under the freeze it is cut instead of silently
+     * sharing the foreground app's cap.
+     */
+    public static boolean strictBackgroundBlocks(boolean lockOn, boolean pkgKnown,
+                                                 boolean inBackground, boolean exempt) {
+        if (!lockOn || exempt) return false;
+        if (!pkgKnown) return true;
+        return inBackground;
     }
 
     public void refreshLiveSpeeds() {
@@ -503,7 +569,38 @@ public final class TunProxyEngine {
      *    0   = UNLIMITED
      *   >0   = THROTTLE LIMIT in KB/s
      */
+    private volatile int cachedSmartCapKBps = 0;
+    private volatile long cachedSmartCapAtMs = 0L;
+
+    /** Smart-quota ceiling, refreshed at most every 30s (forecast reads history). */
+    private int smartQuotaCapKBps() {
+        long now = System.currentTimeMillis();
+        if (now - cachedSmartCapAtMs >= 30_000L) {
+            cachedSmartCapKBps = store.getSmartQuotaGradualCapKBps();
+            cachedSmartCapAtMs = now;
+        }
+        return cachedSmartCapKBps;
+    }
+
+    /**
+     * Base policy first, then the smart-quota gradual ceiling as a cap only:
+     * it can tighten (including turning unlimited into a ceiling) but never
+     * raises a stricter limit, never unblocks, and respects the WhatsApp
+     * background exemption, user pause, per-network throttle switches and an
+     * explicit per-SSID unlimited rule.
+     */
     private int resolveEffectiveLimitKBps(String pkg, boolean isNewConnection) {
+        int base = resolveBaseLimitKBps(pkg, isNewConnection);
+        if (base < 0 || store.pausedByUser || isWhatsAppExempt(pkg)) return base;
+        if (host.isOnWifi() && !store.throttleOnWifi) return base;
+        if (!host.isOnWifi() && !store.throttleOnMobile) return base;
+        if (host.isOnWifi() && "unlimited".equals(store.getSsidRule(host.getCurrentWifiSsid()))) return base;
+        int smartCap = smartQuotaCapKBps();
+        if (smartCap <= 0) return base;
+        return base == 0 ? smartCap : Math.min(base, smartCap);
+    }
+
+    private int resolveBaseLimitKBps(String pkg, boolean isNewConnection) {
         RuleStore.AppRule rule = (pkg != null && !pkg.isEmpty()) ? store.getRule(pkg) : null;
 
         // 1) Permanent Cut-Internet (MODE_BLOCK) & Frozen (MODE_FROZEN) ALWAYS block!
@@ -547,6 +644,13 @@ public final class TunProxyEngine {
         // 6) Strict Background Lock — blocks ALL background apps EXCEPT WhatsApp at 180 KB/s (for notifications)
         boolean schedActive = store.isInsideScheduleWindow();
         boolean ssidStrictBg = "strict_bg".equals(ssidOverride);
+        // Freeze on + unattributed connection: cannot prove foreground, cut it
+        // so it never shares the on-screen app's cap.
+        if (strictBackgroundBlocks(store.strictBackgroundLock || ssidStrictBg,
+                pkg != null && !pkg.isEmpty(), inBg, false) && !inBg) {
+            store.incBlockedBg();
+            return -1;
+        }
         if (inBg) {
             // The strict background policy always keeps WhatsApp reachable unless
             // the user explicitly added it to the independent background list.
@@ -613,9 +717,8 @@ public final class TunProxyEngine {
         // 11) Global Device Speed Override (applies immediately to whole device on Wi-Fi & Mobile as enabled!)
         if (store.globalCustomSpeedKBps > 0) {
             int gSpd = Math.max(16, store.globalCustomSpeedKBps);
-            if ((store.force180pSocial || schedActive) && RuleStore.isSocialOrBrowserPkg(pkg)) {
-                return Math.min(gSpd, RuleStore.VIDEO_180P_KBPS);
-            }
+            // Explicit global cap chosen by user wins; 180p lock must not
+            // silently cut a 300 KB/s cap down to 45 KB/s for social apps.
             return gSpd;
         }
 
@@ -632,6 +735,9 @@ public final class TunProxyEngine {
     }
 
     private TokenBucket getMasterGlobalBucket(String pkg) {
+        // Per-app mode (default): each app gets the full cap in its own
+        // bucket; no shared aggregate bucket distributing 300 across apps.
+        if (store.globalSpeedPerApp) return null;
         if (isWhatsAppExempt(pkg)) return null;
         int g = store.globalCustomSpeedKBps;
         if (g <= 0 || store.pausedByUser) return null;
@@ -648,12 +754,19 @@ public final class TunProxyEngine {
         return payloadBytes + 52; // 20B IPv4 + 20B TCP + ~12B TCP options/ACK overhead
     }
 
-    private static int advertisedWindowFor(int effKBps) {
+    // Window must cover bandwidth-delay product or TCP stalls far below cap:
+    // old 8192B at 300 KB/s capped throughput to ~80 KB/s at 100ms RTT.
+    static int advertisedWindowFor(int effKBps) {
         if (effKBps <= 0) return 65535;
-        if (effKBps <= 100) return 2920;
-        if (effKBps <= 250) return 4096;
-        if (effKBps <= 600) return 8192;
-        return 16384;
+        long bdp = (long) effKBps * 1024L * 350L / 1000L; // 350ms of cap
+        return (int) Math.max(16384L, Math.min(262144L, bdp));
+    }
+
+    /** Fastest single app's current rate, for the per-app floating meter. */
+    public long topAppBytesPerSec() {
+        long top = 0;
+        for (TokenBucket b : bucketsByPkg.values()) top = Math.max(top, b.getCurrentBytesPerSec());
+        return top;
     }
 
     private TokenBucket getBucketFor(String pkg, int effectiveKBps) {
@@ -890,6 +1003,7 @@ public final class TunProxyEngine {
             ns.clientWindowScale = TcpReliability.parseWindowScale(synOptions);
             ns.clientSackPermitted = TcpReliability.hasSackPermitted(synOptions);
             tcpSessions.put(key, ns);
+            recordPeak(peakTcpSessions, tcpSessions.size());
             postToSelector(() -> openTcpRemote(ns));
             return;
         }
@@ -1130,6 +1244,22 @@ public final class TunProxyEngine {
         String pkg = host.resolvePackageForConnection(PacketUtil.PROTO_UDP, srcIp, srcPort, dstIp, dstPort);
 
         if (isDns) {
+            // K1: a blocked app gets no DNS at all — no cache answer, no DoH
+            // resolution, no forwarded query. Policy is checked before every
+            // DNS path, exactly like the TCP SYN path.
+            String dnsPkg = (pkg != null) ? pkg : "";
+            if (resolveEffectiveLimitKBps(dnsPkg, true) < 0) {
+                if (store.liveFirewallLogEnabled) {
+                    store.recordConnectionEvent(dnsPkg,
+                            PacketUtil.parseDnsQueryDomain(pkt, dataOff, dataLen),
+                            53, "DNS", "BLOCKED", -1);
+                }
+                byte[] nx = PacketUtil.buildDnsNxDomainResponse(pkt, dataOff, dataLen);
+                if (nx != null) {
+                    writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort, nx, 0, nx.length));
+                }
+                return;
+            }
             // AAAA queries are forwarded to the configured IPv4 DNS resolver.
             // Returned IPv6 destinations use Android's native route because the
             // VPN intentionally does not claim an IPv6 default route.
@@ -1165,7 +1295,29 @@ public final class TunProxyEngine {
                 System.arraycopy(pkt, dataOff, queryCopy, 0, dataLen);
                 final String qDom = domain;
                 final String effPkg = (pkg != null && !pkg.isEmpty()) ? pkg : "";
-                dohExec.execute(() -> resolveOverDohWithFallback(srcIp, srcPort, dstIp, dstPort, effPkg, qDom, queryCopy));
+                dohSubmitted.incrementAndGet();
+                recordPeak(dohPeakQueue, dohExec.getQueue().size());
+                try {
+                    dohExec.execute(() -> {
+                        long dohStartMs = System.currentTimeMillis();
+                        try {
+                            resolveOverDohWithFallback(srcIp, srcPort, dstIp, dstPort, effPkg, qDom, queryCopy);
+                        } finally {
+                            dohLatencyTotalMs.addAndGet(System.currentTimeMillis() - dohStartMs);
+                            dohLatencySamples.incrementAndGet();
+                        }
+                    });
+                } catch (RejectedExecutionException saturated) {
+                    // Bounded queue full: fail closed with SERVFAIL, never
+                    // downgrade to cleartext and never queue without limit.
+                    dohRejected.incrementAndGet();
+                    DiagLog.log(vpn, "DOH_SATURATED", capacityMetricsSnapshot());
+                    byte[] servfail = buildDnsServFailResponse(queryCopy);
+                    if (servfail != null) {
+                        writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort,
+                                servfail, 0, servfail.length));
+                    }
+                }
                 return;
             }
         }
@@ -1344,6 +1496,9 @@ public final class TunProxyEngine {
 
                 if (now - lastCleanupMs > 15_000L) {
                     lastCleanupMs = now;
+                    recordPeak(peakTcpSessions, tcpSessions.size());
+                    recordPeak(peakUdpSessions, udpSessions.size());
+                    DiagLog.log(vpn, "CAPACITY_METRICS", capacityMetricsSnapshot());
                     cleanupIdleSessions(now);
                 }
             } catch (Exception t) {
@@ -1659,6 +1814,7 @@ public final class TunProxyEngine {
                 us.channel = ch;
                 us.selKey = ch.register(selector, SelectionKey.OP_READ, us);
                 udpSessions.put(key, us);
+                recordPeak(peakUdpSessions, udpSessions.size());
             } else if (isDns) {
                 us.dnsDomain = dnsDomain;
                 us.dnsCacheKey = PacketUtil.dnsQuestionCacheKey(payload, 0, payload.length);
@@ -1836,7 +1992,11 @@ public final class TunProxyEngine {
         for (TcpSession s : tcpSessions.values()) {
             if (oldest == null || s.lastActivityMs < oldest.lastActivityMs) oldest = s;
         }
-        if (oldest != null) closeTcpSession(oldest, false);
+        if (oldest != null) {
+            tcpSessionEvictions.incrementAndGet();
+            DiagLog.log(vpn, "TCP_SESSION_EVICTED", capacityMetricsSnapshot());
+            closeTcpSession(oldest, false);
+        }
     }
 
     private void evictOldestUdp() {
@@ -1844,7 +2004,11 @@ public final class TunProxyEngine {
         for (UdpSession u : udpSessions.values()) {
             if (oldest == null || u.lastActivityMs < oldest.lastActivityMs) oldest = u;
         }
-        if (oldest != null) closeUdpSession(oldest);
+        if (oldest != null) {
+            udpSessionEvictions.incrementAndGet();
+            DiagLog.log(vpn, "UDP_SESSION_EVICTED", capacityMetricsSnapshot());
+            closeUdpSession(oldest);
+        }
     }
 
     private void cleanupIdleSessions(long now) {

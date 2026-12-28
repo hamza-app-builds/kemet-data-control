@@ -1219,10 +1219,8 @@ public final class TunProxyEngine {
             if (s.closed || !s.handshakeComplete) continue;
             TcpReliability.Sender.Transmission retry = s.downloadSender.pollExpired(nowMs);
             if (retry == null) continue;
-            if (LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0
-                    && retry.sequence == LIVE_TEST_DROPPED_TCP_SEQUENCE.get()) {
-                LIVE_TEST_RTO_RETRANSMITS.incrementAndGet();
-            }
+            boolean isInjectedLossRetry = LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0
+                    && retry.sequence == LIVE_TEST_DROPPED_TCP_SEQUENCE.get();
             int eff = accountTcpRetransmission(s, retry.payload.length);
             if (eff < 0 || s.closed) continue;
             int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);
@@ -1231,6 +1229,7 @@ public final class TunProxyEngine {
                     retry.sequence, s.clientNextSeq, PacketUtil.TCP_PSH | PacketUtil.TCP_ACK,
                     advWin, retry.payload, 0, retry.payload.length);
             writeTun(packet);
+            if (isInjectedLossRetry) LIVE_TEST_RTO_RETRANSMITS.incrementAndGet();
             DiagLog.log(vpn, "TCP_RETRANSMIT", "flow=" + s.key
                     + " bytes=" + retry.payload.length + " attempt=" + retry.retransmissions);
         }

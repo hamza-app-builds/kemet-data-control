@@ -693,18 +693,12 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             b.setMtu(1500);
             b.addAddress("10.111.222.1", 32);
             b.addRoute("0.0.0.0", 0);
-            // Keep IPv6 routed into the VPN until a full IPv6 engine exists.
-            // Removing this route would silently bypass filtering/throttling on IPv6.
-            // Current engine is IPv4-only, so IPv6 traffic is intentionally fail-closed.
-            try {
-                b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 128);
-                b.addRoute("::", 0);
-            } catch (Exception ipv6RouteError) {
-                // Do not establish a partial VPN that could leak IPv6 outside the
-                // IPv4-only engine. Failing startup is safer than silent bypass.
-                throw new IllegalStateException(
-                        "IPv6 fail-closed route could not be installed", ipv6RouteError);
-            }
+            // The packet engine currently implements IPv4 only. Do not install an
+            // IPv6 default route: Android will keep native IPv6 on the physical
+            // network instead of black-holing it in an engine that cannot parse it.
+            // This preserves connectivity but explicitly means IPv6 is not subject
+            // to this app's per-app throttling, firewall, or traffic accounting.
+            DiagLog.log(this, "IPV6_BYPASS", "IPv6 remains on the system network; IPv4-only VPN policy does not cover IPv6.");
 
             String[] dns = store.getDnsServers();
             b.addDnsServer(dns[0]);

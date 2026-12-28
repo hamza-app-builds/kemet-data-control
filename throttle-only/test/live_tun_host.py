@@ -23,7 +23,11 @@ def read_exact(conn, size):
 
 
 def tcp_worker(conn):
+    peer = None
+    request = b""
     try:
+        peer = conn.getpeername()
+        print(f"HOST_TCP_ACCEPT peer={peer}", flush=True)
         # One known-good host port carries two distinct acceptance protocols.
         # BULK starts the large response immediately; FIN waits for client EOF.
         conn.settimeout(90)
@@ -32,11 +36,18 @@ def tcp_worker(conn):
         if first == b"B":
             request = first + (read_exact(conn, len(TCP_REQUEST) - 1) or b"")
             if request != TCP_REQUEST:
+                print(f"HOST_TCP_BAD_BULK_REQUEST peer={peer} request={request!r}", flush=True)
                 return
+            print(f"HOST_TCP_BULK_REQUEST peer={peer} bytes={len(PAYLOAD)}", flush=True)
+            sent = 0
             for offset in range(0, len(PAYLOAD), 1024):
-                conn.sendall(PAYLOAD[offset:offset + 1024])
+                chunk = PAYLOAD[offset:offset + 1024]
+                conn.sendall(chunk)
+                sent += len(chunk)
                 time.sleep(0.001)
+            print(f"HOST_TCP_BULK_SENT peer={peer} bytes={sent}", flush=True)
             conn.shutdown(socket.SHUT_WR)
+            print(f"HOST_TCP_BULK_FIN peer={peer}", flush=True)
         elif first == b"F":
             request = first + (read_exact(conn, len(FIN_REQUEST) - 1) or b"")
             if request != FIN_REQUEST:
@@ -45,9 +56,10 @@ def tcp_worker(conn):
                 pass
             conn.sendall(FIN_RESPONSE)
             conn.shutdown(socket.SHUT_WR)
-    except OSError:
-        pass
+    except OSError as error:
+        print(f"HOST_TCP_ERROR peer={peer} request={request!r} type={type(error).__name__} message={error}", flush=True)
     finally:
+        print(f"HOST_TCP_CLOSE peer={peer}", flush=True)
         conn.close()
 
 
@@ -57,7 +69,8 @@ def tcp_server():
     server.bind(("0.0.0.0", TCP_PORT))
     server.listen(16)
     while True:
-        conn, _ = server.accept()
+        conn, peer = server.accept()
+        print(f"HOST_TCP_ACCEPTED peer={peer}", flush=True)
         threading.Thread(target=tcp_worker, args=(conn,), daemon=True).start()
 
 

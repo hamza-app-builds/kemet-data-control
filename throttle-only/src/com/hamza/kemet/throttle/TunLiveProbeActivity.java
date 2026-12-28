@@ -186,6 +186,7 @@ public final class TunLiveProbeActivity extends Activity {
             generation = DataThrottleVpnService.vpnStartGeneration;
             assertActiveVpnIpv6DefaultRoute();
             try (Socket socket = new Socket()) {
+                bindProbeSocketToVpn(socket);
                 socket.connect(new InetSocketAddress("10.0.2.2", TCP_SOAK_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
                 socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
                 InputStream in = socket.getInputStream();
@@ -317,6 +318,7 @@ public final class TunLiveProbeActivity extends Activity {
             // Binding to the VPN Network's SocketFactory can fail before an IPv6 SYN is
             // queued on emulator images whose physical underlay has no global IPv6 route.
             socket = new Socket();
+            bindProbeSocketToVpn(socket);
             try {
                 socket.connect(new InetSocketAddress(
                         InetAddress.getByName("2606:4700:4700::1111"), 443), 5_000);
@@ -353,6 +355,7 @@ public final class TunLiveProbeActivity extends Activity {
         try {
             // Use the app's default VPN route; ULA must be observed and dropped in TUN.
             socket = new Socket();
+            bindProbeSocketToVpn(socket);
             try {
                 socket.connect(new InetSocketAddress(
                         InetAddress.getByName("fd42:6d61:6862:6173::2"), 443), 3_000);
@@ -380,6 +383,7 @@ public final class TunLiveProbeActivity extends Activity {
         TunProxyEngine.armLiveTestIpv6CaptureProbe();
         DatagramSocket socket = new DatagramSocket();
         try {
+            bindProbeSocketToVpn(socket);
             byte[] payload = "3araby-ipv6-udp".getBytes(StandardCharsets.US_ASCII);
             DatagramPacket datagram = new DatagramPacket(payload, payload.length,
                     InetAddress.getByName("2606:4700:4700::1111"), 53);
@@ -408,6 +412,7 @@ public final class TunLiveProbeActivity extends Activity {
         TunProxyEngine.armLiveTestIpv6CaptureProbe();
         DatagramSocket socket = new DatagramSocket();
         try {
+            bindProbeSocketToVpn(socket);
             byte[] payload = "blocked-ula".getBytes(StandardCharsets.US_ASCII);
             DatagramPacket datagram = new DatagramPacket(payload, payload.length,
                     InetAddress.getByName("fd42:6d61:6862:6173::2"), 53);
@@ -485,6 +490,18 @@ public final class TunLiveProbeActivity extends Activity {
                 + last + " allNetworks=" + networks);
     }
 
+    private void bindProbeSocketToVpn(Socket socket) throws Exception {
+        android.net.Network vpnNetwork = requireActiveVpnNetwork();
+        vpnNetwork.bindSocket(socket);
+        Log.i(TAG, "PROBE_SOCKET_BOUND_TO_VPN=PASS transport=TCP network=" + vpnNetwork);
+    }
+
+    private void bindProbeSocketToVpn(DatagramSocket socket) throws Exception {
+        android.net.Network vpnNetwork = requireActiveVpnNetwork();
+        vpnNetwork.bindSocket(socket);
+        Log.i(TAG, "PROBE_SOCKET_BOUND_TO_VPN=PASS transport=UDP network=" + vpnNetwork);
+    }
+
     private void unbindProbeProcessFromVpn() {
         try {
             android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
@@ -536,6 +553,7 @@ public final class TunLiveProbeActivity extends Activity {
             long startedNs = System.nanoTime();
             int total = 0;
             try (Socket socket = new Socket()) {
+                bindProbeSocketToVpn(socket);
                 socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
                 socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
                 int ownerUid = cm.getConnectionOwnerUid(android.system.OsConstants.IPPROTO_TCP,
@@ -589,6 +607,7 @@ public final class TunLiveProbeActivity extends Activity {
     private int probeTcp() throws Exception {
         assertActiveVpnIpv6DefaultRoute();
         Socket socket = new Socket();
+        bindProbeSocketToVpn(socket);
         socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
         socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
         try {
@@ -620,6 +639,7 @@ public final class TunLiveProbeActivity extends Activity {
         assertActiveVpnIpv6DefaultRoute();
         Socket socket = new Socket();
         try {
+            bindProbeSocketToVpn(socket);
             socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
             socket.setSoTimeout(25_000);
             byte[] request = "FIN".getBytes(StandardCharsets.US_ASCII);
@@ -649,6 +669,7 @@ public final class TunLiveProbeActivity extends Activity {
         byte[] payload = "live-tun-udp-echo".getBytes(StandardCharsets.US_ASCII);
         InetAddress host = InetAddress.getByName("10.0.2.2");
         try (DatagramSocket socket = new DatagramSocket()) {
+            bindProbeSocketToVpn(socket);
             socket.setSoTimeout(LIVE_UDP_READ_TIMEOUT_MS);
             socket.send(new DatagramPacket(payload, payload.length, host, UDP_PORT));
             byte[] response = new byte[128];

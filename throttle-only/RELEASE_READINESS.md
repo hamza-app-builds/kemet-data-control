@@ -111,3 +111,8 @@ The endurance probe now records client PING/PONG milestones, TUN upload writes a
 ## Probe process-to-VPN binding
 
 Route-table presence alone does not prove that the Android test process selects the VPN as its default network. Before each live socket probe, the test now binds the process to the active VPN `Network` and verifies `getBoundNetworkForProcess()` returns that exact network. VPN-engine upstream sockets remain protected by `VpnService.protect()`. The process binding is explicitly cleared when the test stops the VPN. This makes the live TUN acceptance prove the app socket path rather than only the route table.
+
+
+## Run #461 failure evidence and per-socket VPN binding
+
+Run #461 on `b8ce01d` failed during the 256 KiB live TCP transfer after 146,432 bytes. The engine reported 68 TUN writes and 68 IPv4/TCP packets but zero matching payload candidates and zero upstream remote-read events; the injected drop and retransmission were therefore not exercised. The next probe revision binds each individual TCP/UDP test socket to the discovered active VPN `Network` before connect/send, in addition to the process-level binding, and logs that binding. The host fixture now logs TCP accept, request, bytes sent, FIN, and errors so a rerun distinguishes direct-underlay delivery from TUN forwarding. No payload size, timeout, loss, retransmission, IPv6, or recovery assertion is reduced.

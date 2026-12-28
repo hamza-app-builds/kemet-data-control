@@ -426,6 +426,7 @@ echo "PERSISTENT SACK RECOVERY REGRESSION CHECKS PASSED"
 
 grep -Fq 'LIVE_TEST_RTO_RETRANSMITS.incrementAndGet()' "$SRC/TunProxyEngine.java"
 grep -Fq 'retry.sequence == LIVE_TEST_DROPPED_TCP_SEQUENCE.get()' "$SRC/TunProxyEngine.java"
+grep -Fq 'LIVE_TEST_DROPPED_TCP_SEQUENCE.set' "$SRC/TunProxyEngine.java"
 grep -Fq 'getLiveTestRtoRetransmitCount()' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'No live TCP retransmission (fast or RTO) after injected loss' "$SRC/TunLiveProbeActivity.java"
 echo "LIVE TCP FAST/RTO LOSS RECOVERY ASSERTIONS PASSED"

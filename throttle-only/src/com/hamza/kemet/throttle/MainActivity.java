@@ -391,7 +391,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             warn.addView(wt, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
             Button wb = UiKit.solidBtn(this, pal, "تفعيل", pal.amber, 0xFFFFFFFF);
             wb.setOnClickListener(v -> {
-                try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); } catch (Throwable ignored) {}
+                try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); } catch (Exception ignored) {}
             });
             warn.addView(wb);
             LinearLayout.LayoutParams wLp = new LinearLayout.LayoutParams(
@@ -1150,7 +1150,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                             Toast.makeText(this, "تم إيقاف عمليات الخلفية لـ «" + name + "» — يمكنك تأكيد الإيقاف الإجباري من النظام", Toast.LENGTH_SHORT).show();
                             try {
                                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg)));
-                            } catch (Throwable ignored) {}
+                            } catch (Exception ignored) {}
                         });
                     });
                 })
@@ -1162,7 +1162,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         try {
             ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
             if (am != null) am.killBackgroundProcesses(pkg);
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     private void showAppGearDialog(AppEntry item) {
@@ -1317,7 +1317,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             root.addView(warning);
             Button grant = UiKit.outlineBtn(this, pal, "تفعيل إذن بيانات الاستخدام", pal.surface2, pal.amber, pal.text);
             grant.setOnClickListener(v -> {
-                try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); } catch (Throwable ignored) {}
+                try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); } catch (Exception ignored) {}
             });
             root.addView(grant);
         }
@@ -1917,7 +1917,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             }
             launchVpnService(DataThrottleVpnService.ACTION_START, null);
             uiHandler.postDelayed(this::updateLiveHeaderAndHome, 350L);
-        } catch (Throwable t) {
+        } catch (Exception t) {
             Toast.makeText(this, "تعذّر طلب إذن VPN: " + t.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
@@ -1935,7 +1935,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             } else {
                 startService(i);
             }
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(this, "UI_SVC_ERR", action + ": " + t.getMessage());
         }
     }
@@ -1983,7 +1983,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                         if (pkg.equals(target.getTag())) target.setImageDrawable(d);
                     });
                 }
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
         });
     }
 
@@ -2081,7 +2081,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             try {
                 startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:" + getPackageName())));
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
         }
     }
 

@@ -7,7 +7,7 @@ wait_for_adb_online() {
     local state boot
     state="$(adb get-state 2>/dev/null || true)"
     if [ "$state" = "device" ]; then
-      boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+      boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
       if [ "$boot" = "1" ]; then return 0; fi
     fi
     sleep 2

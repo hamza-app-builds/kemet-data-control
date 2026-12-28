@@ -6,6 +6,8 @@ import com.hamza.kemet.throttle.PacketUtil;
 import com.hamza.kemet.throttle.PinHasher;
 import com.hamza.kemet.throttle.TokenBucket;
 import com.hamza.kemet.throttle.RuleStore;
+import com.hamza.kemet.throttle.SettingsTabBuilder;
+import io.nayuki.qrcodegen.QrCode;
 import com.hamza.kemet.throttle.TcpReliability;
 import java.util.Collections;
 import java.util.HashMap;
@@ -95,6 +97,17 @@ public final class ThrottleSelfTest {
         check(HotspotProxyServer.formatConnectedDeviceLabel("192.168.43.3", -1L)
                         .equals("192.168.43.3 — 0 B"),
                 "Hotspot device manager clamps negative session counters to zero");
+
+        String wifiQrPayload = SettingsTabBuilder.buildWifiQrPayload("Home;Guest", "pa:ss,word");
+        check(wifiQrPayload.contains("S:Home\\;Guest") && wifiQrPayload.contains("P:pa\\:ss\\,word"),
+                "Hotspot QR payload escapes reserved Wi-Fi credential characters");
+        QrCode hotspotQr = QrCode.encodeText(wifiQrPayload, QrCode.Ecc.MEDIUM);
+        check(hotspotQr.size >= 21 && hotspotQr.getModule(0, 0),
+                "Offline QR encoder creates a standards-sized matrix with a finder pattern");
+        boolean rejectedEmptyQrCredential = false;
+        try { SettingsTabBuilder.buildWifiQrPayload("", "password"); }
+        catch (IllegalArgumentException expected) { rejectedEmptyQrCredential = true; }
+        check(rejectedEmptyQrCredential, "Hotspot QR payload rejects missing SSID");
 
         // 1) TokenBucket accuracy across agreed presets (16K, 32K, 45K, 180K WA, 200K Hotspot, 4M)
         TokenBucket wa = new TokenBucket(180);

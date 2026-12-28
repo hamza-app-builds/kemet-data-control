@@ -17,6 +17,8 @@ import java.net.InetSocketAddress;
 import java.net.NetworkInterface;
 import java.net.ServerSocket;
 import java.net.Socket;
+import javax.net.ssl.SSLServerSocket;
+import javax.net.ssl.SSLSocket;
 import java.net.URL;
 import java.security.MessageDigest;
 import java.nio.charset.StandardCharsets;
@@ -44,6 +46,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 public final class HotspotProxyServer {
     public static final int PROXY_PORT = 8899;
+    public static final int PROXY_TLS_PORT = 8890;
     private static final int MAX_CLIENTS = 8;
     private static final int MAX_QUEUED_CLIENTS = 8;
     private static final int MAX_HTTP_HEADER_BYTES = 16 * 1024;
@@ -85,7 +88,9 @@ public final class HotspotProxyServer {
     }
 
     private ServerSocket serverSocket;
+    private SSLServerSocket tlsServerSocket;
     private Thread acceptThread;
+    private Thread tlsAcceptThread;
     private WifiManager.LocalOnlyHotspotReservation hotspotReservation;
 
     public interface LocalHotspotCallback {
@@ -118,6 +123,20 @@ public final class HotspotProxyServer {
             refreshCap();
             acceptThread = new Thread(this::acceptLoop, "3arabyHotspotProxy");
             acceptThread.start();
+            try {
+                tlsServerSocket = ProxyTlsIdentity.createServerSocket(ctx, hotspotAddress, PROXY_TLS_PORT);
+                tlsAcceptThread = new Thread(this::acceptTlsLoop, "3arabyHotspotProxyTLS");
+                tlsAcceptThread.start();
+                DiagLog.log(ctx, "HOTSPOT_PROXY_TLS", "Pinned TLS proxy available on "
+                        + hotspotAddress.getHostAddress() + ":" + PROXY_TLS_PORT
+                        + " SHA256=" + ProxyTlsIdentity.fingerprint(ctx));
+            } catch (Exception tlsError) {
+                try { if (tlsServerSocket != null) tlsServerSocket.close(); } catch (Exception ignored) {}
+                tlsServerSocket = null;
+                DiagLog.log(ctx, "HOTSPOT_PROXY_TLS_ERR",
+                        "TLS listener unavailable; legacy cleartext listener remains on port "
+                                + PROXY_PORT + ": " + tlsError.getClass().getSimpleName());
+            }
             DiagLog.log(ctx, "HOTSPOT_PROXY", "Started authenticated HTTP/SOCKS5 proxy on "
                     + hotspotAddress.getHostAddress() + ":" + PROXY_PORT
                     + " cap=" + store.hotspotCapKBps + " KB/s");
@@ -125,7 +144,9 @@ public final class HotspotProxyServer {
         } catch (Exception t) {
             isRunning = false;
             try { if (serverSocket != null) serverSocket.close(); } catch (Exception ignored) {}
+            try { if (tlsServerSocket != null) tlsServerSocket.close(); } catch (Exception ignored) {}
             serverSocket = null;
+            tlsServerSocket = null;
             DiagLog.log(ctx, "HOTSPOT_PROXY_ERR", "Bind failed on hotspot interface: " + t.getMessage());
             return false;
         }
@@ -134,7 +155,9 @@ public final class HotspotProxyServer {
     public synchronized void stop() {
         isRunning = false;
         try { if (serverSocket != null) serverSocket.close(); } catch (Exception ignored) {}
+        try { if (tlsServerSocket != null) tlsServerSocket.close(); } catch (Exception ignored) {}
         serverSocket = null;
+        tlsServerSocket = null;
         for (Socket s : openSockets) {
             try { s.close(); } catch (Exception ignored) {}
         }
@@ -158,6 +181,13 @@ public final class HotspotProxyServer {
         } else {
             sharedBucket.setLimitKBps(cap, true);
         }
+    }
+
+    public boolean isTlsRunning() { return isRunning && tlsServerSocket != null && !tlsServerSocket.isClosed(); }
+
+    public String getTlsFingerprint() {
+        try { return ProxyTlsIdentity.fingerprint(ctx); }
+        catch (Exception e) { return ""; }
     }
 
     public long getLiveKBps() {
@@ -233,9 +263,17 @@ public final class HotspotProxyServer {
     }
 
     private void acceptLoop() {
-        while (isRunning) {
+        acceptClients(serverSocket, "HOTSPOT_ACCEPT_ERR");
+    }
+
+    private void acceptTlsLoop() {
+        acceptClients(tlsServerSocket, "HOTSPOT_TLS_ACCEPT_ERR");
+    }
+
+    private void acceptClients(ServerSocket listener, String errorTag) {
+        while (isRunning && listener != null && !listener.isClosed()) {
             try {
-                Socket client = serverSocket.accept();
+                Socket client = listener.accept();
                 if (!isRunning) {
                     try { client.close(); } catch (Exception ignored) {}
                     break;
@@ -262,16 +300,17 @@ public final class HotspotProxyServer {
                     try { client.close(); } catch (Exception ignored) {}
                 }
             } catch (IOException e) {
-                if (!isRunning) break;
-                DiagLog.log(ctx, "HOTSPOT_ACCEPT_ERR", e.getClass().getSimpleName() + ": " + e.getMessage());
+                if (!isRunning || listener.isClosed()) break;
+                DiagLog.log(ctx, errorTag, e.getClass().getSimpleName() + ": " + e.getMessage());
             } catch (Exception t) {
-                DiagLog.log(ctx, "HOTSPOT_ACCEPT_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
+                DiagLog.log(ctx, errorTag, t.getClass().getSimpleName() + ": " + t.getMessage());
             }
         }
     }
 
     private void handleClient(Socket client, String clientIp) {
         try {
+            if (client instanceof SSLSocket) ((SSLSocket) client).startHandshake();
             int cap = effectiveHotspotCapKBps();
             if (cap < 0) {
                 sendHttpError(client.getOutputStream(), "403 Forbidden", "Hotspot quota exceeded");

@@ -33,6 +33,7 @@ public final class TunLiveProbeActivity extends Activity {
     private void runLiveProbe() {
         String result;
         try {
+            testProxyTlsPinning();
             if (VpnService.prepare(this) != null) {
                 throw new IllegalStateException("VPN consent not granted by emulator app-op setup");
             }
@@ -79,6 +80,75 @@ public final class TunLiveProbeActivity extends Activity {
         writeResult(result);
         Log.i(TAG, result);
         runOnUiThread(this::finish);
+    }
+
+    private void testProxyTlsPinning() throws Exception {
+        javax.net.ssl.SSLServerSocket server = ProxyTlsIdentity.createServerSocket(
+                this, InetAddress.getLoopbackAddress(), 0);
+        String pin = ProxyTlsIdentity.fingerprint(this);
+        java.util.concurrent.atomic.AtomicReference<Throwable> serverFailure =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        Thread accept = new Thread(() -> {
+            try (javax.net.ssl.SSLSocket socket =
+                         (javax.net.ssl.SSLSocket) server.accept()) {
+                socket.setSoTimeout(5000);
+                socket.startHandshake();
+                byte[] request = new byte[4];
+                int read = socket.getInputStream().read(request);
+                if (read != 4 || !"ping".equals(new String(request, StandardCharsets.US_ASCII))) {
+                    throw new IllegalStateException("TLS client request mismatch");
+                }
+                socket.getOutputStream().write("pong".getBytes(StandardCharsets.US_ASCII));
+                socket.getOutputStream().flush();
+            } catch (Throwable error) {
+                serverFailure.set(error);
+            }
+        }, "PinnedTlsAccept");
+        accept.start();
+        try (javax.net.ssl.SSLSocket client =
+                     ProxyTlsIdentity.connectPinned("127.0.0.1", server.getLocalPort(), pin)) {
+            client.getOutputStream().write("ping".getBytes(StandardCharsets.US_ASCII));
+            client.getOutputStream().flush();
+            byte[] response = new byte[4];
+            int read = client.getInputStream().read(response);
+            if (read != 4 || !"pong".equals(new String(response, StandardCharsets.US_ASCII))) {
+                throw new IllegalStateException("TLS pinned client did not receive expected response");
+            }
+        }
+        accept.join(5000L);
+        if (accept.isAlive()) throw new IllegalStateException("TLS acceptance test timed out");
+        if (serverFailure.get() != null) throw new IllegalStateException("TLS server test failed", serverFailure.get());
+
+        java.util.concurrent.atomic.AtomicReference<Throwable> rejectServerFailure =
+                new java.util.concurrent.atomic.AtomicReference<>();
+        Thread rejectAccept = new Thread(() -> {
+            try (javax.net.ssl.SSLSocket socket =
+                         (javax.net.ssl.SSLSocket) server.accept()) {
+                socket.setSoTimeout(5000);
+                socket.startHandshake();
+                rejectServerFailure.set(new IllegalStateException("Mismatched TLS pin was accepted"));
+            } catch (javax.net.ssl.SSLException expected) {
+                // The client rejects the server certificate before proxy credentials can be sent.
+            } catch (Throwable error) {
+                rejectServerFailure.set(error);
+            }
+        }, "PinnedTlsReject");
+        rejectAccept.start();
+        boolean rejected = false;
+        String wrongPin = "0000000000000000000000000000000000000000000000000000000000000000";
+        try {
+            javax.net.ssl.SSLSocket unexpected =
+                    ProxyTlsIdentity.connectPinned("127.0.0.1", server.getLocalPort(), wrongPin);
+            unexpected.close();
+        } catch (javax.net.ssl.SSLException expected) {
+            rejected = true;
+        }
+        rejectAccept.join(5000L);
+        server.close();
+        if (!rejected) throw new IllegalStateException("TLS client accepted a mismatched certificate pin");
+        if (rejectAccept.isAlive()) throw new IllegalStateException("TLS rejection test timed out");
+        if (rejectServerFailure.get() != null) throw new IllegalStateException("TLS rejection server test failed", rejectServerFailure.get());
+        Log.i(TAG, "TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN");
     }
 
     private int probeTcp() throws Exception {

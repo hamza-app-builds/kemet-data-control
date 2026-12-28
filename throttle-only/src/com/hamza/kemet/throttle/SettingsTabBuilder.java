@@ -532,9 +532,14 @@ public final class SettingsTabBuilder {
         tvProxyInfo.setPadding(0, ThemePalette.dp(act, 4), 0, ThemePalette.dp(act, 6));
         card.addView(tvProxyInfo);
 
+        String tlsFingerprint = ProxyTlsIdentity.fingerprint(act);
         TextView tvProxyAuth = UiKit.mutedText(act, pal,
-                "🔐 تسجيل الدخول مطلوب للبروكسي\nاسم المستخدم: mahbas\nكلمة المرور: " + store.getHotspotProxyToken()
-                + "\nأدخل البيانات دي في إعدادات البروكسي بالجهاز المتصل.\nتنبيه: بيانات الدخول لا تُشفّر أثناء انتقالها عبر الشبكة؛ استخدم شبكة موثوقة فقط.");
+                "🔐 اتصال البروكسي المشفر متاح على المنفذ " + HotspotProxyServer.PROXY_TLS_PORT
+                + "\\nالبصمة SHA-256: " + tlsFingerprint
+                + "\\nاستخدم عميلًا يدعم TLS مع تثبيت هذه البصمة؛ إعداد بروكسي Wi-Fi القياسي لا يضيف TLS وحده."
+                + "\\nالمنفذ القديم " + HotspotProxyServer.PROXY_PORT
+                + " غير مشفر ولا ترسل إليه كلمة المرور عبر شبكة غير موثوقة."
+                + "\\nاسم المستخدم: mahbas\\nكلمة المرور: " + store.getHotspotProxyToken());
         tvProxyAuth.setTextColor(pal.text);
         tvProxyAuth.setTextIsSelectable(true);
         tvProxyAuth.setPadding(0, ThemePalette.dp(act, 4), 0, ThemePalette.dp(act, 8));

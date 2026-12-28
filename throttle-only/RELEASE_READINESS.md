@@ -85,3 +85,8 @@ Run #448 showed two concurrent live probe activity instances arming the same los
 ## TCP bulk-loss and FIN acceptance separation
 
 The bulk TCP loss/retransmission endpoint now begins its 256 KiB response after receiving the exact probe request, rather than waiting for client EOF. A separate live TCP FIN endpoint (`18891`) waits for the client's FIN before returning `FIN_OK`; the Android probe requires the acknowledgement and server EOF. This keeps the bulk loss test deterministic without removing or bypassing half-close coverage.
+
+
+## Live probe socket routing
+
+The emulator's live probe now verifies the active VPN IPv4/IPv6 default routes and then uses the app's process-default TCP/UDP sockets. This matches the actual user traffic path when the app is explicitly included in the VPN allowlist, and avoids binding probe sockets to a cached `Network` socket factory. The active TUN packet counters and retransmission assertions remain the acceptance criteria.

@@ -183,8 +183,8 @@ public final class TunLiveProbeActivity extends Activity {
                 throw new IllegalStateException("VPN TUN did not become ready for stability soak");
             }
             generation = DataThrottleVpnService.vpnStartGeneration;
-            android.net.Network vpnNetwork = requireActiveVpnNetwork();
-            try (Socket socket = vpnNetwork.getSocketFactory().createSocket()) {
+            assertActiveVpnIpv6DefaultRoute();
+            try (Socket socket = new Socket()) {
                 socket.connect(new InetSocketAddress("10.0.2.2", TCP_SOAK_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
                 socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
                 InputStream in = socket.getInputStream();
@@ -560,8 +560,8 @@ public final class TunLiveProbeActivity extends Activity {
     }
 
     private int probeTcp() throws Exception {
-        android.net.Network vpnNetwork = requireActiveVpnNetwork();
-        Socket socket = vpnNetwork.getSocketFactory().createSocket();
+        assertActiveVpnIpv6DefaultRoute();
+        Socket socket = new Socket();
         socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
         socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
         try {
@@ -590,8 +590,8 @@ public final class TunLiveProbeActivity extends Activity {
 
     /** Verifies the remote TCP peer observes the client's FIN before replying. */
     private void probeTcpFinClose() throws Exception {
-        android.net.Network vpnNetwork = requireActiveVpnNetwork();
-        Socket socket = vpnNetwork.getSocketFactory().createSocket();
+        assertActiveVpnIpv6DefaultRoute();
+        Socket socket = new Socket();
         try {
             socket.connect(new InetSocketAddress("10.0.2.2", TCP_FIN_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
             socket.setSoTimeout(25_000);
@@ -618,11 +618,10 @@ public final class TunLiveProbeActivity extends Activity {
     }
 
     private int probeUdp() throws Exception {
-        android.net.Network vpnNetwork = requireActiveVpnNetwork();
+        assertActiveVpnIpv6DefaultRoute();
         byte[] payload = "live-tun-udp-echo".getBytes(StandardCharsets.US_ASCII);
         InetAddress host = InetAddress.getByName("10.0.2.2");
         try (DatagramSocket socket = new DatagramSocket()) {
-            vpnNetwork.bindSocket(socket);
             socket.setSoTimeout(LIVE_UDP_READ_TIMEOUT_MS);
             socket.send(new DatagramPacket(payload, payload.length, host, UDP_PORT));
             byte[] response = new byte[128];

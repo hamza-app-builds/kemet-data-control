@@ -264,9 +264,18 @@ public final class TunLiveProbeActivity extends Activity {
         TunProxyEngine.armLiveTestIpv6CaptureProbe();
         Socket socket = new Socket();
         try {
-            try {
-                socket.connect(new InetSocketAddress(
-                        InetAddress.getByName("2606:4700:4700::1111"), 443), 2500);
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    getSystemService(CONNECTIVITY_SERVICE);
+            android.net.Network vpnNetwork = cm != null ? cm.getActiveNetwork() : null;
+            if (vpnNetwork == null) {
+                throw new IllegalStateException("Active VPN network disappeared before IPv6 socket bind");
+            }
+            // Bind explicitly to the app-visible VPN Network. Some emulator images retain
+            // an IPv4-only physical default and otherwise fail the IPv6 connect before
+            // emitting a SYN, even though the VPN LinkProperties already advertise ::/0.
+            vpnNetwork.bindSocket(socket);
+            socket.connect(new InetSocketAddress(
+                    InetAddress.getByName("2606:4700:4700::1111"), 443), 2500);
             } catch (java.io.IOException expectedUnreachableDocumentationAddress) {
                 // The documentation prefix is intentionally unreachable; the proof is
                 // that its TCP packet was translated by the TUN engine before upstream failure.

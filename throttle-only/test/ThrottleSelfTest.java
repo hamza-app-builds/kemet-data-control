@@ -25,6 +25,33 @@ public final class ThrottleSelfTest {
         return hex.toString();
     }
 
+    private static byte[] dnsQuery(int qtype) {
+        byte[] q = new byte[] {
+            0x12, 0x34, 0x01, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x07, 'e', 'x', 'a', 'm', 'p', 'l', 'e', 0x03, 'c', 'o', 'm', 0x00,
+            (byte) ((qtype >>> 8) & 0xFF), (byte) (qtype & 0xFF), 0x00, 0x01
+        };
+        return q;
+    }
+
+    private static byte[] dnsAResponse(byte[] query, long ttl) {
+        byte[] response = new byte[query.length + 16];
+        System.arraycopy(query, 0, response, 0, query.length);
+        response[2] = (byte) 0x81; response[3] = (byte) 0x80;
+        response[6] = 0; response[7] = 1;
+        int p = query.length;
+        response[p++] = (byte) 0xC0; response[p++] = 0x0C;
+        response[p++] = 0; response[p++] = 1; // TYPE A
+        response[p++] = 0; response[p++] = 1; // CLASS IN
+        response[p++] = (byte) ((ttl >>> 24) & 0xFF);
+        response[p++] = (byte) ((ttl >>> 16) & 0xFF);
+        response[p++] = (byte) ((ttl >>> 8) & 0xFF);
+        response[p++] = (byte) (ttl & 0xFF);
+        response[p++] = 0; response[p++] = 4;
+        response[p++] = 1; response[p++] = 2; response[p++] = 3; response[p] = 4;
+        return response;
+    }
+
     public static void main(String[] args) throws Exception {
         // 1) TokenBucket accuracy across agreed presets (16K, 32K, 45K, 180K WA, 200K Hotspot, 4M)
         TokenBucket wa = new TokenBucket(180);
@@ -83,6 +110,21 @@ public final class ThrottleSelfTest {
         check(!byteLimited.offer(new byte[] { 1 }), "UDP queue rejects byte ceiling overflow");
         byteLimited.pollFirst();
         check(byteLimited.offer(new byte[] { 7 }), "UDP queue recovers after byte-limited drain");
+
+        // DNS cache keys must distinguish QTYPE and QCLASS; expiry must use the answer TTL.
+        byte[] dnsA = dnsQuery(1);
+        byte[] dnsAAAA = dnsQuery(28);
+        String keyA = PacketUtil.dnsQuestionCacheKey(dnsA, 0, dnsA.length);
+        String keyAAAA = PacketUtil.dnsQuestionCacheKey(dnsAAAA, 0, dnsAAAA.length);
+        check(keyA != null && keyA.equals(PacketUtil.dnsQuestionCacheKey(dnsQuery(1), 0, dnsA.length)),
+                "Identical DNS questions must produce identical cache keys");
+        check(!keyA.equals(keyAAAA), "DNS cache key must distinguish A and AAAA QTYPE");
+        byte[] answer60 = dnsAResponse(dnsA, 60);
+        check(PacketUtil.dnsAnswerTtlMillis(answer60, 0, answer60.length) == 60000L,
+                "DNS cache expiry must honor the answer TTL");
+        byte[] answer0 = dnsAResponse(dnsA, 0);
+        check(PacketUtil.dnsAnswerTtlMillis(answer0, 0, answer0.length) == 0L,
+                "DNS responses with zero TTL must not be cached");
 
         // 2) PacketUtil TCP/UDP/IPv4 checksum & DNS tests
         int srcIp = 0x0A6FDE01; // 10.111.222.1

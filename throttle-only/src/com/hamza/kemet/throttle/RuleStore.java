@@ -170,7 +170,8 @@ public final class RuleStore {
     public volatile boolean throttleOnMobile = true;
     public volatile boolean fullDeviceMode = true;
     public volatile boolean blockQuic = false;
-    public volatile int globalCustomSpeedKBps = 0;       // 0 = per-app/default; >0 = whole-device cap
+    public volatile int globalCustomSpeedKBps = 0;       // 0 = off; >0 = cap KB/s
+    public volatile boolean globalSpeedPerApp = true;    // true: cap per app (300 each); false: shared device total
     public volatile int defaultThrottleKBps = 0;         // 0 = open unless global/app rule set
 
     // Strict background lock + WhatsApp full throttle exemption (180 KB/s in BG for notifications)
@@ -732,7 +733,7 @@ public final class RuleStore {
     }
 
 
-    private static String formatUsageBytes(long bytes) {
+    public static String formatUsageBytes(long bytes) {
         if (bytes >= 1024L * 1024L * 1024L) return String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0));
         if (bytes >= 1024L * 1024L) return String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0));
         if (bytes >= 1024L) return String.format(Locale.US, "%.2f KB", bytes / 1024.0);
@@ -745,6 +746,7 @@ public final class RuleStore {
         fullDeviceMode = sp.getBoolean("fullDeviceMode", true);
         blockQuic = sp.getBoolean("blockQuic", false);
         globalCustomSpeedKBps = Math.max(0, sp.getInt("globalCustomSpeedKBps", 0));
+        globalSpeedPerApp = sp.getBoolean("globalSpeedPerApp", true);
         defaultThrottleKBps = Math.max(0, sp.getInt("defaultThrottleKBps", 0));
 
         strictBackgroundLock = sp.getBoolean("strictBackgroundLock", false);
@@ -877,6 +879,7 @@ public final class RuleStore {
             .putBoolean("fullDeviceMode", fullDeviceMode)
             .putBoolean("blockQuic", blockQuic)
             .putInt("globalCustomSpeedKBps", Math.max(0, globalCustomSpeedKBps))
+            .putBoolean("globalSpeedPerApp", globalSpeedPerApp)
             .putInt("defaultThrottleKBps", Math.max(0, defaultThrottleKBps))
             .putBoolean("strictBackgroundLock", strictBackgroundLock)
             .putBoolean("waExemptFromThrottle", waExemptFromThrottle)
@@ -1075,11 +1078,63 @@ public final class RuleStore {
         return root.toString();
     }
 
+    /** K4 preview: counts an import would install, without changing anything. Null = invalid. */
+    public synchronized int[] previewImportConfigJson(String jsonStr) {
+        try {
+            JSONObject root = new JSONObject(SettingsProfileQrCode.decode(jsonStr));
+            String app = root.optString("app", "");
+            if (!"mahbas-eldata".equals(app) && !"kemet-data-control".equals(app)) return null;
+            int ruleCount = 0;
+            JSONObject rj = root.optJSONObject("rules");
+            if (rj != null) {
+                Iterator<String> it = rj.keys();
+                while (it.hasNext()) {
+                    String pkg = it.next();
+                    if (AppRule.fromJson(pkg, rj.optJSONObject(pkg)).isManaged()) ruleCount++;
+                }
+            }
+            JSONArray da = root.optJSONArray("customDomains");
+            int domainCount = 0;
+            if (da != null) {
+                for (int i = 0; i < da.length(); i++) {
+                    if (!AdBlockList.normalizeDomain(da.optString(i, "")).isEmpty()) domainCount++;
+                }
+            }
+            JSONObject sj = root.optJSONObject("ssidRules");
+            int ssidCount = sj != null ? sj.length() : 0;
+            return new int[] { ruleCount, domainCount, ssidCount };
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static final String KEY_PRE_IMPORT_BACKUP = "pre_import_backup_json";
+
+    public synchronized boolean hasPreImportBackup() {
+        String backup = sp.getString(KEY_PRE_IMPORT_BACKUP, "");
+        return backup != null && !backup.isEmpty();
+    }
+
+    /** K4 rollback: re-import the snapshot taken right before the last import. */
+    public synchronized int restorePreImportBackup() {
+        String backup = sp.getString(KEY_PRE_IMPORT_BACKUP, "");
+        if (backup == null || backup.isEmpty()) return -1;
+        return importConfigJsonInternal(backup, false);
+    }
+
     public synchronized int importConfigJson(String jsonStr) {
+        return importConfigJsonInternal(jsonStr, true);
+    }
+
+    private synchronized int importConfigJsonInternal(String jsonStr, boolean snapshotFirst) {
         try {
             JSONObject root = new JSONObject(SettingsProfileQrCode.decode(jsonStr));
             String app = root.optString("app", "");
             if (!"mahbas-eldata".equals(app) && !"kemet-data-control".equals(app)) return -1;
+            if (snapshotFirst) {
+                // K4: keep the exact pre-import state for one-tap rollback.
+                sp.edit().putString(KEY_PRE_IMPORT_BACKUP, exportConfigJson()).commit();
+            }
             JSONObject g = root.optJSONObject("settings");
             if (g != null) {
                 throttleOnWifi = g.optBoolean("throttleOnWifi", throttleOnWifi);

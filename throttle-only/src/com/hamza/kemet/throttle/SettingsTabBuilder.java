@@ -1005,7 +1005,7 @@ public final class SettingsTabBuilder {
         boolean notifOk = PermissionsWizardDialog.hasNotificationPerm(act);
         boolean ovOk = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(act);
         boolean vpnOk;
-        try { vpnOk = android.net.VpnService.prepare(act) == null; } catch (Throwable t) { vpnOk = false; }
+        try { vpnOk = android.net.VpnService.prepare(act) == null; } catch (Exception t) { vpnOk = false; }
 
         TextView tvReady = UiKit.mutedText(act, pal,
                 (vpnOk ? "✅" : "❌") + " إذن VPN المحلي   |   "

@@ -362,6 +362,17 @@ test -s "$ROOT/src/io/nayuki/qrcodegen/BitBuffer.java"
 test -s "$ROOT/src/io/nayuki/qrcodegen/DataTooLongException.java"
 echo "OFFLINE HOTSPOT QR GENERATION AND REGRESSION CHECKS PASSED"
 
+# The Android emulator job exercises the actual VpnService TUN descriptor with TCP, UDP and one injected loss.
+grep -Fq 'TunLiveProbeActivity' "$ROOT/AndroidManifest.xml"
+grep -Fq 'android.permission.DUMP' "$ROOT/AndroidManifest.xml"
+grep -Fq 'EXTRA_TEST_INCLUDE_SELF' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'LIVE_TEST_DROP_NEXT_TCP_PAYLOAD' "$SRC/TunProxyEngine.java"
+grep -Fq 'LIVE_TEST_FAST_RETRANSMITS.incrementAndGet()' "$SRC/TunProxyEngine.java"
+grep -Fq 'TUN_LIVE_TEST=PASS' "$ROOT/src/com/hamza/kemet/throttle/TunLiveProbeActivity.java"
+grep -Fq 'reactivecircus/android-emulator-runner@v2' "$ROOT/../.github/workflows/android-build.yml"
+python3 -c "import ast, pathlib; ast.parse(pathlib.Path('$ROOT/test/live_tun_host.py').read_text(encoding='utf-8'))"
+echo "LIVE TUN TCP UDP AND LOSS INJECTION HARNESS CHECKS PASSED"
+
 # TCP retransmissions must consume aggregate/per-app quota and background accounting.
 grep -Fq 'private int accountTcpRetransmission(TcpSession s, int payloadBytes)' "$SRC/TunProxyEngine.java"
 grep -Fq 'int wireBytes = wireBytesTcp(payloadBytes)' "$SRC/TunProxyEngine.java"

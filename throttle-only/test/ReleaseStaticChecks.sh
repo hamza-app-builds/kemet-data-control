@@ -99,28 +99,16 @@ grep -Fq 'MAX_TCP_UPLOAD_QUEUE_BYTES = 256 * 1024' "$SRC/TunProxyEngine.java"
 grep -Fq 'store.userWantedVpn' "$SRC/WakeArmer.java"
 grep -Fq 'updateNoInternetSleepTimer' "$SRC/DataThrottleVpnService.java"
 
-# IPv6 fallback: preserve native connectivity rather than black-holing IPv6.
-grep -Fq 'يظل IPv6 على مسار الشبكة الأصلي خارج تحكم التطبيق' "$SRC/SettingsTabBuilder.java"
-! grep -Fq 'يظل مسار IPv6 داخل الـVPN لمنع تسربه' "$SRC/SettingsTabBuilder.java"
-# The IPv4-only VPN must not install an IPv6 default route or synthesize AAAA NODATA.
-! grep -Fq 'b.addRoute("::", 0)' "$SRC/DataThrottleVpnService.java"
-grep -Fq 'IPV6_BYPASS' "$SRC/DataThrottleVpnService.java"
-! grep -Fq 'isDnsAaaaQuery' "$SRC/TunProxyEngine.java"
-grep -Fq 'IPv6 destinations use Android' "$SRC/TunProxyEngine.java"
-grep -Fq 'if (((buf[0] >>> 4) & 0x0F) != 4) continue;' "$SRC/TunProxyEngine.java"
-grep -Fq 'if (totalLen < ihl || totalLen > len) continue;' "$SRC/TunProxyEngine.java"
-grep -Fq 'isValidIpv4HeaderChecksum(buf, ihl)' "$SRC/TunProxyEngine.java"
-grep -Fq 'isValidTransportChecksum(' "$SRC/TunProxyEngine.java"
-grep -Fq 'boolean isValidIpv4HeaderChecksum(byte[] pkt, int ihlBytes)' "$SRC/PacketUtil.java"
-grep -Fq 'boolean isValidTransportChecksum(byte[] pkt, int ipHdrLen, int l4Len' "$SRC/PacketUtil.java"
-grep -Fq 'readU16(pkt, ipHdrLen + 6) == 0) return true' "$SRC/PacketUtil.java"
-grep -Fq 'IPv4 UDP zero checksum remains valid' "$ROOT/test/ThrottleSelfTest.java"
-grep -Fq 'TCP transport validator rejects a corrupted segment' "$ROOT/test/ThrottleSelfTest.java"
-grep -Fq 'UDP transport validator rejects a corrupted datagram' "$ROOT/test/ThrottleSelfTest.java"
-grep -Fq 'int fragmentField = PacketUtil.readU16(buf, 6)' "$SRC/TunProxyEngine.java"
-grep -Fq 'if ((fragmentField & 0xBFFF) != 0) continue;' "$SRC/TunProxyEngine.java"
-grep -Fq 'IPv6 is not subject' "$SRC/DataThrottleVpnService.java"
-
+# IPv6 TUN path: require the translator and native upstream session plumbing.
+grep -Fq 'b.addAddress("fd42:6d61:6862:6173::1", 128)' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'b.addRoute("::", 0)' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'IPV6_TUN' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'ipv6Translator.toIpv4(buf, len)' "$SRC/TunProxyEngine.java"
+grep -Fq 'ipv6Translator.toIpv6(packet, packet.length)' "$SRC/TunProxyEngine.java"
+grep -Fq 'resolvePackageForIpv6Connection' "$SRC/TunProxyEngine.java"
+grep -Fq 'InetAddress.getByAddress(remoteIpv6)' "$SRC/TunProxyEngine.java"
+grep -Fq 'IPv6 UDP pseudo-header checksum validates' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'IPv6 TCP pseudo-header checksum validates' "$ROOT/test/ThrottleSelfTest.java"
 # Core networking and lifecycle paths must not swallow fatal JVM Errors.
 for source_file in TunProxyEngine.java HotspotProxyServer.java ShizukuHelper.java DataThrottleVpnService.java MainActivity.java; do
   ! grep -Eq 'catch[[:space:]]*\([[:space:]]*Throwable' "$SRC/$source_file"

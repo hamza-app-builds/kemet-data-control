@@ -6,6 +6,9 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
@@ -574,6 +577,22 @@ public final class SettingsTabBuilder {
         budRow.addView(btnBud);
         card.addView(budRow);
 
+        if (store.monthlyBudgetEnabled) {
+            RuleStore.SmartQuotaForecast forecast = store.getSmartQuotaForecast();
+            String forecastText = "توقع الحارس الذكي: خطر النفاد " + forecast.riskPercent + "%"
+                    + (forecast.projectedExhaustionDay > 0
+                            ? " — النفاد المتوقع يوم " + forecast.projectedExhaustionDay + " من الدورة"
+                            : " — لا نفاد متوقع داخل الدورة")
+                    + (forecast.gradualCapKBps > 0
+                            ? " — سقف تدريجي مطبق الآن: " + forecast.gradualCapKBps + " KB/s"
+                            : " — لا سقف تدريجي مطبق الآن");
+            TextView tvForecast = UiKit.mutedText(act, pal, forecastText);
+            LinearLayout.LayoutParams fcLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            fcLp.topMargin = ThemePalette.dp(act, 6);
+            card.addView(tvForecast, fcLp);
+        }
+
         Button btnWeeklyReport = UiKit.outlineBtn(act, pal, "📊 تقرير استهلاك آخر 7 أيام",
                 pal.inputBg, pal.border, pal.primaryText);
         btnWeeklyReport.setOnClickListener(v -> {
@@ -588,6 +607,7 @@ public final class SettingsTabBuilder {
                             Toast.makeText(act, "تم نسخ التقرير", Toast.LENGTH_SHORT).show();
                         }
                     })
+                    .setNeutralButton("مشاركة كصورة", (dialog, which) -> shareWeeklyReportImage(act, store))
                     .setNegativeButton("إغلاق", null)
                     .show();
         });
@@ -779,21 +799,115 @@ public final class SettingsTabBuilder {
 
         Button btnImport = UiKit.outlineBtn(act, pal, "📥 استيراد الإعدادات", pal.inputBg, pal.border, pal.primaryText);
         btnImport.setOnClickListener(v -> {
-            int n = store.importConfigJson(etImport.getText().toString().trim());
-            if (n >= 0) {
-                Toast.makeText(act, "✅ تم الاستيراد بنجاح (" + n + " قاعدة)", Toast.LENGTH_SHORT).show();
-                actions.onSettingsChanged(true);
-                actions.onRefreshUi();
-            } else {
+            // K4: preview counts and confirm before anything is replaced;
+            // the pre-import state is snapshotted for rollback.
+            String importText = etImport.getText().toString().trim();
+            int[] preview = store.previewImportConfigJson(importText);
+            if (preview == null) {
                 Toast.makeText(act, "❌ كود النسخة الاحتياطية غير صالح", Toast.LENGTH_SHORT).show();
+                return;
             }
+            new android.app.AlertDialog.Builder(act)
+                    .setTitle("تأكيد الاستيراد")
+                    .setMessage("الاستيراد هيستبدل إعداداتك الحالية بـ " + preview[0]
+                            + " قاعدة تطبيق و" + preview[1] + " نطاق محظور و" + preview[2]
+                            + " قاعدة شبكة. هنحتفظ بنسخة من حالتك الحالية تقدر ترجعلها.")
+                    .setPositiveButton("استبدال", (dialog, which) -> {
+                        int n = store.importConfigJson(importText);
+                        if (n >= 0) {
+                            Toast.makeText(act, "✅ تم الاستيراد بنجاح (" + n + " قاعدة)", Toast.LENGTH_SHORT).show();
+                            actions.onSettingsChanged(true);
+                            actions.onRefreshUi();
+                        } else {
+                            Toast.makeText(act, "❌ كود النسخة الاحتياطية غير صالح", Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNegativeButton("إلغاء", null)
+                    .show();
+        });
+        Button btnRollback = UiKit.outlineBtn(act, pal, "↩️ التراجع عن آخر استيراد", pal.inputBg, pal.border, pal.primaryText);
+        btnRollback.setOnClickListener(v -> {
+            if (!store.hasPreImportBackup()) {
+                Toast.makeText(act, "مفيش نسخة قبل استيراد محفوظة", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            new android.app.AlertDialog.Builder(act)
+                    .setTitle("التراجع عن الاستيراد")
+                    .setMessage("هنرجع إعداداتك للي كانت عليه قبل آخر استيراد. تمام؟")
+                    .setPositiveButton("ارجع", (dialog, which) -> {
+                        int n = store.restorePreImportBackup();
+                        if (n >= 0) {
+                            Toast.makeText(act, "✅ رجعنا لما قبل الاستيراد (" + n + " قاعدة)", Toast.LENGTH_SHORT).show();
+                            actions.onSettingsChanged(true);
+                            actions.onRefreshUi();
+                        } else {
+                            Toast.makeText(act, "❌ تعذر التراجع", Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNegativeButton("إلغاء", null)
+                    .show();
         });
         LinearLayout.LayoutParams biLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
         biLp.topMargin = ThemePalette.dp(act, 6);
         card.addView(btnImport, biLp);
+        LinearLayout.LayoutParams rbLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        rbLp.topMargin = ThemePalette.dp(act, 6);
+        card.addView(btnRollback, rbLp);
 
         root.addView(card);
+    }
+
+    /** Renders the 7-day report as a 1080x1350 PNG and shares it read-only. */
+    private static void shareWeeklyReportImage(Activity act, RuleStore store) {
+        try {
+            long[] days = RuleStore.weeklyUsageBytes(store.getDailyHistorySnapshot(), RuleStore.todayKey());
+            Bitmap bitmap = Bitmap.createBitmap(1080, 1350, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            canvas.drawColor(Color.rgb(10, 25, 47));
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setColor(Color.WHITE);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTypeface(Typeface.DEFAULT_BOLD);
+            paint.setTextSize(64f);
+            canvas.drawText("3araby Data Saver", 540f, 130f, paint);
+            paint.setTextSize(48f);
+            canvas.drawText("تقرير استهلاك آخر 7 أيام", 540f, 220f, paint);
+            long total = 0L, peak = 1L;
+            for (long dayBytes : days) { total += dayBytes; peak = Math.max(peak, dayBytes); }
+            paint.setTextSize(44f);
+            canvas.drawText("الإجمالي: " + RuleStore.formatUsageBytes(total), 540f, 320f, paint);
+            float chartLeft = 90f, chartRight = 990f, chartTop = 420f, chartBottom = 1080f;
+            float slot = (chartRight - chartLeft) / Math.max(1, days.length);
+            Paint bar = new Paint(Paint.ANTI_ALIAS_FLAG);
+            bar.setColor(Color.rgb(0, 191, 255));
+            paint.setTextSize(34f);
+            for (int i = 0; i < days.length; i++) {
+                float height = (float) ((chartBottom - chartTop) * (days[i] / (double) peak));
+                float left = chartLeft + i * slot + 14f;
+                canvas.drawRect(left, chartBottom - height, left + slot - 28f, chartBottom, bar);
+                canvas.drawText(RuleStore.formatUsageBytes(days[i]), left + (slot - 28f) / 2f,
+                        chartBottom + 55f, paint);
+            }
+            paint.setTextSize(38f);
+            canvas.drawText(RuleStore.todayKey(), 540f, 1260f, paint);
+            File out = new File(act.getCacheDir(), ReportFileProvider.REPORT_FILE_NAME);
+            try (FileOutputStream stream = new FileOutputStream(out)) {
+                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                    throw new IllegalStateException("PNG encode failed");
+                }
+            } finally {
+                bitmap.recycle();
+            }
+            Intent share = new Intent(Intent.ACTION_SEND);
+            share.setType("image/png");
+            share.putExtra(Intent.EXTRA_STREAM, ReportFileProvider.reportUri());
+            share.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            act.startActivity(Intent.createChooser(share, "مشاركة تقرير الاستهلاك الأسبوعي"));
+        } catch (Exception error) {
+            Toast.makeText(act, "تعذر إنشاء صورة التقرير", Toast.LENGTH_LONG).show();
+        }
     }
 
     /* ==================== 9) DIAGNOSTICS LOG + READINESS + RESET ==================== */

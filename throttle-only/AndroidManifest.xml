@@ -53,6 +53,14 @@
         </activity>
 
         <activity
+            android:name=".TunLiveProbeActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/TranslucentWakeTheme" />
+
+        <activity
             android:name=".WakeTrampolineActivity"
             android:exported="false"
             android:excludeFromRecents="true"

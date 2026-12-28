@@ -101,6 +101,25 @@ jobs:
           echo $! > "$RUNNER_TEMP/live-tun-host.pid"
           sleep 1
           kill -0 "$(cat "$RUNNER_TEMP/live-tun-host.pid")"
+          python3 - <<'PY'
+          import socket, time
+          for port in (18888, 18890, 18891):
+              deadline = time.time() + 10
+              while time.time() < deadline:
+                  probe = socket.socket()
+                  probe.settimeout(0.5)
+                  try:
+                      if probe.connect_ex(("127.0.0.1", port)) == 0:
+                          probe.close()
+                          print(f"HOST_TCP_ENDPOINT_READY port={port}", flush=True)
+                          break
+                  finally:
+                      probe.close()
+                  time.sleep(0.25)
+              else:
+                  raise SystemExit(f"Host TCP endpoint did not listen on {port}")
+          PY
+          cat "$RUNNER_TEMP/live-tun-host.log"
 
       - name: Select hardware or software Android emulator acceleration
         id: kvm

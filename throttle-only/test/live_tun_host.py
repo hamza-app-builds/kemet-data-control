@@ -75,6 +75,7 @@ def tcp_fin_server():
     server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
     server.bind(("0.0.0.0", TCP_FIN_PORT))
     server.listen(8)
+    print(f"LISTENING TCP_FIN_PORT={TCP_FIN_PORT}", flush=True)
     while True:
         conn, _ = server.accept()
         threading.Thread(target=tcp_fin_worker, args=(conn,), daemon=True).start()

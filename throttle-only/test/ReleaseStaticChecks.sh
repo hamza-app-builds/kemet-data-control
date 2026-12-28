@@ -98,10 +98,12 @@ grep -Fq 'MAX_TCP_UPLOAD_QUEUE_BYTES = 256 * 1024' "$SRC/TunProxyEngine.java"
 grep -Fq 'store.userWantedVpn' "$SRC/WakeArmer.java"
 grep -Fq 'updateNoInternetSleepTimer' "$SRC/DataThrottleVpnService.java"
 
-# IPv6 must remain fail-closed until the packet engine implements IPv6 end-to-end.
-# Removing this route would bypass the VPN; accepting IPv6 in the reader without
-# a complete parser/transport implementation would risk malformed forwarding.
-grep -Fq 'b.addRoute("::", 0)' "$SRC/DataThrottleVpnService.java"
+# IPv6 fallback: preserve native connectivity rather than black-holing IPv6.
+# The IPv4-only VPN must not install an IPv6 default route or synthesize AAAA NODATA.
+! grep -Fq 'b.addRoute("::", 0)' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'IPV6_BYPASS' "$SRC/DataThrottleVpnService.java"
+! grep -Fq 'isDnsAaaaQuery' "$SRC/TunProxyEngine.java"
+grep -Fq 'IPv6 destinations use Android' "$SRC/TunProxyEngine.java"
 grep -Fq 'if (((buf[0] >>> 4) & 0x0F) != 4) continue;' "$SRC/TunProxyEngine.java"
 grep -Fq 'if (totalLen < ihl || totalLen > len) continue;' "$SRC/TunProxyEngine.java"
 grep -Fq 'isValidIpv4HeaderChecksum(buf, ihl)' "$SRC/TunProxyEngine.java"
@@ -114,9 +116,7 @@ grep -Fq 'TCP transport validator rejects a corrupted segment' "$ROOT/test/Throt
 grep -Fq 'UDP transport validator rejects a corrupted datagram' "$ROOT/test/ThrottleSelfTest.java"
 grep -Fq 'int fragmentField = PacketUtil.readU16(buf, 6)' "$SRC/TunProxyEngine.java"
 grep -Fq 'if ((fragmentField & 0xBFFF) != 0) continue;' "$SRC/TunProxyEngine.java"
-grep -Fq 'Current engine is IPv4-only, so IPv6 traffic is intentionally fail-closed.' "$SRC/DataThrottleVpnService.java"
-grep -Fq 'IPv6 fail-closed route could not be installed' "$SRC/DataThrottleVpnService.java"
-grep -Fq 'catch (Exception ipv6RouteError)' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'IPv6 is not subject' "$SRC/DataThrottleVpnService.java"
 
 # Core networking and lifecycle paths must not swallow fatal JVM Errors.
 for source_file in TunProxyEngine.java HotspotProxyServer.java ShizukuHelper.java DataThrottleVpnService.java MainActivity.java; do

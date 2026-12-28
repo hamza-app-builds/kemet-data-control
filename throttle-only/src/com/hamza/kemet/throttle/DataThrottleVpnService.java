@@ -1009,29 +1009,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
     /* ==================== HOST CALLBACKS ==================== */
     @Override
-    public String resolvePackageForIpv6Connection(int protocol, byte[] srcIp, int srcPort,
-                                                   byte[] dstIp, int dstPort) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && cm != null) {
-            try {
-                int osProto = (protocol == PacketUtil.PROTO_TCP) ? OsConstants.IPPROTO_TCP : OsConstants.IPPROTO_UDP;
-                InetSocketAddress local = new InetSocketAddress(InetAddress.getByAddress(srcIp), srcPort);
-                InetSocketAddress remote = new InetSocketAddress(InetAddress.getByAddress(dstIp), dstPort);
-                int uid = cm.getConnectionOwnerUid(osProto, local, remote);
-                if (uid > 0) {
-                    String cached = uidPkgCache.get(uid);
-                    if (cached != null) return cached;
-                    String[] pkgs = pm.getPackagesForUid(uid);
-                    if (pkgs != null && pkgs.length == 1 && pkgs[0] != null && !pkgs[0].isEmpty()) {
-                        uidPkgCache.put(uid, pkgs[0]);
-                        return pkgs[0];
-                    }
-                }
-            } catch (Exception ignored) {}
-        }
-        return "";
-    }
-
-    @Override
     public String resolvePackageForConnection(int protocol, int srcIp, int srcPort, int dstIp, int dstPort) {
         return resolvePackageForAddresses(protocol,
                 PacketUtil.intToInet4(srcIp), srcPort,

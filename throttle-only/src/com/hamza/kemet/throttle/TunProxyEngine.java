@@ -560,7 +560,16 @@ public final class TunProxyEngine {
                 int ihl = (buf[0] & 0x0F) * 4;
                 if (ihl < 20 || len < ihl) continue;
                 int totalLen = PacketUtil.readU16(buf, 2);
-                int pktLen = Math.min(len, totalLen);
+                if (totalLen < ihl || totalLen > len) continue;
+
+                // IPv4 fragments are not reassembled by this engine. Drop every
+                // fragmented datagram (including its first fragment) before
+                // interpreting transport headers, rather than misreading fragment
+                // payload bytes as TCP/UDP ports and sequence fields.
+                int fragmentField = PacketUtil.readU16(buf, 6);
+                if ((fragmentField & 0xBFFF) != 0) continue;
+
+                int pktLen = totalLen;
                 int proto = buf[9] & 0xFF;
                 int srcIp = PacketUtil.readIpInt(buf, 12);
                 int dstIp = PacketUtil.readIpInt(buf, 16);

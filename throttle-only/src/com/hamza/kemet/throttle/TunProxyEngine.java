@@ -124,7 +124,10 @@ public final class TunProxyEngine {
         int ipHeaderLength = (packet[0] & 0x0F) * 4;
         if (ipHeaderLength < 20 || packet.length < ipHeaderLength + 20) return false;
         int tcpHeaderLength = ((packet[ipHeaderLength + 12] >>> 4) & 0x0F) * 4;
-        return tcpHeaderLength >= 20 && packet.length > ipHeaderLength + tcpHeaderLength;
+        if (tcpHeaderLength < 20 || packet.length <= ipHeaderLength + tcpHeaderLength) return false;
+        // Restrict deterministic loss injection to the dedicated 256 KiB host response.
+        // Unrelated emulator background traffic must never consume the test's one-shot drop.
+        return PacketUtil.readU16(packet, ipHeaderLength) == 18888;
     }
 
     private final Object tunWriteLock = new Object();

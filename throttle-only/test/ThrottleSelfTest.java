@@ -3,6 +3,7 @@ import com.hamza.kemet.throttle.BoundedPacketQueue;
 import com.hamza.kemet.throttle.HotspotProxyServer;
 import com.hamza.kemet.throttle.ShizukuHelper;
 import com.hamza.kemet.throttle.PacketUtil;
+import com.hamza.kemet.throttle.Ipv6PacketUtil;
 import com.hamza.kemet.throttle.PinHasher;
 import com.hamza.kemet.throttle.TokenBucket;
 import com.hamza.kemet.throttle.RuleStore;
@@ -62,6 +63,60 @@ public final class ThrottleSelfTest {
     }
 
     public static void main(String[] args) throws Exception {
+        byte[] ipv6Source = InetAddress.getByName("2001:db8::1").getAddress();
+        byte[] ipv6Destination = InetAddress.getByName("2001:db8::2").getAddress();
+        byte[] ipv6UdpPayload = "ipv6-udp-check".getBytes(StandardCharsets.US_ASCII);
+        byte[] ipv6Udp = Ipv6PacketUtil.buildUdpPacket(
+                ipv6Source, 53000, ipv6Destination, 53, ipv6UdpPayload);
+        Ipv6PacketUtil.ParsedPacket parsedIpv6Udp = Ipv6PacketUtil.parse(ipv6Udp, ipv6Udp.length);
+        check(parsedIpv6Udp.nextHeader == Ipv6PacketUtil.NEXT_UDP,
+                "IPv6 parser identifies UDP after the base header");
+        check(Ipv6PacketUtil.isValidTransportChecksum(ipv6Udp, parsedIpv6Udp),
+                "IPv6 UDP pseudo-header checksum validates");
+        byte[] corruptedIpv6Udp = ipv6Udp.clone();
+        corruptedIpv6Udp[corruptedIpv6Udp.length - 1] ^= 0x01;
+        check(!Ipv6PacketUtil.isValidTransportChecksum(corruptedIpv6Udp,
+                        Ipv6PacketUtil.parse(corruptedIpv6Udp, corruptedIpv6Udp.length)),
+                "IPv6 UDP checksum rejects corrupted payload");
+
+        byte[] ipv6TcpPayload = "ipv6-tcp-check".getBytes(StandardCharsets.US_ASCII);
+        byte[] ipv6Tcp = Ipv6PacketUtil.buildTcpPacket(
+                ipv6Source, 41000, ipv6Destination, 443, 100L, 0L, 0x18, 32768, ipv6TcpPayload);
+        Ipv6PacketUtil.ParsedPacket parsedIpv6Tcp = Ipv6PacketUtil.parse(ipv6Tcp, ipv6Tcp.length);
+        check(parsedIpv6Tcp.nextHeader == Ipv6PacketUtil.NEXT_TCP,
+                "IPv6 parser identifies TCP after the base header");
+        check(Ipv6PacketUtil.isValidTransportChecksum(ipv6Tcp, parsedIpv6Tcp),
+                "IPv6 TCP pseudo-header checksum validates");
+        byte[] corruptedIpv6Tcp = ipv6Tcp.clone();
+        corruptedIpv6Tcp[corruptedIpv6Tcp.length - 1] ^= 0x01;
+        check(!Ipv6PacketUtil.isValidTransportChecksum(corruptedIpv6Tcp,
+                        Ipv6PacketUtil.parse(corruptedIpv6Tcp, corruptedIpv6Tcp.length)),
+                "IPv6 TCP checksum rejects corrupted payload");
+
+        byte[] ipv6WithHopByHop = new byte[ipv6Udp.length + 8];
+        System.arraycopy(ipv6Udp, 0, ipv6WithHopByHop, 0, 40);
+        ipv6WithHopByHop[6] = (byte) Ipv6PacketUtil.NEXT_HOP_BY_HOP;
+        Ipv6PacketUtil.writeU16(ipv6WithHopByHop, 4, ipv6Udp.length - 40 + 8);
+        ipv6WithHopByHop[40] = (byte) Ipv6PacketUtil.NEXT_UDP;
+        ipv6WithHopByHop[41] = 0;
+        System.arraycopy(ipv6Udp, 40, ipv6WithHopByHop, 48, ipv6Udp.length - 40);
+        Ipv6PacketUtil.ParsedPacket parsedExtension = Ipv6PacketUtil.parse(
+                ipv6WithHopByHop, ipv6WithHopByHop.length);
+        check(parsedExtension.transportOffset == 48
+                        && Ipv6PacketUtil.isValidTransportChecksum(ipv6WithHopByHop, parsedExtension),
+                "IPv6 parser walks a bounded Hop-by-Hop extension header");
+
+        boolean rejectedIpv6Fragment = false;
+        byte[] fragmentedIpv6 = new byte[ipv6Udp.length + 8];
+        System.arraycopy(ipv6Udp, 0, fragmentedIpv6, 0, 40);
+        fragmentedIpv6[6] = (byte) Ipv6PacketUtil.NEXT_FRAGMENT;
+        Ipv6PacketUtil.writeU16(fragmentedIpv6, 4, ipv6Udp.length - 40 + 8);
+        fragmentedIpv6[40] = (byte) Ipv6PacketUtil.NEXT_UDP;
+        Ipv6PacketUtil.writeU16(fragmentedIpv6, 42, 1);
+        System.arraycopy(ipv6Udp, 40, fragmentedIpv6, 48, ipv6Udp.length - 40);
+        try { Ipv6PacketUtil.parse(fragmentedIpv6, fragmentedIpv6.length); }
+        catch (IllegalArgumentException expected) { rejectedIpv6Fragment = true; }
+        check(rejectedIpv6Fragment, "IPv6 parser rejects fragmented datagrams until reassembly is implemented");
         // Weekly report covers exactly seven calendar days, fills missing days with zero,
         // ignores older dates, and reports deterministic totals/average/peak.
         Map<String, Long> weeklyHistory = new HashMap<>();

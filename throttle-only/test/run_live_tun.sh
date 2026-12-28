@@ -73,6 +73,8 @@ if [ -z "$ARM_LINE" ]; then
   adb logcat -d -v threadtime -t 3000 || true
   exit 1
 fi
+# Crash the package from the shell so Android must apply START_STICKY service recovery.
+adb shell am crash com.hamza.kemet.throttle
 AFTER_ARM="$(echo "$LIVE_LOG" | tail -n +"$((ARM_LINE + 1))")"
 if ! echo "$AFTER_ARM" | grep -Fq 'VPN_TUN_READY'; then
   echo "Android did not restart the sticky VPN service with a fresh TUN after process death."

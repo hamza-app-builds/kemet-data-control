@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Process;
 import android.util.Log;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -123,8 +122,10 @@ public final class TunLiveProbeActivity extends Activity {
         writeResult(result);
         Log.i(TAG, result);
         if (leaveVpnRunningForProcessRestart) {
-            Log.i(TAG, "PROCESS_RECOVERY_ARMED pid=" + Process.myPid());
-            Process.killProcess(Process.myPid());
+            // The CI host terminates this app process via ActivityManager's crash command.
+            // Keep the sticky VPN service alive until that external kill for deterministic recovery.
+            Log.i(TAG, "PROCESS_RECOVERY_ARMED");
+            runOnUiThread(this::finish);
             return;
         }
         runOnUiThread(this::finish);

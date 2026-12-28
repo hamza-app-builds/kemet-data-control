@@ -75,6 +75,8 @@ public final class TunLiveProbeActivity extends Activity {
                     || DataThrottleVpnService.vpnStartGeneration <= previousTunGeneration) {
                 throw new IllegalStateException("A fresh live-test VPN TUN generation did not become ready");
             }
+            // Prove the host endpoint route is on the active VPN before opening any probe socket.
+            assertActiveVpnIpv6DefaultRoute();
 
             TunProxyEngine.armLiveTestLossInjection();
             tcpBytes = probeTcp();
@@ -166,7 +168,8 @@ public final class TunLiveProbeActivity extends Activity {
                 throw new IllegalStateException("VPN TUN did not become ready for stability soak");
             }
             generation = DataThrottleVpnService.vpnStartGeneration;
-            try (Socket socket = new Socket()) {
+            android.net.Network vpnNetwork = requireActiveVpnNetwork();
+            try (Socket socket = vpnNetwork.getSocketFactory().createSocket()) {
                 socket.connect(new InetSocketAddress("10.0.2.2", TCP_SOAK_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
                 socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
                 InputStream in = socket.getInputStream();
@@ -345,6 +348,19 @@ public final class TunLiveProbeActivity extends Activity {
         return iface != null && iface.startsWith("tun");
     }
 
+    private android.net.Network requireActiveVpnNetwork() throws Exception {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                getSystemService(CONNECTIVITY_SERVICE);
+        android.net.Network network = cm != null ? cm.getActiveNetwork() : null;
+        android.net.NetworkCapabilities caps = network != null ? cm.getNetworkCapabilities(network) : null;
+        if (network == null || caps == null
+                || !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) {
+            throw new IllegalStateException("Live probe socket has no active VPN Network: "
+                    + network + " caps=" + caps);
+        }
+        return network;
+    }
+
     private void assertActiveVpnIpv6DefaultRoute() throws Exception {
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
                 getSystemService(CONNECTIVITY_SERVICE);
@@ -412,9 +428,10 @@ public final class TunLiveProbeActivity extends Activity {
             if (cm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 throw new IllegalStateException("Android connection-owner UID attribution is unavailable");
             }
+            android.net.Network vpnNetwork = requireActiveVpnNetwork();
             long startedNs = System.nanoTime();
             int total = 0;
-            try (Socket socket = new Socket()) {
+            try (Socket socket = vpnNetwork.getSocketFactory().createSocket()) {
                 socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
                 socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
                 int ownerUid = cm.getConnectionOwnerUid(android.system.OsConstants.IPPROTO_TCP,
@@ -466,7 +483,8 @@ public final class TunLiveProbeActivity extends Activity {
     }
 
     private int probeTcp() throws Exception {
-        Socket socket = new Socket();
+        android.net.Network vpnNetwork = requireActiveVpnNetwork();
+        Socket socket = vpnNetwork.getSocketFactory().createSocket();
         socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
         socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
         try {
@@ -494,9 +512,11 @@ public final class TunLiveProbeActivity extends Activity {
     }
 
     private int probeUdp() throws Exception {
+        android.net.Network vpnNetwork = requireActiveVpnNetwork();
         byte[] payload = "live-tun-udp-echo".getBytes(StandardCharsets.US_ASCII);
         InetAddress host = InetAddress.getByName("10.0.2.2");
         try (DatagramSocket socket = new DatagramSocket()) {
+            vpnNetwork.bindSocket(socket);
             socket.setSoTimeout(LIVE_UDP_READ_TIMEOUT_MS);
             socket.send(new DatagramPacket(payload, payload.length, host, UDP_PORT));
             byte[] response = new byte[128];

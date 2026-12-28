@@ -54,13 +54,16 @@ public final class WakeArmer {
             try {
                 ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
                 if (cm != null) {
-                    NetworkRequest req = new NetworkRequest.Builder()
+                    NetworkRequest.Builder requestBuilder = new NetworkRequest.Builder()
                             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-                            // Do not wake the VPN for captive portals or Wi-Fi with no upstream.
-                            // Match only after Android has validated actual internet access.
-                            .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-                            .build();
+                            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN);
+                    // Production waits for validated internet. The isolated CI live-TUN
+                    // probe intentionally uses a local host endpoint and must also verify
+                    // that the service wakes when the transport returns before validation.
+                    if (!DataThrottleVpnService.liveTunTestMode) {
+                        requestBuilder.addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+                    }
+                    NetworkRequest req = requestBuilder.build();
                     try {
                         PendingIntent pi = buildNetCallbackPendingIntent(app, true);
                         try { cm.unregisterNetworkCallback(pi); } catch (Exception ignored) {}
@@ -163,6 +166,10 @@ public final class WakeArmer {
         }
 
         String nets = NetworkStateHelper.describeNetworks(app);
+        if ("NONE".equals(nets) && DataThrottleVpnService.liveTunTestMode
+                && NetworkStateHelper.hasInternetNetwork(app, false)) {
+            nets = "TEST_INTERNET_TRANSPORT";
+        }
         if ("NONE".equals(nets)) {
             DiagLog.log(app, "WAKE_WAIT", source + ": no real internet yet (" + nets + ")");
             return false;

@@ -1,0 +1,127 @@
+package com.hamza.kemet.throttle;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.VpnService;
+import android.os.Build;
+import android.os.Bundle;
+import android.util.Log;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.DatagramPacket;
+import java.net.DatagramSocket;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+
+/** CI-only live TUN probe. The manifest protects this activity with android.permission.DUMP. */
+public final class TunLiveProbeActivity extends Activity {
+    private static final String TAG = "TUN_LIVE_TEST";
+    private static final int TCP_PORT = 18888;
+    private static final int UDP_PORT = 18889;
+    private static final int EXPECTED_TCP_BYTES = 256 * 1024;
+
+    @Override
+    protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        new Thread(this::runLiveProbe, "LiveTunProbe").start();
+    }
+
+    private void runLiveProbe() {
+        String result;
+        try {
+            if (VpnService.prepare(this) != null) {
+                throw new IllegalStateException("VPN consent not granted by emulator app-op setup");
+            }
+            Intent start = new Intent(this, DataThrottleVpnService.class)
+                    .setAction(DataThrottleVpnService.ACTION_START)
+                    .putExtra(DataThrottleVpnService.EXTRA_TEST_INCLUDE_SELF, true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start);
+            else startService(start);
+
+            long startDeadline = System.currentTimeMillis() + 20_000L;
+            while (!DataThrottleVpnService.isRunning && System.currentTimeMillis() < startDeadline) {
+                Thread.sleep(200L);
+            }
+            if (!DataThrottleVpnService.isRunning) throw new IllegalStateException("VPN TUN did not establish");
+
+            TunProxyEngine.armLiveTestLossInjection();
+            int tcpBytes = probeTcp();
+            int udpBytes = probeUdp();
+            long fastDeadline = System.currentTimeMillis() + 8_000L;
+            while (TunProxyEngine.getLiveTestFastRetransmitCount() == 0
+                    && System.currentTimeMillis() < fastDeadline) Thread.sleep(100L);
+
+            int dropped = TunProxyEngine.getLiveTestDroppedPacketCount();
+            int fastRetransmits = TunProxyEngine.getLiveTestFastRetransmitCount();
+            if (tcpBytes != EXPECTED_TCP_BYTES) throw new IllegalStateException("TCP payload mismatch: " + tcpBytes);
+            if (udpBytes <= 0) throw new IllegalStateException("UDP echo was empty");
+            if (dropped != 1) throw new IllegalStateException("Expected one live TUN TCP loss, observed " + dropped);
+            if (fastRetransmits < 1) throw new IllegalStateException("No live TCP fast retransmit after injected loss");
+            result = "TUN_LIVE_TEST=PASS TCP_BYTES=" + tcpBytes + " UDP_BYTES=" + udpBytes
+                    + " DROPPED_TCP=" + dropped + " FAST_RETRANSMITS=" + fastRetransmits;
+        } catch (Throwable error) {
+            result = "TUN_LIVE_TEST=FAIL " + error.getClass().getSimpleName() + ": " + error.getMessage()
+                    + " DROPPED_TCP=" + TunProxyEngine.getLiveTestDroppedPacketCount()
+                    + " FAST_RETRANSMITS=" + TunProxyEngine.getLiveTestFastRetransmitCount();
+        } finally {
+            try {
+                Intent stop = new Intent(this, DataThrottleVpnService.class)
+                        .setAction(DataThrottleVpnService.ACTION_STOP);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stop);
+                else startService(stop);
+            } catch (Exception ignored) {}
+        }
+
+        writeResult(result);
+        Log.i(TAG, result);
+        runOnUiThread(this::finish);
+    }
+
+    private int probeTcp() throws Exception {
+        Socket socket = new Socket();
+        socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), 8_000);
+        socket.setSoTimeout(15_000);
+        try {
+            OutputStream out = socket.getOutputStream();
+            out.write("live-tun-tcp-probe".getBytes(StandardCharsets.US_ASCII));
+            out.flush();
+            socket.shutdownOutput();
+            InputStream in = socket.getInputStream();
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int n;
+            while ((n = in.read(buffer)) != -1) total += n;
+            return total;
+        } finally {
+            try { socket.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    private int probeUdp() throws Exception {
+        byte[] payload = "live-tun-udp-echo".getBytes(StandardCharsets.US_ASCII);
+        InetAddress host = InetAddress.getByName("10.0.2.2");
+        try (DatagramSocket socket = new DatagramSocket()) {
+            socket.setSoTimeout(8_000);
+            socket.send(new DatagramPacket(payload, payload.length, host, UDP_PORT));
+            byte[] response = new byte[128];
+            DatagramPacket packet = new DatagramPacket(response, response.length);
+            socket.receive(packet);
+            byte[] actual = Arrays.copyOf(packet.getData(), packet.getLength());
+            if (!Arrays.equals(payload, actual)) throw new IllegalStateException("UDP echo payload mismatch");
+            return packet.getLength();
+        }
+    }
+
+    private void writeResult(String value) {
+        try (FileOutputStream out = new FileOutputStream(getFilesDir() + "/live_tun_result.txt")) {
+            out.write(value.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+        } catch (Exception error) {
+            Log.e(TAG, "Unable to persist live TUN result", error);
+        }
+    }
+}

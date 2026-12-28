@@ -837,14 +837,14 @@ public final class SettingsTabBuilder {
     private static void addPerSsidScheduleBudgetCard(Activity act, LinearLayout root, RuleStore store,
                                                      ThemePalette pal, Actions actions) {
         LinearLayout card = UiKit.card(act, pal);
-        card.addView(UiKit.cardTitle(act, pal, "📅 حارس الباقة الشهرية · الجدولة الليلية · قواعد Wi-Fi"));
+        card.addView(UiKit.cardTitle(act, pal, "📅 الحصة الذكية للباقة · الجدولة الليلية · قواعد Wi-Fi"));
 
         UiKit.addSettingSwitch(card, act, pal,
-                "حارس الباقة الشهرية + حصة اليوم",
+                "حارس الباقة الشهرية + الحصة اليومية الذكية",
                 store.monthlyBudgetEnabled
-                        ? ("الحصة اليومية المحسوبة: " + store.getDailyBudgetAllowanceMB() + " MB يوميًا — عند تجاوزها تُخفّف السرعة تلقائيًا.")
-                        : "يقسّم باقتك الشهرية على عدد الأيام ويحميك من استهلاك حصة اليوم مبكرًا.",
-                store.monthlyBudgetEnabled, (b, c) -> { store.monthlyBudgetEnabled = c; store.saveSettings(); actions.onRefreshUi(); });
+                        ? ("الحصة اليومية الحالية: " + store.getDailyBudgetAllowanceMB() + " MB — يعاد توزيع المتبقي تلقائيًا على الأيام الباقية من الدورة.")
+                        : "يعيد حساب حصة اليوم حسب المتبقي من الجيجابايت وعدد أيام الدورة الباقية، ويخفّف السرعة عند تجاوزها.",
+                store.monthlyBudgetEnabled, (b, c) -> { store.setMonthlyBudgetEnabled(c); actions.onRefreshUi(); });
 
         LinearLayout budRow = new LinearLayout(act);
         budRow.setOrientation(LinearLayout.HORIZONTAL);

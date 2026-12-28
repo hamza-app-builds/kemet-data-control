@@ -167,12 +167,12 @@ public final class RuleStore {
     public volatile boolean throttleOnWifi = true;
     public volatile boolean throttleOnMobile = true;
     public volatile boolean fullDeviceMode = true;
-    public volatile boolean blockQuic = true;
+    public volatile boolean blockQuic = false;
     public volatile int globalCustomSpeedKBps = 0;       // 0 = per-app/default; >0 = whole-device cap
     public volatile int defaultThrottleKBps = 0;         // 0 = open unless global/app rule set
 
     // Strict background lock + WhatsApp full throttle exemption (180 KB/s in BG for notifications)
-    public volatile boolean strictBackgroundLock = true;
+    public volatile boolean strictBackgroundLock = false;
     public volatile boolean waExemptFromThrottle = true;
     public volatile boolean waBgLiteMode = true;
     public volatile int waBgSpeedKBps = WA_BG_KBPS;      // 180 KB/s as explicitly agreed
@@ -553,11 +553,11 @@ public final class RuleStore {
         throttleOnWifi = sp.getBoolean("throttleOnWifi", true);
         throttleOnMobile = sp.getBoolean("throttleOnMobile", true);
         fullDeviceMode = sp.getBoolean("fullDeviceMode", true);
-        blockQuic = sp.getBoolean("blockQuic", true);
+        blockQuic = sp.getBoolean("blockQuic", false);
         globalCustomSpeedKBps = Math.max(0, sp.getInt("globalCustomSpeedKBps", 0));
         defaultThrottleKBps = Math.max(0, sp.getInt("defaultThrottleKBps", 0));
 
-        strictBackgroundLock = sp.getBoolean("strictBackgroundLock", true);
+        strictBackgroundLock = sp.getBoolean("strictBackgroundLock", false);
         waExemptFromThrottle = sp.getBoolean("waExemptFromThrottle", true);
         waBgLiteMode = sp.getBoolean("waBgLiteMode", true);
         int rawWa = sp.getInt("waBgSpeedKBps", WA_BG_KBPS);

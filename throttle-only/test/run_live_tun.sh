@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+set -x
 
 adb wait-for-device
 timeout 300 bash -c 'until adb shell service check package | grep -q found; do sleep 2; done'
@@ -8,9 +9,10 @@ adb install -r throttle-only/downloads/mahbas-eldata-v2.3.apk
 adb shell appops set com.hamza.kemet.throttle ACTIVATE_VPN allow
 adb logcat -c
 adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity
+echo 'LIVE_TUN_ACTIVITY_STARTED; waiting for probe result'
 
 for attempt in $(seq 1 60); do
-  if adb logcat -d -s TUN_LIVE_TEST:I | grep -q 'TUN_LIVE_TEST='; then
+  if adb logcat -d -s TUN_LIVE_TEST:I | grep -F 'TUN_LIVE_TEST=' >/dev/null; then
     break
   fi
   sleep 2

@@ -22,7 +22,7 @@ import java.util.Comparator;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.PriorityQueue;
-import java.util.Random;
+import java.security.SecureRandom;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
@@ -66,7 +66,7 @@ public final class TunProxyEngine {
     private final ParcelFileDescriptor tunFd;
     private final RuleStore store;
     private final HostCallbacks host;
-    private final Random rnd = new Random();
+    private final SecureRandom rnd = new SecureRandom();
 
     private final Object tunWriteLock = new Object();
     private FileInputStream tunIn;

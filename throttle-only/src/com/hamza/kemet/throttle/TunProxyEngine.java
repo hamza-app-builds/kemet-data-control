@@ -77,15 +77,31 @@ public final class TunProxyEngine {
     private static final AtomicBoolean LIVE_TEST_DROP_NEXT_TCP_PAYLOAD = new AtomicBoolean(false);
     private static final AtomicInteger LIVE_TEST_DROPPED_TCP_PACKETS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_FAST_RETRANSMITS = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_DUP_ACK_CANDIDATES = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_SACK_DUP_ACKS = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_WINDOW_CHANGED_DUP_ACKS = new AtomicInteger(0);
 
     public static void armLiveTestLossInjection() {
         LIVE_TEST_DROPPED_TCP_PACKETS.set(0);
         LIVE_TEST_FAST_RETRANSMITS.set(0);
+        LIVE_TEST_DUP_ACK_CANDIDATES.set(0);
+        LIVE_TEST_SACK_DUP_ACKS.set(0);
+        LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.set(0);
         LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.set(true);
     }
 
     public static int getLiveTestDroppedPacketCount() { return LIVE_TEST_DROPPED_TCP_PACKETS.get(); }
     public static int getLiveTestFastRetransmitCount() { return LIVE_TEST_FAST_RETRANSMITS.get(); }
+    public static int getLiveTestDuplicateAckCandidateCount() { return LIVE_TEST_DUP_ACK_CANDIDATES.get(); }
+    public static int getLiveTestSackDuplicateAckCount() { return LIVE_TEST_SACK_DUP_ACKS.get(); }
+    public static int getLiveTestWindowChangedDuplicateAckCount() { return LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.get(); }
+
+    static boolean isFastRetransmitDuplicateAck(long ackNumber, long lastAck, int dataLength,
+                                                 int advertisedWindow, int previousWindow,
+                                                 long[][] sackBlocks) {
+        return ackNumber == lastAck && dataLength == 0
+                && (advertisedWindow == previousWindow || (sackBlocks != null && sackBlocks.length > 0));
+    }
 
     private static boolean isTcpPayloadPacket(byte[] packet) {
         if (packet == null || packet.length < 40 || (packet[0] >>> 4 & 0x0F) != 4
@@ -748,8 +764,13 @@ public final class TunProxyEngine {
                     ? TcpReliability.parseSackBlocks(ackOptions) : new long[0][];
             s.downloadSender.markSacked(sackBlocks);
             int newlyAcked = s.downloadSender.acknowledge(ackNumber, nowAckMs);
-            if (newlyAcked == 0 && ackNumber == s.clientAckedServerSeq
-                    && dataLen == 0 && scaledClientWindow == s.clientWindow) {
+            if (newlyAcked == 0 && ackNumber == s.clientAckedServerSeq && dataLen == 0) {
+                LIVE_TEST_DUP_ACK_CANDIDATES.incrementAndGet();
+                if (sackBlocks.length > 0) LIVE_TEST_SACK_DUP_ACKS.incrementAndGet();
+                if (scaledClientWindow != s.clientWindow) LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.incrementAndGet();
+            }
+            if (newlyAcked == 0 && isFastRetransmitDuplicateAck(ackNumber,
+                    s.clientAckedServerSeq, dataLen, scaledClientWindow, s.clientWindow, sackBlocks)) {
                 TcpReliability.Sender.Transmission fastRetry =
                         s.downloadSender.noteDuplicateAck(ackNumber, sackBlocks, nowAckMs);
                 if (fastRetry != null) {

@@ -407,3 +407,9 @@ grep -Fq 'IPv6 TCP pseudo-header checksum validates' "$ROOT/test/ThrottleSelfTes
 grep -Fq 'IPv6 parser walks a bounded Hop-by-Hop extension header' "$ROOT/test/ThrottleSelfTest.java"
 grep -Fq 'IPv6 parser rejects fragmented datagrams until reassembly is implemented' "$ROOT/test/ThrottleSelfTest.java"
 echo "IPV6 HEADER AND TRANSPORT CHECKSUM FOUNDATION TESTS PASSED"
+
+# Live TCP fast-retransmit accounting must retain SACK duplicate ACKs across receive-window updates.
+grep -Fq 'isFastRetransmitDuplicateAck' "$SRC/TunProxyEngine.java"
+grep -Fq 'LIVE_TEST_SACK_DUP_ACKS.incrementAndGet()' "$SRC/TunProxyEngine.java"
+grep -Fq 'SACK duplicate ACK qualifies despite advertised window update' "$ROOT/test/ThrottleSelfTest.java"
+echo "SACK DUPLICATE ACK WINDOW-UPDATE REGRESSION CHECKS PASSED"

@@ -646,7 +646,7 @@ public final class TunProxyEngine {
                 // same SYN-ACK sequence instead of tearing down a live remote socket.
                 if (s.connected && !s.handshakeComplete) {
                     long synAckSeq = s.initialServerSeq;
-                    byte[] synAck = PacketUtil.buildTcpPacket(
+                    byte[] synAck = PacketUtil.buildTcpPacketWithOptions(
                             s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                             synAckSeq, s.clientNextSeq, PacketUtil.TCP_SYN | PacketUtil.TCP_ACK,
                             65535, synAckOptions(s), null, 0, 0);
@@ -659,7 +659,7 @@ public final class TunProxyEngine {
             ns.clientNextSeq = (seq + 1) & 0xFFFFFFFFL;
             ns.clientWindow = window;
             byte[] synOptions = tcpHdrLen > 20
-                    ? Arrays.copyOfRange(pkt, ipHdrLen + 20, ipHdrLen + tcpHdrLen) : new byte[0];
+                    ? java.util.Arrays.copyOfRange(pkt, ipHdrLen + 20, ipHdrLen + tcpHdrLen) : new byte[0];
             ns.clientWindowScale = TcpReliability.parseWindowScale(synOptions);
             ns.clientSackPermitted = TcpReliability.hasSackPermitted(synOptions);
             tcpSessions.put(key, ns);
@@ -685,7 +685,7 @@ public final class TunProxyEngine {
             if ((flags & PacketUtil.TCP_ACK) == 0 || ackNumber != s.serverSeq
                     || seq != s.clientNextSeq) {
                 if (s.connected) {
-                    byte[] synAck = PacketUtil.buildTcpPacket(
+                    byte[] synAck = PacketUtil.buildTcpPacketWithOptions(
                             s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                             s.initialServerSeq, s.clientNextSeq,
                             PacketUtil.TCP_SYN | PacketUtil.TCP_ACK, 65535, synAckOptions(s), null, 0, 0);
@@ -1149,7 +1149,7 @@ public final class TunProxyEngine {
             int tightEff = (g > 0 && (eff <= 0 || g < eff)) ? g : eff;
             advWin = advertisedWindowFor(tightEff);
         }
-        byte[] synAck = PacketUtil.buildTcpPacket(
+        byte[] synAck = PacketUtil.buildTcpPacketWithOptions(
                 s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                 s.serverSeq, s.clientNextSeq,
                 PacketUtil.TCP_SYN | PacketUtil.TCP_ACK, advWin, synAckOptions(s), null, 0, 0);

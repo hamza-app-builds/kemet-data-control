@@ -150,8 +150,9 @@ public final class ThrottleSelfTest {
                 "IPv6 TUN ULA source reaches global-unicast policy; other ULA/link-local/multicast flows fail closed");
         int mappedTun = (int) PacketUtil.readU32(tunSynthetic, 12);
         int mappedRemote = (int) PacketUtil.readU32(tunSynthetic, 16);
+        byte[] tunReplyPayload = new byte[] { 9 };
         byte[] tunReply = PacketUtil.buildTcpPacket(mappedRemote, 443, mappedTun, 41000,
-                2L, 2L, 0x18, 32768, new byte[] { 9 });
+                2L, 2L, 0x18, 32768, tunReplyPayload, 0, tunReplyPayload.length);
         byte[] tunReply6 = ipv6Translator.toIpv6(tunReply, tunReply.length);
         Ipv6PacketUtil.ParsedPacket tunReplyParsed = Ipv6PacketUtil.parse(tunReply6, tunReply6.length);
         check(tunReplyParsed != null

@@ -3,6 +3,13 @@ set -euo pipefail
 set -x
 
 adb wait-for-device
+ROOT_OUTPUT="$(adb root 2>&1 || true)"
+echo "$ROOT_OUTPUT"
+if ! echo "$ROOT_OUTPUT" | grep -Eiq 'restarting adbd as root|already running as root'; then
+  echo "The emulator must allow adb root for a real process-death test."
+  exit 1
+fi
+adb wait-for-device
 timeout 300 bash -c 'until adb shell service check package | grep -q found; do sleep 2; done'
 timeout 300 bash -c 'until adb shell service check activity | grep -q found; do sleep 2; done'
 # Do not start the live TUN probe until the emulator can reach the host-side TCP endpoint.
@@ -66,8 +73,13 @@ if [ -z "$ARM_LINE" ]; then
   adb logcat -d -v threadtime -t 3000 || true
   exit 1
 fi
-# Crash the package from the shell so Android must apply START_STICKY service recovery.
-adb shell am crash com.hamza.kemet.throttle
+# Kill the actual app/service process as root; Android must restart its START_STICKY VPN service.
+APP_PIDS="$(adb shell pidof com.hamza.kemet.throttle | tr -d '\r')"
+if [ -z "$APP_PIDS" ]; then
+  echo "Cannot find the VPN app process for the process-death test."
+  exit 1
+fi
+adb shell kill -9 $APP_PIDS
 
 # A fresh VPN_TUN_READY must appear after the external process crash.
 for attempt in $(seq 1 60); do

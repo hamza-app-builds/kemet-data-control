@@ -117,9 +117,9 @@ public final class HotspotProxyServer {
                     + hotspotAddress.getHostAddress() + ":" + PROXY_PORT
                     + " cap=" + store.hotspotCapKBps + " KB/s");
             return true;
-        } catch (Throwable t) {
+        } catch (Exception t) {
             isRunning = false;
-            try { if (serverSocket != null) serverSocket.close(); } catch (Throwable ignored) {}
+            try { if (serverSocket != null) serverSocket.close(); } catch (Exception ignored) {}
             serverSocket = null;
             DiagLog.log(ctx, "HOTSPOT_PROXY_ERR", "Bind failed on hotspot interface: " + t.getMessage());
             return false;
@@ -128,10 +128,10 @@ public final class HotspotProxyServer {
 
     public synchronized void stop() {
         isRunning = false;
-        try { if (serverSocket != null) serverSocket.close(); } catch (Throwable ignored) {}
+        try { if (serverSocket != null) serverSocket.close(); } catch (Exception ignored) {}
         serverSocket = null;
         for (Socket s : openSockets) {
-            try { s.close(); } catch (Throwable ignored) {}
+            try { s.close(); } catch (Exception ignored) {}
         }
         openSockets.clear();
         clientCount.set(0);
@@ -145,7 +145,7 @@ public final class HotspotProxyServer {
         if (cap < 0) {
             // Quota exceeded with BLOCK action -> close active client sockets immediately
             for (Socket s : openSockets) {
-                try { s.close(); } catch (Throwable ignored) {}
+                try { s.close(); } catch (Exception ignored) {}
             }
             openSockets.clear();
         } else {
@@ -172,13 +172,13 @@ public final class HotspotProxyServer {
             try {
                 Socket client = serverSocket.accept();
                 if (!isRunning) {
-                    try { client.close(); } catch (Throwable ignored) {}
+                    try { client.close(); } catch (Exception ignored) {}
                     break;
                 }
                 int clients = clientCount.incrementAndGet();
                 if (clients > MAX_CLIENTS) {
                     clientCount.decrementAndGet();
-                    try { client.close(); } catch (Throwable ignored) {}
+                    try { client.close(); } catch (Exception ignored) {}
                     continue;
                 }
                 activeClients = clients;
@@ -190,12 +190,12 @@ public final class HotspotProxyServer {
                 } catch (java.util.concurrent.RejectedExecutionException rejected) {
                     openSockets.remove(client);
                     activeClients = clientCount.updateAndGet(v -> Math.max(0, v - 1));
-                    try { client.close(); } catch (Throwable ignored) {}
+                    try { client.close(); } catch (Exception ignored) {}
                 }
             } catch (IOException e) {
                 if (!isRunning) break;
                 DiagLog.log(ctx, "HOTSPOT_ACCEPT_ERR", e.getClass().getSimpleName() + ": " + e.getMessage());
-            } catch (Throwable t) {
+            } catch (Exception t) {
                 DiagLog.log(ctx, "HOTSPOT_ACCEPT_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
             }
         }
@@ -231,12 +231,12 @@ public final class HotspotProxyServer {
             } else {
                 handleHttpProxy(client, in, out);
             }
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(ctx, "HOTSPOT_CLIENT_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
         } finally {
             openSockets.remove(client);
             activeClients = clientCount.updateAndGet(v -> Math.max(0, v - 1));
-            try { client.close(); } catch (Throwable ignored) {}
+            try { client.close(); } catch (Exception ignored) {}
         }
     }
 
@@ -322,7 +322,7 @@ public final class HotspotProxyServer {
             try {
                 out.write(new byte[] { 0x05, 0x04, 0x00, 0x01, 0, 0, 0, 0, 0, 0 });
                 out.flush();
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
         }
     }
 
@@ -466,7 +466,7 @@ public final class HotspotProxyServer {
         Thread up = new Thread(() -> copyThrottled(cIn, rOut), "HotspotUp");
         up.start();
         copyThrottled(rIn, cOut);
-        try { remote.shutdownOutput(); } catch (Throwable ignored) {}
+        try { remote.shutdownOutput(); } catch (Exception ignored) {}
         try { up.join(1500); } catch (InterruptedException ignored) {}
     }
 
@@ -485,7 +485,7 @@ public final class HotspotProxyServer {
                 out.write(buf, 0, n);
                 out.flush();
             }
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(ctx, "HOTSPOT_RELAY_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
         }
     }
@@ -641,7 +641,7 @@ public final class HotspotProxyServer {
                     + "\r\nConnection: close\r\n\r\n" + body;
             out.write(response.getBytes(StandardCharsets.US_ASCII));
             out.flush();
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     private static byte[] readExact(InputStream in, int len) throws IOException {
@@ -678,7 +678,7 @@ public final class HotspotProxyServer {
                     + body.length() + "\r\nConnection: close\r\n\r\n" + body;
             out.write(resp.getBytes(StandardCharsets.US_ASCII));
             out.flush();
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     /* ==================== OPTIONAL LOCAL-ONLY HOTSPOT + IP DETECTION ==================== */
@@ -706,7 +706,7 @@ public final class HotspotProxyServer {
                             if (cfg.SSID != null) ssid = cfg.SSID;
                             if (cfg.preSharedKey != null) pass = cfg.preSharedKey;
                         }
-                    } catch (Throwable ignored) {}
+                    } catch (Exception ignored) {}
                     localHotspotSsid = ssid;
                     localHotspotPass = pass;
                     // LocalOnlyHotspot creates its interface asynchronously. The initial
@@ -733,7 +733,7 @@ public final class HotspotProxyServer {
             }, new Handler(Looper.getMainLooper()));
         } catch (SecurityException se) {
             if (cb != null) cb.onFailed("يتطلب إذن الموقع/الأجهزة القريبة لإنشاء شبكة محلية، أو شغّل الهوت سبوت العادي من النظام.");
-        } catch (Throwable t) {
+        } catch (Exception t) {
             if (cb != null) cb.onFailed("خطأ: " + t.getMessage());
         }
     }
@@ -757,7 +757,7 @@ public final class HotspotProxyServer {
             if (hotspotReservation != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 hotspotReservation.close();
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         hotspotReservation = null;
         localHotspotSsid = "";
         localHotspotPass = "";
@@ -792,7 +792,7 @@ public final class HotspotProxyServer {
                     if (hotspotName) return (Inet4Address) addr;
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         return null;
     }
 

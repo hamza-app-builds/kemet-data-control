@@ -228,7 +228,7 @@ grep -Fq 'Reno fast recovery deflates congestion window to slow-start threshold 
 grep -Fq 'Maximum legal IPv4 UDP payload produces a full 65,535-byte IP packet' "$ROOT/test/ThrottleSelfTest.java"
 grep -Fq 'Maximum-size UDP packet retains a valid pseudo-header transport checksum' "$ROOT/test/ThrottleSelfTest.java"
 grep -Fq 'Application ID / package: `com.hamza.kemet.throttle`' "$ROOT/../README.md"
-grep -Fq 'Upgrade version: `2.3` (`versionCode=23`)' "$ROOT/README.md"
+grep -Fq 'Upgrade version: `2.3` (`versionCode=23`)' "$ROOT/../README.md"
 # SACK sender recovery, congestion-window gating, and deterministic loss/reorder simulation.
 grep -Fq 'parseSackBlocks' "$SRC/TcpReliability.java"
 grep -Fq 'markSacked(long[][] blocks)' "$SRC/TcpReliability.java"

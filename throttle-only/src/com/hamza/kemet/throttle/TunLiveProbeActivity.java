@@ -32,6 +32,8 @@ public final class TunLiveProbeActivity extends Activity {
 
     private void runLiveProbe() {
         String result;
+        int tcpBytes = -1;
+        int udpBytes = -1;
         try {
             try {
                 testProxyTlsPinning();
@@ -56,8 +58,10 @@ public final class TunLiveProbeActivity extends Activity {
             if (!DataThrottleVpnService.isRunning) throw new IllegalStateException("VPN TUN did not establish");
 
             TunProxyEngine.armLiveTestLossInjection();
-            int tcpBytes = probeTcp();
-            int udpBytes = probeUdp();
+            tcpBytes = probeTcp();
+            Log.i(TAG, "TCP_PROBE=PASS bytes=" + tcpBytes);
+            udpBytes = probeUdp();
+            Log.i(TAG, "UDP_PROBE=PASS bytes=" + udpBytes);
             long fastDeadline = System.currentTimeMillis() + 8_000L;
             while (TunProxyEngine.getLiveTestFastRetransmitCount() == 0
                     && System.currentTimeMillis() < fastDeadline) Thread.sleep(100L);
@@ -77,6 +81,7 @@ public final class TunLiveProbeActivity extends Activity {
         } catch (Exception error) {
             Log.e(TAG, "Live TUN/TLS probe failed", error);
             result = "TUN_LIVE_TEST=FAIL " + error.getClass().getSimpleName() + ": " + error.getMessage()
+                    + " TCP_BYTES=" + tcpBytes + " UDP_BYTES=" + udpBytes
                     + " DROPPED_TCP=" + TunProxyEngine.getLiveTestDroppedPacketCount()
                     + " FAST_RETRANSMITS=" + TunProxyEngine.getLiveTestFastRetransmitCount()
                     + " DUP_ACK_CANDIDATES=" + TunProxyEngine.getLiveTestDuplicateAckCandidateCount()

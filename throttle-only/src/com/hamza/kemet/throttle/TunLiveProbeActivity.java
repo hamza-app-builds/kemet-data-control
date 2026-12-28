@@ -94,7 +94,12 @@ public final class TunLiveProbeActivity extends Activity {
                 socket.setSoTimeout(5000);
                 socket.startHandshake();
                 byte[] request = new byte[4];
-                int read = socket.getInputStream().read(request);
+                int read = 0;
+                while (read < request.length) {
+                    int n = socket.getInputStream().read(request, read, request.length - read);
+                    if (n < 0) break;
+                    read += n;
+                }
                 if (read != 4 || !"ping".equals(new String(request, StandardCharsets.US_ASCII))) {
                     throw new IllegalStateException("TLS client request mismatch");
                 }
@@ -110,7 +115,12 @@ public final class TunLiveProbeActivity extends Activity {
             client.getOutputStream().write("ping".getBytes(StandardCharsets.US_ASCII));
             client.getOutputStream().flush();
             byte[] response = new byte[4];
-            int read = client.getInputStream().read(response);
+            int read = 0;
+            while (read < response.length) {
+                int n = client.getInputStream().read(response, read, response.length - read);
+                if (n < 0) break;
+                read += n;
+            }
             if (read != 4 || !"pong".equals(new String(response, StandardCharsets.US_ASCII))) {
                 throw new IllegalStateException("TLS pinned client did not receive expected response");
             }

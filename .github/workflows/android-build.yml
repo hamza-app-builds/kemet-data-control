@@ -44,6 +44,20 @@ jobs:
           LEGACY_EXPECTED_CERT_SHA256: ${{ secrets.LEGACY_EXPECTED_CERT_SHA256 }}
         run: |
           set -euo pipefail
+          for secret_name in LEGACY_RELEASE_KEYSTORE_BASE64 LEGACY_RELEASE_KEY_ALIAS LEGACY_RELEASE_KEYSTORE_PASSWORD LEGACY_EXPECTED_CERT_SHA256; do
+            case "$secret_name" in
+              LEGACY_RELEASE_KEYSTORE_BASE64) secret_value="${LEGACY_RELEASE_KEYSTORE_BASE64:-}" ;;
+              LEGACY_RELEASE_KEY_ALIAS) secret_value="${LEGACY_RELEASE_KEY_ALIAS:-}" ;;
+              LEGACY_RELEASE_KEYSTORE_PASSWORD) secret_value="${LEGACY_RELEASE_KEYSTORE_PASSWORD:-}" ;;
+              LEGACY_EXPECTED_CERT_SHA256) secret_value="${LEGACY_EXPECTED_CERT_SHA256:-}" ;;
+            esac
+            if [ -n "$secret_value" ]; then
+              echo "::notice::Required upgrade secret is present: $secret_name"
+            else
+              echo "::warning::Required upgrade secret is missing: $secret_name"
+            fi
+            unset secret_value
+          done
           if [ -n "${LEGACY_RELEASE_KEYSTORE_BASE64:-}" ] &&
              [ -n "${LEGACY_RELEASE_KEY_ALIAS:-}" ] &&
              [ -n "${LEGACY_RELEASE_KEYSTORE_PASSWORD:-}" ] &&

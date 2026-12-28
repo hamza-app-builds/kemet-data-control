@@ -1309,6 +1309,16 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             root.addView(grant);
         }
 
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            TextView legacyWarning = UiKit.mutedText(this, pal,
+                    "ℹ️ جهازك أقدم من Android 10؛ قد لا يستطيع النظام إسناد كل اتصال إلى التطبيق بدقة، لذلك قد تكون السرعة الفردية لبعض التطبيقات تقريبية.");
+            legacyWarning.setTextColor(pal.amber);
+            LinearLayout.LayoutParams warningLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            warningLp.topMargin = ThemePalette.dp(this, 8);
+            root.addView(legacyWarning, warningLp);
+        }
+
         Button add = UiKit.solidBtn(this, pal, "＋ إضافة تطبيقات إلى قائمة الخلفية", pal.primary, 0xFFFFFFFF);
         LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, ThemePalette.dp(this, 44));

@@ -709,7 +709,12 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             try {
                 b.addAddress("fd00:1:fd00:1:fd00:1:fd00:1", 128);
                 b.addRoute("::", 0);
-            } catch (Throwable ignored) {}
+            } catch (Throwable ipv6RouteError) {
+                // Do not establish a partial VPN that could leak IPv6 outside the
+                // IPv4-only engine. Failing startup is safer than silent bypass.
+                throw new IllegalStateException(
+                        "IPv6 fail-closed route could not be installed", ipv6RouteError);
+            }
 
             String[] dns = store.getDnsServers();
             b.addDnsServer(dns[0]);

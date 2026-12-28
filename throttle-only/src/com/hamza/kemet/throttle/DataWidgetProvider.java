@@ -47,7 +47,7 @@ public final class DataWidgetProvider extends AppWidgetProvider {
             RemoteViews rv = new RemoteViews(context.getPackageName(), R.layout.widget_data);
 
             long kbps = DataThrottleVpnService.isRunning
-                    ? Math.max(store.getTotalLiveKBps(), DataThrottleVpnService.deviceLiveBytesPerSec / 2048L)
+                    ? Math.max(store.getTotalLiveKBps(), DataThrottleVpnService.deviceLiveBytesPerSec / 1024L)
                     : 0L;
             double mb = store.getTotalTodayBytes() / (1024.0 * 1024.0);
             rv.setTextViewText(R.id.widget_title, "🛡️ محبس الداتا");

@@ -59,6 +59,8 @@ print("ANDROID MANIFEST STATIC CHECKS PASSED")
 PY
 
 grep -Fq 'NET_CAPABILITY_VALIDATED' "$SRC/NetworkStateHelper.java"
+grep -Fq 'private final SecureRandom rnd = new SecureRandom();' "$SRC/TunProxyEngine.java"
+grep -Fq 'us.selKey.interestOps(us.selKey.interestOps() & ~SelectionKey.OP_READ);' "$SRC/TunProxyEngine.java"
 grep -Fq 'NET_CAPABILITY_NOT_VPN' "$SRC/NetworkStateHelper.java"
 grep -Fq 'MAX_UDP_QUEUE_PACKETS = 64' "$SRC/TunProxyEngine.java"
 grep -Fq 'MAX_UDP_QUEUE_BYTES = 256 * 1024' "$SRC/TunProxyEngine.java"

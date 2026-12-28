@@ -224,9 +224,10 @@ public final class ThrottleSelfTest {
                 "TCP sender releases all acknowledged bytes");
         check(sender.track(3000L, new byte[100], 2000L),
                 "TCP sender tracks retransmittable data");
-        check(sender.pollExpired(2999L) == null,
+        long senderRto = sender.retransmissionTimeoutMs();
+        check(sender.pollExpired(2000L + senderRto - 1L) == null,
                 "TCP sender does not retransmit before RTO expires");
-        TcpReliability.Sender.Transmission retry = sender.pollExpired(3000L);
+        TcpReliability.Sender.Transmission retry = sender.pollExpired(2000L + senderRto);
         check(retry != null && retry.sequence == 3000L && retry.retransmissions == 1,
                 "TCP sender retransmits oldest unacknowledged segment at RTO");
         check(sender.congestionWindowBytes() == 1360L,

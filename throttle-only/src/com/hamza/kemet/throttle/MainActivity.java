@@ -469,7 +469,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         LinearLayout spHd = new LinearLayout(this);
         spHd.setOrientation(LinearLayout.HORIZONTAL);
         spHd.setGravity(Gravity.CENTER_VERTICAL);
-        TextView spTitle = UiKit.cardTitle(this, pal, "🎚️ سقف سرعة الإنترنت للهاتف كله");
+        TextView spTitle = UiKit.cardTitle(this, pal, "🎚️ سقف السرعة (لكل تطبيق أو إجمالي)");
         spHd.addView(spTitle, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         tvGlobalBadge = new TextView(this);
         tvGlobalBadge.setTextSize(12f);
@@ -513,6 +513,19 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         spRow.addView(btnDrawer, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, ThemePalette.dp(this, 42)));
 
         speedCard.addView(spRow);
+        Button btnPerApp = UiKit.outlineBtn(this, pal,
+                store.globalSpeedPerApp ? "الوضع: لكل تطبيق (300 لكل تطبيق)" : "الوضع: إجمالي الجهاز (300 تتوزع على الكل)",
+                pal.surface2, pal.primary, pal.primaryText);
+        btnPerApp.setOnClickListener(v -> {
+            store.globalSpeedPerApp = !store.globalSpeedPerApp;
+            store.saveSettings();
+            btnPerApp.setText(store.globalSpeedPerApp
+                    ? "الوضع: لكل تطبيق (300 لكل تطبيق)" : "الوضع: إجمالي الجهاز (300 تتوزع على الكل)");
+            if (DataThrottleVpnService.isRunning) launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
+            Toast.makeText(this, store.globalSpeedPerApp
+                    ? "كل تطبيق له السقف لوحده" : "السقف إجمالي يتوزع على كل التطبيقات", Toast.LENGTH_SHORT).show();
+        });
+        speedCard.addView(btnPerApp);
         TextView spNote = UiKit.mutedText(this, pal,
                 "اختر سرعة من 16 KB/s حتى 4 MB/s أو اكتب رقمًا مخصصًا. القطع والتجميد المحفوظان لكل تطبيق يظلان ساريين حتى بعد فصل الإنترنت وإعادته.");
         spNote.setPadding(0, ThemePalette.dp(this, 6), 0, 0);
@@ -693,7 +706,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         }
         updateLiveHeaderAndHome();
         Toast.makeText(this,
-                kbps > 0 ? ("⚡ تم تطبيق سرعة " + UiKit.fmtSpeedPreset(kbps) + " فورًا على الجهاز كله")
+                kbps > 0 ? ("⚡ تم تطبيق سرعة " + UiKit.fmtSpeedPreset(kbps) + (store.globalSpeedPerApp ? " لكل تطبيق" : " إجمالي الجهاز"))
                          : "♻️ تم إلغاء السرعة الموحدة (وضع تلقائي)",
                 Toast.LENGTH_SHORT).show();
     }

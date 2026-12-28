@@ -51,8 +51,10 @@ public final class TunProxyEngine {
         void onAutoFreezeBurst(String pkg, int burstMb);
     }
 
-    private static final int MAX_TCP_SESSIONS = 420;
-    private static final int MAX_UDP_SESSIONS = 256;
+    // Session ceilings cap aggregate queued payload memory to approximately 62 MiB:
+    // 120 TCP x 256 KiB + 64 UDP x (256 KiB upload + 256 KiB download).
+    private static final int MAX_TCP_SESSIONS = 120;
+    private static final int MAX_UDP_SESSIONS = 64;
     private static final int TCP_MSS = 1360;
     private static final long TCP_IDLE_MS = 65_000L;
     private static final long UDP_IDLE_MS = 35_000L;
@@ -937,7 +939,7 @@ public final class TunProxyEngine {
 
     private void openTcpRemote(TcpSession s) {
         try {
-            if (tcpSessions.size() > MAX_TCP_SESSIONS) evictOldestTcp();
+            if (tcpSessions.size() >= MAX_TCP_SESSIONS) evictOldestTcp();
             SocketChannel ch = SocketChannel.open();
             ch.configureBlocking(false);
             ch.socket().setTcpNoDelay(true);
@@ -1125,7 +1127,7 @@ public final class TunProxyEngine {
         try {
             UdpSession us = udpSessions.get(key);
             if (us == null) {
-                if (udpSessions.size() > MAX_UDP_SESSIONS) evictOldestUdp();
+                if (udpSessions.size() >= MAX_UDP_SESSIONS) evictOldestUdp();
                 DatagramChannel ch = DatagramChannel.open();
                 ch.configureBlocking(false);
                 if (!vpn.protect(ch.socket())) { ch.close(); return; }

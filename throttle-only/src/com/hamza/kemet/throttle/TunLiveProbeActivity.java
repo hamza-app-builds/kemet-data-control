@@ -282,7 +282,7 @@ public final class TunLiveProbeActivity extends Activity {
         try {
             try {
                 socket.connect(new InetSocketAddress(
-                        InetAddress.getByName("2001:db8::2"), 443), 2500);
+                        InetAddress.getByName("2606:4700:4700::1111"), 443), 2500);
             } catch (java.io.IOException expectedUnreachableDocumentationAddress) {
                 // The documentation prefix is intentionally unreachable; the proof is
                 // that its TCP packet was translated by the TUN engine before upstream failure.

@@ -21,7 +21,18 @@ public final class Ipv6PacketUtil {
 
     /** Only global-unicast 2000::/3 is accepted; other IPv6 traffic fails closed inside TUN. */
     public static boolean isGlobalUnicast(byte[] address) {
-        return address != null && address.length == 16 && (address[0] & 0xE0) == 0x20;
+        if (address == null || address.length != 16 || (address[0] & 0xE0) != 0x20) return false;
+        int first = address[0] & 0xFF;
+        int second = address[1] & 0xFF;
+        int third = address[2] & 0xFF;
+        int fourth = address[3] & 0xFF;
+        // Exclude IETF protocol assignments (2001::/23), documentation (2001:db8::/32),
+        // deprecated 6to4 (2002::/16), and documentation (3fff::/20).
+        if (first == 0x20 && second == 0x01 && (third & 0xFE) == 0x00) return false;
+        if (first == 0x20 && second == 0x01 && third == 0x0D && fourth == 0xB8) return false;
+        if (first == 0x20 && second == 0x02) return false;
+        if (first == 0x3F && second == 0xFF && (third & 0xF0) == 0x00) return false;
+        return true;
     }
     /** The only non-global source allowed from the VPN TUN interface. */
     public static boolean isTunAddress(byte[] address) {

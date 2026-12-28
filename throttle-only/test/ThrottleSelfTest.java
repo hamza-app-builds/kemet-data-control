@@ -67,8 +67,8 @@ public final class ThrottleSelfTest {
     }
 
     public static void main(String[] args) throws Exception {
-        byte[] ipv6Source = InetAddress.getByName("2001:db8::1").getAddress();
-        byte[] ipv6Destination = InetAddress.getByName("2001:db8::2").getAddress();
+        byte[] ipv6Source = InetAddress.getByName("2606:4700:4700::1001").getAddress();
+        byte[] ipv6Destination = InetAddress.getByName("2606:4700:4700::1002").getAddress();
         byte[] ipv6UdpPayload = "ipv6-udp-check".getBytes(StandardCharsets.US_ASCII);
         byte[] ipv6Udp = Ipv6PacketUtil.buildUdpPacket(
                 ipv6Source, 53000, ipv6Destination, 53, ipv6UdpPayload);
@@ -123,11 +123,19 @@ public final class ThrottleSelfTest {
         Ipv6PacketTranslator ipv6Translator = new Ipv6PacketTranslator(ipv6AddressMap);
         byte[] tunAddress = InetAddress.getByName("fd42:6d61:6862:6173::1").getAddress();
         byte[] ulaAddress = InetAddress.getByName("fd42:6d61:6862:6173::2").getAddress();
+        byte[] documentationAddress = InetAddress.getByName("2001:db8::2").getAddress();
+        byte[] protocolAssignmentAddress = InetAddress.getByName("2001:2::1").getAddress();
+        byte[] sixToFourAddress = InetAddress.getByName("2002::1").getAddress();
+        byte[] documentation3fffAddress = InetAddress.getByName("3fff::1").getAddress();
         byte[] linkLocalAddress = InetAddress.getByName("fe80::2").getAddress();
         byte[] multicastAddress = InetAddress.getByName("ff02::1").getAddress();
         check(Ipv6PacketUtil.isGlobalUnicast(ipv6Source)
                         && Ipv6PacketUtil.isTunAddress(tunAddress)
                         && !Ipv6PacketUtil.isTunAddress(ulaAddress)
+                        && !Ipv6PacketUtil.isGlobalUnicast(documentationAddress)
+                        && !Ipv6PacketUtil.isGlobalUnicast(protocolAssignmentAddress)
+                        && !Ipv6PacketUtil.isGlobalUnicast(sixToFourAddress)
+                        && !Ipv6PacketUtil.isGlobalUnicast(documentation3fffAddress)
                         && !Ipv6PacketUtil.isGlobalUnicast(linkLocalAddress)
                         && !Ipv6PacketUtil.isGlobalUnicast(multicastAddress),
                 "IPv6 guard recognizes the exact TUN ULA source and rejects other non-global addresses");

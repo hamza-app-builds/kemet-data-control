@@ -120,8 +120,8 @@ public final class TunProxyEngine {
     public static int getLiveTestIpv6CapturedPacketCount() { return LIVE_TEST_IPV6_CAPTURED_PACKETS.get(); }
     private static boolean isLiveTestIpv6ProbeDestination(byte[] address) {
         if (address == null || address.length != 16) return false;
-        int[] expected = {0x20, 0x01, 0x0D, 0xB8, 0, 0, 0, 0,
-                0, 0, 0, 0, 0, 0, 0, 2};
+        int[] expected = {0x26, 0x06, 0x47, 0x00, 0x47, 0x00, 0, 0,
+                0, 0, 0, 0, 0, 0, 0x11, 0x11};
         for (int i = 0; i < expected.length; i++) {
             if ((address[i] & 0xFF) != expected[i]) return false;
         }

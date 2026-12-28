@@ -194,7 +194,10 @@ public final class HotspotProxyServer {
                 }
             } catch (IOException e) {
                 if (!isRunning) break;
-            } catch (Throwable ignored) {}
+                DiagLog.log(ctx, "HOTSPOT_ACCEPT_ERR", e.getClass().getSimpleName() + ": " + e.getMessage());
+            } catch (Throwable t) {
+                DiagLog.log(ctx, "HOTSPOT_ACCEPT_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
+            }
         }
     }
 
@@ -228,7 +231,8 @@ public final class HotspotProxyServer {
             } else {
                 handleHttpProxy(client, in, out);
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            DiagLog.log(ctx, "HOTSPOT_CLIENT_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
         } finally {
             openSockets.remove(client);
             activeClients = clientCount.updateAndGet(v -> Math.max(0, v - 1));
@@ -481,7 +485,9 @@ public final class HotspotProxyServer {
                 out.write(buf, 0, n);
                 out.flush();
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            DiagLog.log(ctx, "HOTSPOT_RELAY_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
+        }
     }
 
 

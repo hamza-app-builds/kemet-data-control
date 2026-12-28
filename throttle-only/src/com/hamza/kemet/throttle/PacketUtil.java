@@ -125,6 +125,22 @@ public final class PacketUtil {
      * Validate a TCP/UDP checksum over the exact IPv4 payload.
      * A zero UDP checksum is valid for IPv4 (RFC 768); TCP checksums are mandatory.
      */
+    /** Sequence-space helpers for the synthetic TCP endpoint (RFC 793 serial arithmetic). */
+    public static boolean isTcpAckInRange(long ack, long lastAck, long nextSeq) {
+        final long mask = 0xFFFFFFFFL;
+        long sent = (nextSeq - lastAck) & mask;
+        long advance = (ack - lastAck) & mask;
+        return sent < 0x80000000L && advance <= sent;
+    }
+
+    /** Bytes the peer is currently permitting us to have in flight. */
+    public static int tcpWindowAvailable(long lastAck, long nextSeq, int advertisedWindow) {
+        if (advertisedWindow <= 0) return 0;
+        long outstanding = (nextSeq - lastAck) & 0xFFFFFFFFL;
+        if (outstanding >= 0x80000000L) return 0;
+        return (int) Math.max(0L, (long) advertisedWindow - outstanding);
+    }
+
     public static boolean isValidTransportChecksum(byte[] pkt, int ipHdrLen, int l4Len,
                                                    int srcIp, int dstIp, int proto) {
         if (pkt == null || ipHdrLen < 20 || l4Len < 8

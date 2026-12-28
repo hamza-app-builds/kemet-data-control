@@ -294,6 +294,46 @@ public final class TcpReliability {
         }
     }
 
+    public static boolean hasSackPermitted(byte[] options) {
+        if (options == null) return false;
+        int i = 0;
+        while (i < options.length) {
+            int kind = options[i] & 0xff;
+            if (kind == 0) break;
+            if (kind == 1) { i++; continue; }
+            if (i + 1 >= options.length) return false;
+            int len = options[i + 1] & 0xff;
+            if (len < 2 || i + len > options.length) return false;
+            if (kind == 4) return len == 2;
+            i += len;
+        }
+        return false;
+    }
+
+    /** Encodes up to three SACK blocks as a correctly padded TCP option. */
+    public static byte[] buildSackOption(long[][] blocks) {
+        if (blocks == null || blocks.length == 0) return new byte[0];
+        int count = Math.min(3, blocks.length);
+        int rawLength = 2 + count * 8;
+        int paddedLength = (rawLength + 3) & ~3;
+        byte[] option = new byte[paddedLength];
+        option[0] = 5;
+        option[1] = (byte) rawLength;
+        for (int i = 0; i < count; i++) {
+            if (blocks[i] == null || blocks[i].length < 2) return new byte[0];
+            writeU32(option, 2 + i * 8, blocks[i][0]);
+            writeU32(option, 6 + i * 8, blocks[i][1]);
+        }
+        return option;
+    }
+
+    private static void writeU32(byte[] out, int off, long value) {
+        out[off] = (byte) (value >>> 24);
+        out[off + 1] = (byte) (value >>> 16);
+        out[off + 2] = (byte) (value >>> 8);
+        out[off + 3] = (byte) value;
+    }
+
     /** Reads the Window Scale shift from a SYN options field; -1 means absent/invalid. */
     public static int parseWindowScale(byte[] options) {
         if (options == null) return -1;

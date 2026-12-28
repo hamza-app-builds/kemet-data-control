@@ -172,7 +172,7 @@ public final class ShizukuHelper {
         }
     }
 
-    static boolean isAllowedShellCommand(String command) {
+    public static boolean isAllowedShellCommand(String command) {
         if (command == null) return false;
         if ("which tc || ls /system/bin/tc 2>/dev/null".equals(command)
                 || "ip -o link show 2>/dev/null".equals(command)) return true;

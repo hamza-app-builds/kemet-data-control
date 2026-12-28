@@ -100,6 +100,8 @@ grep -Fq 'store.userWantedVpn' "$SRC/WakeArmer.java"
 grep -Fq 'updateNoInternetSleepTimer' "$SRC/DataThrottleVpnService.java"
 
 # IPv6 fallback: preserve native connectivity rather than black-holing IPv6.
+grep -Fq 'يظل IPv6 على مسار الشبكة الأصلي خارج تحكم التطبيق' "$SRC/SettingsTabBuilder.java"
+! grep -Fq 'يظل مسار IPv6 داخل الـVPN لمنع تسربه' "$SRC/SettingsTabBuilder.java"
 # The IPv4-only VPN must not install an IPv6 default route or synthesize AAAA NODATA.
 ! grep -Fq 'b.addRoute("::", 0)' "$SRC/DataThrottleVpnService.java"
 grep -Fq 'IPV6_BYPASS' "$SRC/DataThrottleVpnService.java"

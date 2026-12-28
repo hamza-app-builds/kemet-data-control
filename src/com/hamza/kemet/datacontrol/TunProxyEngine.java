@@ -385,12 +385,6 @@ public final class TunProxyEngine {
             return TokenBucket.MIN_THROTTLE_KBPS;
         }
 
-        // 13) Hotspot Cap Guard
-        if (store.hotspotGuardEnabled && store.hotspotCapKBps > 0) {
-            if (inBg) return Math.min(store.hotspotCapKBps, 64);
-            return store.hotspotCapKBps;
-        }
-
         // 14) Global Custom Device Speed Override
         if (store.globalCustomSpeedKBps > 0) {
             int gSpd = Math.max(RuleStore.WA_BG_LITE_KBPS, store.globalCustomSpeedKBps);

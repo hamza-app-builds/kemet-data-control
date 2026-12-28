@@ -395,6 +395,9 @@ public final class ThrottleSelfTest {
         priorSackRecovery.markSacked(new long[][] { { 5100L, 5200L } });
         check(priorSackRecovery.hasSackedOutstanding(),
                 "TCP sender retains prior SACK evidence for an unsacked hole");
+        check(!TcpReliability.isFastRetransmitDuplicateAck(
+                        5000L, 5000L, 0, 32768, 65535, new long[0][], false),
+                "Window-update ACK without prior SACK evidence remains excluded");
         check(TcpReliability.isFastRetransmitDuplicateAck(
                         5000L, 5000L, 0, 32768, 65535, new long[0][], true),
                 "Prior SACK evidence preserves duplicate ACK eligibility across a window update");

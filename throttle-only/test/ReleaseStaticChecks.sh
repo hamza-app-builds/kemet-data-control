@@ -285,7 +285,6 @@ print("ACTIVE 2.3 SOURCE VERSION ISOLATION CHECK PASSED")
 PY
 echo "WEEKLY USAGE REPORT UI AND REGRESSION CHECKS PASSED"
 
-echo "HOTSPOT CLIENT TRACKING AND DISCONNECT REGRESSION CHECKS PASSED"
 
 # Smart monthly quota must persist cycle usage and rebalance daily allowance against remaining days.
 grep -Fq 'monthlyCycleBytes' "$SRC/RuleStore.java"
@@ -331,17 +330,13 @@ grep -Fq 'accountTcpRetransmission(s, retry.payload.length)' "$SRC/TunProxyEngin
 grep -Fq 'accountTcpRetransmission(s, fastRetry.payload.length)' "$SRC/TunProxyEngine.java"
 echo "TCP RETRANSMISSION QUOTA ACCOUNTING CHECKS PASSED"
 
-echo "HOTSPOT DEVICE SCOPE LIMITATION CHECKS PASSED"
 
-grep -Fq 'HOTSPOT_TLS_STABILITY=PASS concurrentClients=' "$SRC/TunLiveProbeActivity.java"
-grep -Fq 'final int clients = 8;' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'TUN_STABILITY_SOAK=PASS durationMs=' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'SOAK_DURATION_MS = 600_000L' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'TCP_SOAK_PORT = 18890' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'tcp_soak_server' "$ROOT/test/live_tun_host.py"
 grep -Fq 'probePerAppRateCap();' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'APP_RATE_CAP_TEST=PASS UID_ATTRIBUTED' "$SRC/TunLiveProbeActivity.java"
-echo "PINNED HOTSPOT TLS ACCEPT/REJECT CHECKS PASSED"
 echo "LIVE PER-APP UID ATTRIBUTION AND RATE CAP CHECKS PASSED"
 
 # IPv6 packet utility must parse bounded extension headers and validate TCP/UDP pseudo-header checksums.

@@ -121,6 +121,21 @@ public final class ThrottleSelfTest {
 
         Ipv6AddressMap ipv6AddressMap = new Ipv6AddressMap();
         Ipv6PacketTranslator ipv6Translator = new Ipv6PacketTranslator(ipv6AddressMap);
+        byte[] ulaAddress = InetAddress.getByName("fd42:6d61:6862:6173::2").getAddress();
+        byte[] linkLocalAddress = InetAddress.getByName("fe80::2").getAddress();
+        byte[] multicastAddress = InetAddress.getByName("ff02::1").getAddress();
+        check(Ipv6PacketUtil.isGlobalUnicast(ipv6Source)
+                        && !Ipv6PacketUtil.isGlobalUnicast(ulaAddress)
+                        && !Ipv6PacketUtil.isGlobalUnicast(linkLocalAddress)
+                        && !Ipv6PacketUtil.isGlobalUnicast(multicastAddress),
+                "IPv6 fail-closed guard accepts only global-unicast 2000::/3 addresses");
+        byte[] ulaTcp = Ipv6PacketUtil.buildTcpPacket(
+                ulaAddress, 41000, ipv6Destination, 443, 1L, 0L, 0x18, 32768, ipv6TcpPayload);
+        byte[] linkLocalTcp = Ipv6PacketUtil.buildTcpPacket(
+                ipv6Source, 41000, linkLocalAddress, 443, 1L, 0L, 0x18, 32768, ipv6TcpPayload);
+        check(ipv6Translator.toIpv4(ulaTcp, ulaTcp.length) == null
+                        && ipv6Translator.toIpv4(linkLocalTcp, linkLocalTcp.length) == null,
+                "IPv6 translator drops ULA and link-local packets instead of opening protected upstream sockets");
         byte[] translatedTcpSource = new byte[] { 2, 4, 0x05, (byte) 0xB4 };
         byte[] translatedTcpPayload = "IPv6-to-IPv4-to-IPv6".getBytes(StandardCharsets.US_ASCII);
         byte[] translatableIpv6Tcp = Ipv6PacketUtil.buildTcpPacketWithOptions(

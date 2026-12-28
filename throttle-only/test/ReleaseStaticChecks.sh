@@ -297,6 +297,31 @@ grep -Fq 'exec bash "$ROOT/throttle-only/build_apk.sh" "$@"' "$ROOT/../build_apk
 ! grep -Fq 'KemetData2026!' "$ROOT/../build_apk.sh"
 echo "NETWORK, QUEUE, BACKGROUND POLICY AND LEGACY PACKAGE UPGRADE CHECKS PASSED"
 
+# Weekly usage report must be wired into the settings UI and tested with deterministic dates.
+grep -Fq 'formatWeeklyUsageReport' "$SRC/RuleStore.java"
+grep -Fq 'تقرير استهلاك آخر 7 أيام' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'Weekly usage report sums only the requested seven calendar days' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'Weekly usage report divides by seven days including missing days' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'Weekly usage report identifies the peak day and usage' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'Weekly usage report rejects invalid end dates' "$ROOT/test/ThrottleSelfTest.java"
+python3 - "$SRC" <<'PY'
+import pathlib, re, sys
+source_root = pathlib.Path(sys.argv[1])
+pattern = re.compile(r'(?<![\\w.])(?:5\\.1\\.0|51\\.0)(?![\\w.])')
+hits = []
+for path in source_root.rglob("*"):
+    if path.is_file() and path.suffix in {".java", ".xml"}:
+        try:
+            content = path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            continue
+        if pattern.search(content):
+            hits.append(str(path))
+assert not hits, "Legacy 5.1.0/51.0 release identifiers leaked into active 2.3 source: " + ", ".join(hits)
+print("ACTIVE 2.3 SOURCE VERSION ISOLATION CHECK PASSED")
+PY
+echo "WEEKLY USAGE REPORT UI AND REGRESSION CHECKS PASSED"
+
 # TCP retransmissions must consume aggregate/per-app quota and background accounting.
 grep -Fq 'private int accountTcpRetransmission(TcpSession s, int payloadBytes)' "$SRC/TunProxyEngine.java"
 grep -Fq 'int wireBytes = wireBytesTcp(payloadBytes)' "$SRC/TunProxyEngine.java"

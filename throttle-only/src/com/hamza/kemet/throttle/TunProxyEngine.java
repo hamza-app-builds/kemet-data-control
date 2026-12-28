@@ -710,13 +710,17 @@ public final class TunProxyEngine {
                         s.clientAckedServerSeq, s.serverSeq)) {
             long ackNumber = PacketUtil.readU32(pkt, ipHdrLen + 8);
             long nowAckMs = System.currentTimeMillis();
+            int scaledClientWindow = s.clientWindowScale >= 0
+                    ? (int) Math.min(Integer.MAX_VALUE, (long) window << s.clientWindowScale) : window;
+            byte[] ackOptions = tcpHdrLen > 20
+                    ? java.util.Arrays.copyOfRange(pkt, ipHdrLen + 20, ipHdrLen + tcpHdrLen)
+                    : new byte[0];
+            long[][] sackBlocks = s.clientSackPermitted
+                    ? TcpReliability.parseSackBlocks(ackOptions) : new long[0][];
+            s.downloadSender.markSacked(sackBlocks);
             int newlyAcked = s.downloadSender.acknowledge(ackNumber, nowAckMs);
-            if (newlyAcked == 0 && ackNumber == s.clientAckedServerSeq) {
-                byte[] ackOptions = tcpHdrLen > 20
-                        ? java.util.Arrays.copyOfRange(pkt, ipHdrLen + 20, ipHdrLen + tcpHdrLen)
-                        : new byte[0];
-                long[][] sackBlocks = s.clientSackPermitted
-                        ? TcpReliability.parseSackBlocks(ackOptions) : new long[0][];
+            if (newlyAcked == 0 && ackNumber == s.clientAckedServerSeq
+                    && dataLen == 0 && scaledClientWindow == s.clientWindow) {
                 TcpReliability.Sender.Transmission fastRetry =
                         s.downloadSender.noteDuplicateAck(ackNumber, sackBlocks, nowAckMs);
                 if (fastRetry != null) {
@@ -732,9 +736,9 @@ public final class TunProxyEngine {
                     DiagLog.log(vpn, "TCP_FAST_RETRANSMIT", "flow=" + s.key
                             + " bytes=" + fastRetry.payload.length);
                 }
+            } else if (newlyAcked == 0) {
+                s.downloadSender.resetDuplicateAcks();
             }
-            int scaledClientWindow = s.clientWindowScale >= 0
-                    ? (int) Math.min(Integer.MAX_VALUE, (long) window << s.clientWindowScale) : window;
             if (ackNumber != s.clientAckedServerSeq || scaledClientWindow != s.clientWindow) {
                 s.clientAckedServerSeq = ackNumber;
                 s.clientWindow = scaledClientWindow;

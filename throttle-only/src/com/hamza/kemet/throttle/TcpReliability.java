@@ -242,6 +242,10 @@ public final class TcpReliability {
                 duplicateAcks++;
             }
             markSacked(sackBlocks);
+            if (duplicateAcks > 3) {
+                congestion.onAdditionalDuplicateAck();
+                return null;
+            }
             if (duplicateAcks != 3 || outstanding.isEmpty()) return null;
             Outstanding hole = null;
             for (Outstanding item : outstanding) {
@@ -318,6 +322,7 @@ public final class TcpReliability {
         private long cwnd;
         private long ssthresh = 64 * 1024L;
         private long additiveRemainder;
+        private boolean fastRecovery;
 
         public Congestion(int mss) {
             if (mss < 256 || mss > 65_535) throw new IllegalArgumentException("invalid MSS");
@@ -328,6 +333,12 @@ public final class TcpReliability {
         public synchronized long slowStartThreshold() { return ssthresh; }
         public synchronized void onAck(long newlyAckedBytes) {
             if (newlyAckedBytes <= 0) return;
+            if (fastRecovery) {
+                cwnd = ssthresh;
+                fastRecovery = false;
+                additiveRemainder = 0;
+                return;
+            }
             if (cwnd < ssthresh) {
                 cwnd += Math.min(newlyAckedBytes, 2L * mss);
             } else {
@@ -342,10 +353,15 @@ public final class TcpReliability {
             ssthresh = Math.max(2L * mss, cwnd / 2L);
             cwnd = mss;
             additiveRemainder = 0;
+            fastRecovery = false;
         }
         public synchronized void onDuplicateAck() {
             ssthresh = Math.max(2L * mss, cwnd / 2L);
             cwnd = ssthresh + 3L * mss;
+            fastRecovery = true;
+        }
+        public synchronized void onAdditionalDuplicateAck() {
+            if (fastRecovery) cwnd = Math.min(16L * 1024 * 1024, cwnd + mss);
         }
     }
 

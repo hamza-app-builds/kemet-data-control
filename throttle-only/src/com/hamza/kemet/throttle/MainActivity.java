@@ -63,6 +63,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
     private static final int TAB_FREEZE = 2;
     private static final int TAB_STATS = 3;
     private static final int TAB_SETTINGS = 4;
+    private static final int TAB_BACKGROUND = 5;
 
     private static final int[] READY_SPEEDS_KBPS = {
         16, 32, 64, 100, 128, 150, 200, 250, 300, 350, 400, 600, 800, 1024, 1536, 2048, 3072, 4096
@@ -109,8 +110,8 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
     private LinearLayout rootLayout;
     private FrameLayout contentHost;
     private Button btnPower;
-    private TabIconView[] tabIcons = new TabIconView[5];
-    private TextView[] tabLabels = new TextView[5];
+    private TabIconView[] tabIcons = new TabIconView[6];
+    private TextView[] tabLabels = new TextView[6];
 
     // Live Home references for zero-flicker 1.5s ticker
     private TextView tvHomeSpeed;
@@ -222,7 +223,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         if (wizard != null && wizard.isShowing()) wizard.refreshStepUi();
     }
 
-    /* ==================== SCAFFOLD: BLUE APPBAR + CONTENT + 5 BOTTOM TABS ==================== */
+    /* ==================== SCAFFOLD: BLUE APPBAR + CONTENT + 6 BOTTOM TABS ==================== */
     private void buildScaffold() {
         pal = ThemePalette.of(store.themeId);
         pal.applySystemBars(this);
@@ -250,7 +251,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         LinearLayout titleBox = new LinearLayout(this);
         titleBox.setOrientation(LinearLayout.VERTICAL);
         TextView tvAppTitle = new TextView(this);
-        tvAppTitle.setText("3araby Saver Data");
+        tvAppTitle.setText("محبس الداتا");
         tvAppTitle.setTextColor(pal.appBarText);
         tvAppTitle.setTextSize(16f);
         tvAppTitle.setSingleLine(true);
@@ -285,7 +286,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         rootLayout.addView(contentHost, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        // 3) Bottom 5-Tab Navigation Bar
+        // 3) Bottom 6-Tab Navigation Bar
         View navTopLine = new View(this);
         navTopLine.setBackgroundColor(pal.border);
         rootLayout.addView(navTopLine, new LinearLayout.LayoutParams(
@@ -297,11 +298,11 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         bottomNav.setGravity(Gravity.CENTER_VERTICAL);
         bottomNav.setPadding(0, ThemePalette.dp(this, 4), 0, ThemePalette.dp(this, 4));
 
-        String[] names = { "الرئيسية", "التطبيقات", "القطع والتجميد", "الاستهلاك", "الإعدادات" };
+        String[] names = { "الرئيسية", "التطبيقات", "القطع", "الخلفية", "الاستهلاك", "الإعدادات" };
         int[] iconIds = { TabIconView.ICON_HOME, TabIconView.ICON_APPS, TabIconView.ICON_FREEZE,
-                          TabIconView.ICON_STATS, TabIconView.ICON_SETTINGS };
+                          TabIconView.ICON_BACKGROUND, TabIconView.ICON_STATS, TabIconView.ICON_SETTINGS };
 
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < 6; i++) {
             final int idx = i;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
@@ -353,6 +354,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         switch (activeTab) {
             case TAB_APPS:     view = buildAppsTab(); break;
             case TAB_FREEZE:   view = buildFreezeTab(); break;
+            case TAB_BACKGROUND: view = buildBackgroundTab(); break;
             case TAB_STATS:    view = buildStatsTab(); break;
             case TAB_SETTINGS: view = SettingsTabBuilder.build(this, store, pal, bgExec, this); break;
             default:           view = buildHomeTab(); break;
@@ -1744,6 +1746,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             allApps = list;
             runOnUiThread(() -> {
                 if (appsAdapter != null) appsAdapter.rebuildFiltered();
+                if (activeTab == TAB_BACKGROUND) renderActiveTab();
             });
         });
     }

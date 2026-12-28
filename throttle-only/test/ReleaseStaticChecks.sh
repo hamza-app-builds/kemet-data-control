@@ -447,3 +447,8 @@ grep -Fq 'adb install -r throttle-only/downloads/3araby-data-saver-v2.3.apk' "$R
 grep -Fq 'disable-linux-hw-accel: ${{ steps.kvm.outputs.disable_hwa }}' "$ROOT/../.github/workflows/android-build.yml"
 grep -Fq 'echo "disable_hwa=true"' "$ROOT/../.github/workflows/android-build.yml"
 echo "APK PATH AND NO-KVM TCG FALLBACK GUARDS PASSED"
+
+grep -Fq 'b.addRoute("10.0.2.2", 32)' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'TUN_HOST_PROBE_ROUTE=PASS' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get() || LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0' "$SRC/TunProxyEngine.java"
+echo "LIVE TUN HOST ROUTE AND TCP FLOW DIAGNOSTICS GUARDED"

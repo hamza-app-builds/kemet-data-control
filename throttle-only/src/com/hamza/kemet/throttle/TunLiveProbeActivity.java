@@ -341,6 +341,10 @@ public final class TunLiveProbeActivity extends Activity {
         }
     }
 
+    private boolean ifaceIsTun(String iface) {
+        return iface != null && iface.startsWith("tun");
+    }
+
     private void assertActiveVpnIpv6DefaultRoute() throws Exception {
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
                 getSystemService(CONNECTIVITY_SERVICE);
@@ -354,21 +358,28 @@ public final class TunLiveProbeActivity extends Activity {
             boolean vpn = caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
             boolean defaultV4 = false;
             boolean defaultV6 = false;
+            boolean hostProbeRoute = false;
             if (lp != null) {
                 for (android.net.RouteInfo route : lp.getRoutes()) {
                     android.net.IpPrefix dst = route.getDestination();
-                    if (dst == null || dst.getPrefixLength() != 0
-                            || !dst.getAddress().isAnyLocalAddress()) continue;
-                    if (dst.getAddress() instanceof java.net.Inet4Address) defaultV4 = true;
-                    if (dst.getAddress() instanceof java.net.Inet6Address) defaultV6 = true;
+                    if (dst == null) continue;
+                    if (dst.getPrefixLength() == 0 && dst.getAddress().isAnyLocalAddress()) {
+                        if (dst.getAddress() instanceof java.net.Inet4Address) defaultV4 = true;
+                        if (dst.getAddress() instanceof java.net.Inet6Address) defaultV6 = true;
+                    }
+                    if (dst.getPrefixLength() == 32
+                            && "10.0.2.2".equals(dst.getAddress().getHostAddress())
+                            && ifaceIsTun(route.getInterface())) hostProbeRoute = true;
                 }
             }
             String iface = lp != null ? lp.getInterfaceName() : null;
             last = "active=" + active + " caps=" + caps + " iface=" + iface
                     + " ipv4Default=" + defaultV4 + " ipv6Default=" + defaultV6
+                    + " hostProbeRoute=" + hostProbeRoute
                     + " routes=" + (lp != null ? lp.getRoutes() : "null");
-            if (vpn && lp != null && defaultV4 && defaultV6 && iface != null
+            if (vpn && lp != null && defaultV4 && defaultV6 && hostProbeRoute && iface != null
                     && iface.startsWith("tun")) {
+                Log.i(TAG, "TUN_HOST_PROBE_ROUTE=PASS destination=10.0.2.2/32 iface=" + iface);
                 Log.i(TAG, "IPV4_IPV6_ROUTE_ACTIVE=PASS iface=" + iface
                         + " routes=" + lp.getRoutes());
                 Log.i(TAG, "IPV6_ROUTE_ACTIVE=PASS iface=" + iface + " routes=" + lp.getRoutes());

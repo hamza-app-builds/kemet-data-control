@@ -756,6 +756,14 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             b.setMtu(1500);
             b.addAddress("10.111.222.1", 32);
             b.addRoute("0.0.0.0", 0);
+            if (liveTunTestMode) {
+                // 10.0.2.2 is the emulator host bridge. Its physical /24 route is
+                // more specific than ::/0-style VPN defaults, so explicitly route the
+                // test endpoint /32 into TUN. TunProxyEngine.protect() bypasses VPN for
+                // its upstream socket, preventing a loop while proving real interception.
+                b.addRoute("10.0.2.2", 32);
+                DiagLog.log(this, "LIVE_TEST_HOST_ROUTE", "10.0.2.2/32 routed into TUN");
+            }
             // Capture the IPv6 default route in the VPN network. The translator forwards
             // only validated global-unicast TCP/UDP; unsupported and non-global packets fail
             // closed inside TUN instead of opening a protected upstream socket.

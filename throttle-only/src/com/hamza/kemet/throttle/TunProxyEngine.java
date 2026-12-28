@@ -118,8 +118,8 @@ public final class TunProxyEngine {
     public static int getLiveTestWindowChangedDuplicateAckCount() { return LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.get(); }
 
     private static void logLiveTcp(String message) {
-        if (LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0
-                && LIVE_TEST_DEBUG_EVENTS.getAndIncrement() < 60) {
+        if ((LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get() || LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0)
+                && LIVE_TEST_DEBUG_EVENTS.getAndIncrement() < 100) {
             android.util.Log.i("TUN_LIVE_TEST", "LIVE_TCP " + message);
         }
     }

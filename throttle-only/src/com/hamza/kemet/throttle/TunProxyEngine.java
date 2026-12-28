@@ -711,11 +711,12 @@ public final class TunProxyEngine {
             long ackNumber = PacketUtil.readU32(pkt, ipHdrLen + 8);
             long nowAckMs = System.currentTimeMillis();
             int newlyAcked = s.downloadSender.acknowledge(ackNumber, nowAckMs);
-            if (newlyAcked == 0 && ackNumber == s.clientAckedServerSeq && s.clientSackPermitted
-                    && tcpHdrLen > 20) {
-                byte[] ackOptions = java.util.Arrays.copyOfRange(
-                        pkt, ipHdrLen + 20, ipHdrLen + tcpHdrLen);
-                long[][] sackBlocks = TcpReliability.parseSackBlocks(ackOptions);
+            if (newlyAcked == 0 && ackNumber == s.clientAckedServerSeq) {
+                byte[] ackOptions = tcpHdrLen > 20
+                        ? java.util.Arrays.copyOfRange(pkt, ipHdrLen + 20, ipHdrLen + tcpHdrLen)
+                        : new byte[0];
+                long[][] sackBlocks = s.clientSackPermitted
+                        ? TcpReliability.parseSackBlocks(ackOptions) : new long[0][];
                 TcpReliability.Sender.Transmission fastRetry =
                         s.downloadSender.noteDuplicateAck(ackNumber, sackBlocks, nowAckMs);
                 if (fastRetry != null) {

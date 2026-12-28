@@ -79,6 +79,13 @@ public final class ThrottleSelfTest {
                         .contains("التاريخ غير صالح"),
                 "Weekly usage report rejects invalid end dates");
 
+        check(HotspotProxyServer.formatConnectedDeviceLabel("192.168.43.2", 1024L)
+                        .equals("192.168.43.2 — 1.00 KB"),
+                "Hotspot device manager formats connected client IP and byte usage");
+        check(HotspotProxyServer.formatConnectedDeviceLabel("192.168.43.3", -1L)
+                        .equals("192.168.43.3 — 0 B"),
+                "Hotspot device manager clamps negative session counters to zero");
+
         // 1) TokenBucket accuracy across agreed presets (16K, 32K, 45K, 180K WA, 200K Hotspot, 4M)
         TokenBucket wa = new TokenBucket(180);
         check(wa.getLimitKBps() == 180, "WA background bucket must be 180 KB/s");

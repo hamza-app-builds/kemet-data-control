@@ -270,6 +270,17 @@ public final class ThrottleSelfTest {
                 "Third duplicate ACK fast-retransmits the first unsacked hole");
         check(sackSender.congestionWindowBytes() > 1360L,
                 "Fast retransmit enters Reno fast recovery rather than timeout collapse");
+        TcpReliability.Sender duplicateResetSender = new TcpReliability.Sender(1360);
+        check(duplicateResetSender.track(5000L, new byte[100], 1000L),
+                "Duplicate ACK reset test tracks a segment");
+        duplicateResetSender.noteDuplicateAck(5000L, null, 1001L);
+        duplicateResetSender.noteDuplicateAck(5000L, null, 1002L);
+        duplicateResetSender.resetDuplicateAcks();
+        check(duplicateResetSender.noteDuplicateAck(5000L, null, 1003L) == null
+                        && duplicateResetSender.noteDuplicateAck(5000L, null, 1004L) == null,
+                "Non-qualifying ACK resets fast retransmit duplicate counter");
+        check(duplicateResetSender.noteDuplicateAck(5000L, null, 1005L) != null,
+                "Three fresh qualifying duplicate ACKs are required after reset");
 
         check(sender.inFlightBytes() == 1500L && sender.outstandingSegments() == 2,
                 "TCP sender bounds and accounts outstanding data");

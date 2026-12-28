@@ -67,14 +67,21 @@ public final class TunLiveProbeActivity extends Activity {
             if (tcpBytes != EXPECTED_TCP_BYTES) throw new IllegalStateException("TCP payload mismatch: " + tcpBytes);
             if (udpBytes <= 0) throw new IllegalStateException("UDP echo was empty");
             if (dropped != 1) throw new IllegalStateException("Expected one live TUN TCP loss, observed " + dropped);
-            if (fastRetransmits < 1) throw new IllegalStateException("No live TCP fast retransmit after injected loss");
+            if (fastRetransmits < 1) throw new IllegalStateException(
+                    "No live TCP fast retransmit after injected loss"
+                            + " DUP_ACK_CANDIDATES=" + TunProxyEngine.getLiveTestDuplicateAckCandidateCount()
+                            + " SACK_DUP_ACKS=" + TunProxyEngine.getLiveTestSackDuplicateAckCount()
+                            + " WINDOW_CHANGED_DUP_ACKS=" + TunProxyEngine.getLiveTestWindowChangedDuplicateAckCount());
             result = "TUN_LIVE_TEST=PASS TCP_BYTES=" + tcpBytes + " UDP_BYTES=" + udpBytes
                     + " DROPPED_TCP=" + dropped + " FAST_RETRANSMITS=" + fastRetransmits;
         } catch (Exception error) {
             Log.e(TAG, "Live TUN/TLS probe failed", error);
             result = "TUN_LIVE_TEST=FAIL " + error.getClass().getSimpleName() + ": " + error.getMessage()
                     + " DROPPED_TCP=" + TunProxyEngine.getLiveTestDroppedPacketCount()
-                    + " FAST_RETRANSMITS=" + TunProxyEngine.getLiveTestFastRetransmitCount();
+                    + " FAST_RETRANSMITS=" + TunProxyEngine.getLiveTestFastRetransmitCount()
+                    + " DUP_ACK_CANDIDATES=" + TunProxyEngine.getLiveTestDuplicateAckCandidateCount()
+                    + " SACK_DUP_ACKS=" + TunProxyEngine.getLiveTestSackDuplicateAckCount()
+                    + " WINDOW_CHANGED_DUP_ACKS=" + TunProxyEngine.getLiveTestWindowChangedDuplicateAckCount();
         } finally {
             try {
                 Intent stop = new Intent(this, DataThrottleVpnService.class)

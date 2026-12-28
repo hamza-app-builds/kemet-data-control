@@ -912,21 +912,14 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
      */
     private void applyNotificationVisibility() {
         if (!isRunning || store == null) return;
-        if (!store.persistentNotificationEnabled && !store.statusBarSpeedMeter) {
-            handler.postDelayed(() -> {
-                if (isRunning && store != null && !store.persistentNotificationEnabled && !store.statusBarSpeedMeter) {
-                    stopForegroundCompat(true);
-                    try {
-                        NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
-                        if (nm != null) nm.cancel(NOTIF_ID);
-                    } catch (Exception ignored) {}
-                }
-            }, 350L);
-        } else {
-            try {
-                startForegroundCompat(buildNotification());
-            } catch (Exception ignored) {}
-        }
+        // A running VPN must remain a foreground service so Android can restart it
+        // after process death. buildNotification() already switches to the silent,
+        // action-free channel when the user disables the persistent details.
+        // Never drop foreground state while the TUN is active: START_STICKY alone
+        // is not a reliable restart contract for a demoted background service.
+        try {
+            startForegroundCompat(buildNotification());
+        } catch (Exception ignored) {}
     }
 
     private void createNotificationChannels() {

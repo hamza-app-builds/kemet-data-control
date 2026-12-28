@@ -437,6 +437,14 @@ grep -Fq "grep -v 'ni{VPN'" "$ROOT/test/run_live_tun.sh"
 echo "FULL PHYSICAL NETWORK LOSS AND VALIDATED AUTO-WAKE TEST GUARDS PASSED"
 grep -Fq 'stopSelf(startId)' "$SRC/DataThrottleVpnService.java"
 grep -Fq 'lastUnderlyingNetworkSignature' "$SRC/DataThrottleVpnService.java"
+# Keep the active VPN promoted as a foreground service even when its notification details are hidden.
+# The silent channel is action-free; dropping foreground state breaks reliable sticky recovery.
+sed -n '/private void applyNotificationVisibility()/,/private void createNotificationChannels()/p' "$SRC/DataThrottleVpnService.java" | grep -Fq 'startForegroundCompat(buildNotification());'
+! sed -n '/private void applyNotificationVisibility()/,/private void createNotificationChannels()/p' "$SRC/DataThrottleVpnService.java" | grep -Fq 'stopForegroundCompat'
+grep -Fq 'CH_SERVICE_SILENT' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'return START_STICKY;' "$SRC/DataThrottleVpnService.java"
+echo "FOREGROUND VPN STICKY-RECOVERY GUARDS PASSED"
+
 echo "START-ID-SCOPED VPN STOP AND UNDERLAY DEDUPLICATION GUARDS PASSED"
 echo "NETWORK-LOSS SLEEP AND AUTOMATIC VPN WAKE TEST GUARDS PASSED"
 

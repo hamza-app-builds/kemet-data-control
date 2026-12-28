@@ -51,3 +51,8 @@ These results close the named emulator scenarios only; they do not certify a com
 ## Additional IPv6 UDP acceptance work
 
 The next live emulator acceptance sends a global-unicast IPv6 UDP datagram and a ULA IPv6 UDP datagram through the app's default VPN route. It requires the global datagram to be observed after translation in the real TUN reader and the ULA datagram to be observed as dropped before upstream socket creation. These assertions are deliberately distinct from remote IPv6 Internet reachability; a successful run cannot close the physical dual-stack/IPv6-only no-leak release gate.
+
+
+## Foreground-service recovery invariant
+
+A running VPN remains promoted as a foreground service for the lifetime of its active TUN. Disabling persistent notification details switches to the silent, action-free notification channel; it must not call `stopForeground()` while VPN traffic is active. Android's `START_STICKY` restart behavior is not reliable after the service is demoted to a background service. CI now guards this invariant and repeats the process-death recovery test.

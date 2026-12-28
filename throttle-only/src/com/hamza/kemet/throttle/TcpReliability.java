@@ -230,7 +230,10 @@ public final class TcpReliability {
             }
         }
 
-        /** Three duplicate ACKs trigger one Reno fast retransmission of the first unsacked hole. */
+        /** Reset duplicate-ACK counting when an ACK does not qualify for fast recovery. */
+        public synchronized void resetDuplicateAcks() { duplicateAcks = 0; }
+
+        /** Three qualifying duplicate ACKs trigger one Reno fast retransmission of the first unsacked hole. */
         public synchronized Transmission noteDuplicateAck(long ack, long[][] sackBlocks, long nowMs) {
             if (lastAck != ack) {
                 lastAck = ack;

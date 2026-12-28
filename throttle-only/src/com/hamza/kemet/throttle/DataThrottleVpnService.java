@@ -195,6 +195,25 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private synchronized void updateVpnUnderlyingNetworks(String source) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP_MR1) return;
         Network[] underlying = NetworkStateHelper.getUnderlyingInternetNetworks(this);
+        // Never advertise an empty underlay set: it can sever the VPN's own protected
+        // upstream sockets. But skipping it must not leave the dedupe signature armed:
+        // when the physical network is lost, Android drops it from the VPN underlay
+        // itself, so if the same network later returns, an unchanged signature would
+        // suppress the setUnderlyingNetworks call that reattaches it and protected
+        // upstream sockets stall mid-receive. Clear the signature so the returning
+        // non-empty set is always republished, and re-check shortly in case no
+        // further callback arrives after validation.
+        if (underlying == null || underlying.length == 0) {
+            lastUnderlyingNetworkSignature = null;
+            if (liveTunTestMode) {
+                android.util.Log.i("TUN_LIVE_TEST", "VPN_UNDERLYING_NETWORKS source="
+                        + source + " count=0 skipped=empty signatureCleared=true");
+            }
+            if (isRunning && !source.endsWith("-retry")) {
+                handler.postDelayed(() -> updateVpnUnderlyingNetworks(source + "-retry"), 750L);
+            }
+            return;
+        }
         java.util.ArrayList<String> handles = new java.util.ArrayList<>();
         for (Network network : underlying) handles.add(network.toString());
         java.util.Collections.sort(handles);
@@ -595,9 +614,40 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         } catch (Exception ignored) {}
     }
 
+    // K2: protection stopping because another VPN took over must never be
+    // silent. Post a high-importance alert before tearing anything down.
+    private void notifyProtectionRevoked() {
+        try {
+            createNotificationChannels();
+            NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            Intent openIntent = new Intent(this, MainActivity.class)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+            PendingIntent openPi = PendingIntent.getActivity(this, 7702, openIntent,
+                    PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            Notification.Builder builder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                    ? new Notification.Builder(this, CH_ALERTS)
+                    : new Notification.Builder(this);
+            Notification alert = builder
+                    .setSmallIcon(android.R.drawable.stat_sys_warning)
+                    .setContentTitle("⚠️ حماية محبس الداتا وقفت")
+                    .setContentText("VPN تاني أو النظام وقف الحماية. اضغط عشان تشغلها تاني.")
+                    .setStyle(new Notification.BigTextStyle().bigText(
+                            "حماية محبس الداتا وقفت لأن VPN تاني اشتغل أو النظام سحب الإذن. "
+                                    + "الداتا دلوقتي مش محمية. اضغط عشان ترجع تشغل الحماية."))
+                    .setContentIntent(openPi)
+                    .setAutoCancel(true)
+                    .setPriority(Notification.PRIORITY_HIGH)
+                    .setCategory(Notification.CATEGORY_ALARM)
+                    .build();
+            nm.notify(7702, alert);
+        } catch (Exception ignored) {}
+    }
+
     @Override
     public void onRevoke() {
         DiagLog.log(this, "SVC_REVOKE", "VPN revoked by OS or another VPN app");
+        notifyProtectionRevoked();
         handler.removeCallbacks(sleepDebounceTask);
         store.userWantedVpn = false;
         store.sleepingForNoNet = false;
@@ -940,6 +990,14 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         }
     }
 
+    /** Per-app cap: meter shows fastest app vs cap; aggregate: device total. */
+    private long displayRateForMeter() {
+        if (store != null && store.globalSpeedPerApp && store.globalCustomSpeedKBps > 0 && engine != null) {
+            return engine.topAppBytesPerSec();
+        }
+        return computeDisplayBytesPerSec();
+    }
+
     private long computeDisplayBytesPerSec() {
         long vpnKBps = store != null ? store.getTotalLiveKBps() : 0L;
         long vpnBytesSec = vpnKBps * 1024L;
@@ -948,7 +1006,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         }
         return (!isPausedOnWifi && isRunning && vpnBytesSec > 0)
                 ? vpnBytesSec
-                : (isRunning ? (deviceLiveBytesPerSec / 2L) : deviceLiveBytesPerSec);
+                : deviceLiveBytesPerSec; // never halve: meter must read real KB/s
     }
 
     private PendingIntent buildServiceActionPi(int reqCode, Intent intent) {

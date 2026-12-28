@@ -27,9 +27,13 @@ if [ -z "$RESULT" ]; then
 fi
 
 TLS_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TLS_PIN_TEST=' | tail -n 1 || true)"
-printf '%s\n' "$TLS_RESULT"
-echo "$TLS_RESULT" | grep -Fq 'TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN'
 printf '%s\n' "$RESULT"
+printf '%s\n' "$TLS_RESULT"
+if ! echo "$TLS_RESULT" | grep -Fq 'TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN'; then
+  echo "Pinned TLS acceptance/rejection probe failed."
+  adb logcat -d -v threadtime -t 3000 || true
+  exit 1
+fi
 if ! echo "$RESULT" | grep -Fq 'TUN_LIVE_TEST=PASS'; then
   echo "The live TUN probe reported failure; preserving diagnostic state."
   adb logcat -d -v threadtime -t 3000 || true

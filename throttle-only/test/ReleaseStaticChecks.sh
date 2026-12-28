@@ -359,6 +359,7 @@ grep -Fq 'Offline QR encoder creates a standards-sized matrix with a finder patt
 test -s "$ROOT/src/io/nayuki/qrcodegen/QrCode.java"
 test -s "$ROOT/src/io/nayuki/qrcodegen/QrSegment.java"
 test -s "$ROOT/src/io/nayuki/qrcodegen/BitBuffer.java"
+test -s "$ROOT/src/io/nayuki/qrcodegen/DataTooLongException.java"
 echo "OFFLINE HOTSPOT QR GENERATION AND REGRESSION CHECKS PASSED"
 
 # TCP retransmissions must consume aggregate/per-app quota and background accounting.

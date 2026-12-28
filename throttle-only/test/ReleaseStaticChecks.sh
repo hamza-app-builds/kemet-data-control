@@ -319,6 +319,7 @@ grep -Fq 'LIVE_TEST_FAST_RETRANSMITS.incrementAndGet()' "$SRC/TunProxyEngine.jav
 grep -Fq 'TUN_LIVE_TEST=PASS' "$ROOT/src/com/hamza/kemet/throttle/TunLiveProbeActivity.java"
 grep -Fq 'reactivecircus/android-emulator-runner@v2' "$ROOT/../.github/workflows/android-build.yml"
 python3 -c "import ast, pathlib; ast.parse(pathlib.Path('$ROOT/test/live_tun_host.py').read_text(encoding='utf-8'))"
+bash -n "$ROOT/test/run_live_tun.sh"
 echo "LIVE TUN TCP UDP AND LOSS INJECTION HARNESS CHECKS PASSED"
 
 # TCP retransmissions must consume aggregate/per-app quota and background accounting.

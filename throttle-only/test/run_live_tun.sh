@@ -98,15 +98,6 @@ if ! echo "$IPV6_FAIL_CLOSED_RESULT" | grep -Fq 'IPV6_FAIL_CLOSED=PASS ulaPacket
   adb shell dumpsys vpn || true
   exit 1
 fi
-  adb logcat -d -v threadtime -t 3000 || true
-  exit 1
-fi
-  adb logcat -d -v threadtime -t 3000 || true
-  exit 1
-fi
-  adb logcat -d -v threadtime -t 3000 || true
-  exit 1
-fi
 if ! echo "$APP_RATE_RESULT" | grep -Fq 'APP_RATE_CAP_TEST=PASS UID_ATTRIBUTED'; then
   echo "Per-app UID attribution and live TCP speed-cap probe failed."
   adb logcat -d -v threadtime -t 3000 || true

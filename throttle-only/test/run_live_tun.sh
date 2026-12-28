@@ -43,7 +43,7 @@ ip -6 route show || true
 echo "=== Android emulator IPv6 interfaces and routes ==="
 adb shell ip -6 addr show || true
 adb shell ip -6 route show || true
-adb install -r throttle-only/downloads/mahbas-eldata-v2.3.apk
+adb install -r throttle-only/downloads/3araby-data-saver-v2.3.apk
 adb shell appops set com.hamza.kemet.throttle ACTIVATE_VPN allow
 adb logcat -c
 adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity

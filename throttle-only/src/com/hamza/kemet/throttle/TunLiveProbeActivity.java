@@ -33,7 +33,13 @@ public final class TunLiveProbeActivity extends Activity {
     private void runLiveProbe() {
         String result;
         try {
-            testProxyTlsPinning();
+            try {
+                testProxyTlsPinning();
+            } catch (Exception tlsError) {
+                Log.i(TAG, "TLS_PIN_TEST=FAIL " + tlsError.getClass().getSimpleName()
+                        + ": " + tlsError.getMessage());
+                throw tlsError;
+            }
             if (VpnService.prepare(this) != null) {
                 throw new IllegalStateException("VPN consent not granted by emulator app-op setup");
             }

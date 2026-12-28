@@ -116,7 +116,7 @@ grep -Fq 'int fragmentField = PacketUtil.readU16(buf, 6)' "$SRC/TunProxyEngine.j
 grep -Fq 'if ((fragmentField & 0xBFFF) != 0) continue;' "$SRC/TunProxyEngine.java"
 grep -Fq 'Current engine is IPv4-only, so IPv6 traffic is intentionally fail-closed.' "$SRC/DataThrottleVpnService.java"
 grep -Fq 'IPv6 fail-closed route could not be installed' "$SRC/DataThrottleVpnService.java"
-grep -Fq 'catch (Throwable ipv6RouteError)' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'catch (Exception ipv6RouteError)' "$SRC/DataThrottleVpnService.java"
 grep -Fq 'throw new IllegalStateException(' "$SRC/DataThrottleVpnService.java"
 
 # Network loss must be confirmed after the debounce, not inferred from onLost alone.

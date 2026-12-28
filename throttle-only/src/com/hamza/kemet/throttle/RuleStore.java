@@ -584,6 +584,7 @@ public final class RuleStore {
     }
 
     private synchronized void checkMidnightReset() {
+        checkMonthlyCycleReset();
         String today = todayKey();
         if (!today.equals(statsDate)) {
             if (totalTodayBytes.get() > 0) {
@@ -787,6 +788,8 @@ public final class RuleStore {
         } catch (Exception ignored) {}
 
         statsDate = sp.getString("stats_date", todayKey());
+        monthlyCycleStartDate = sp.getString("monthly_cycle_start_date", todayKey());
+        monthlyCycleBytes.set(Math.max(0L, sp.getLong("monthly_cycle_bytes", 0L)));
         if (todayKey().equals(statsDate)) {
             totalTodayBytes.set(sp.getLong("total_today_bytes", 0));
             blockedAdsCount.set(sp.getLong("blocked_ads", 0));
@@ -921,6 +924,8 @@ public final class RuleStore {
         sp.edit()
             .putString("stats_date", statsDate)
             .putLong("total_today_bytes", totalTodayBytes.get())
+            .putLong("monthly_cycle_bytes", monthlyCycleBytes.get())
+            .putString("monthly_cycle_start_date", monthlyCycleStartDate)
             .putLong("blocked_ads", blockedAdsCount.get())
             .putLong("blocked_oem_ads", blockedOemAdsCount.get())
             .putLong("blocked_quic", blockedQuicCount.get())
@@ -1186,6 +1191,10 @@ public final class RuleStore {
         if (bytes <= 0) return 0;
         checkMidnightReset();
         totalTodayBytes.addAndGet(bytes);
+        if (monthlyBudgetEnabled) {
+            monthlyCycleBytes.updateAndGet(current ->
+                    bytes > Long.MAX_VALUE - current ? Long.MAX_VALUE : current + bytes);
+        }
         if (pkg == null || pkg.isEmpty()) return 0;
         long total = todayBytesByPkg.computeIfAbsent(pkg, k -> new AtomicLong(0)).addAndGet(bytes);
         AppRule r = rules.get(pkg);

@@ -322,6 +322,20 @@ print("ACTIVE 2.3 SOURCE VERSION ISOLATION CHECK PASSED")
 PY
 echo "WEEKLY USAGE REPORT UI AND REGRESSION CHECKS PASSED"
 
+# Hotspot client management must map each active client IP to sockets and live byte counters.
+grep -Fq 'clientSocketsByIp' "$SRC/HotspotProxyServer.java"
+grep -Fq 'clientBytesByIp' "$SRC/HotspotProxyServer.java"
+grep -Fq 'registerClientSocket(clientIp, client)' "$SRC/HotspotProxyServer.java"
+grep -Fq 'unregisterClientSocket(clientIp, client)' "$SRC/HotspotProxyServer.java"
+grep -Fq 'recordClientBytes(clientIp, n)' "$SRC/HotspotProxyServer.java"
+grep -Fq 'getConnectedDevicesSnapshot()' "$SRC/HotspotProxyServer.java"
+grep -Fq 'disconnectDevice(String clientIp)' "$SRC/HotspotProxyServer.java"
+grep -Fq 'إدارة الأجهزة المتصلة' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'proxy.disconnectDevice(selectedIp)' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'Hotspot device manager formats connected client IP and byte usage' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'Hotspot device manager clamps negative session counters to zero' "$ROOT/test/ThrottleSelfTest.java"
+echo "HOTSPOT CLIENT TRACKING AND DISCONNECT REGRESSION CHECKS PASSED"
+
 # TCP retransmissions must consume aggregate/per-app quota and background accounting.
 grep -Fq 'private int accountTcpRetransmission(TcpSession s, int payloadBytes)' "$SRC/TunProxyEngine.java"
 grep -Fq 'int wireBytes = wireBytesTcp(payloadBytes)' "$SRC/TunProxyEngine.java"

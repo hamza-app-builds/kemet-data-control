@@ -11,6 +11,7 @@ BUILD="$ROOT/build/apk"
 KEYSTORE="${KEYSTORE_PATH:-$HOME/.kemet-keys/kemet-throttle.keystore}"
 KEY_ALIAS="${KEY_ALIAS:-kemetthrottle}"
 # AndroidManifest.xml is the single source of truth for package and version metadata.
+# CI release checks validate this manifest-derived identity before packaging.
 read -r MANIFEST_APP_ID EXPECTED_VERSION_NAME EXPECTED_VERSION_CODE < <(
   python3 - "$ROOT/AndroidManifest.xml" <<'PYMETA'
 import sys

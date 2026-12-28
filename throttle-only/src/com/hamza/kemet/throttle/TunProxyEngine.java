@@ -124,6 +124,7 @@ public final class TunProxyEngine {
         long serverSeq;
         int clientWindow = 65535;
         boolean connected = false;
+        boolean handshakeComplete = false;
         boolean closed = false;
         boolean finFromClient = false;
         boolean finFromServer = false;
@@ -620,7 +621,7 @@ public final class TunProxyEngine {
             if (s != null && !s.closed) {
                 // A retransmitted SYN belongs to the existing handshake. Re-send the
                 // same SYN-ACK sequence instead of tearing down a live remote socket.
-                if (s.connected) {
+                if (s.connected && !s.handshakeComplete) {
                     long synAckSeq = s.initialServerSeq;
                     byte[] synAck = PacketUtil.buildTcpPacket(
                             s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
@@ -651,6 +652,24 @@ public final class TunProxyEngine {
 
         s.lastActivityMs = System.currentTimeMillis();
         if (window > 0) s.clientWindow = window;
+
+        // Complete the synthetic TCP three-way handshake before forwarding
+        // application payload or FIN to the remote socket.
+        if (!s.handshakeComplete) {
+            long ackNumber = PacketUtil.readU32(pkt, ipHdrLen + 8);
+            if ((flags & PacketUtil.TCP_ACK) == 0 || ackNumber != s.serverSeq
+                    || seq != s.clientNextSeq) {
+                if (s.connected) {
+                    byte[] synAck = PacketUtil.buildTcpPacket(
+                            s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
+                            s.initialServerSeq, s.clientNextSeq,
+                            PacketUtil.TCP_SYN | PacketUtil.TCP_ACK, 65535, null, 0, 0);
+                    writeTun(synAck);
+                }
+                return;
+            }
+            s.handshakeComplete = true;
+        }
 
         // Retain the flow after the remote half-close until the client ACKs
         // the synthetic FIN. This prevents dropping the final ACK/close handshake.

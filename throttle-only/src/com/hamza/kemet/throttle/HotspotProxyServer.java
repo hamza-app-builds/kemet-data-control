@@ -586,9 +586,15 @@ public final class HotspotProxyServer {
         if (normalized.startsWith("[") && normalized.endsWith("]")) {
             normalized = normalized.substring(1, normalized.length() - 1);
         }
-        if (normalized.isEmpty() || normalized.length() > 253
-                || normalized.matches(".*[\\\\s/\\\\\\\\].*")) {
+        if (normalized.isEmpty() || normalized.length() > 253) {
             throw new IOException("Invalid proxy destination host");
+        }
+        for (int i = 0; i < normalized.length(); i++) {
+            char ch = normalized.charAt(i);
+            if (Character.isWhitespace(ch) || ch == '/' || ch == '\\\\'
+                    || ch == '@' || ch == '%') {
+                throw new IOException("Invalid proxy destination host");
+            }
         }
         InetAddress[] resolved = InetAddress.getAllByName(normalized);
         if (resolved.length == 0) throw new IOException("Proxy destination did not resolve");

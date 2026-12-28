@@ -138,6 +138,7 @@ public final class RuleStore {
 
     private static volatile RuleStore instance;
 
+    private final Context appContext;
     private final SharedPreferences sp;
     private final ConcurrentHashMap<String, AppRule> rules = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, AtomicLong> todayBytesByPkg = new ConcurrentHashMap<>();
@@ -266,7 +267,8 @@ public final class RuleStore {
     };
 
     private RuleStore(Context ctx) {
-        this.sp = ctx.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        this.appContext = ctx.getApplicationContext();
+        this.sp = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         load();
     }
 
@@ -490,7 +492,10 @@ public final class RuleStore {
         StringBuilder out = new StringBuilder(64);
         for (byte b : random) out.append(String.format(Locale.US, "%02x", b & 0xff));
         hotspotProxyToken = out.toString();
-        saveSettings();
+        if (!ProxyTokenVault.store(sp, hotspotProxyToken)) {
+            hotspotProxyToken = "";
+            DiagLog.log(appContext, "PROXY_TOKEN", "Secure credential storage failed; hotspot proxy authentication disabled");
+        }
         return hotspotProxyToken;
     }
 
@@ -607,7 +612,7 @@ public final class RuleStore {
         hotspotQuotaGB = Double.longBitsToDouble(sp.getLong("hotspotQuotaGB_bits", Double.doubleToLongBits(0.0)));
         hotspotQuotaAction = sp.getString("hotspotQuotaAction", HOTSPOT_ACTION_THROTTLE32);
         hotspotUsedBytes.set(Math.max(0L, sp.getLong("hotspotUsedBytes", 0L)));
-        hotspotProxyToken = sp.getString("hotspotProxyToken", "");
+        hotspotProxyToken = ProxyTokenVault.loadOrMigrate(sp);
 
         pinHash = sp.getString("pinHash", "");
         biometricEnabled = sp.getBoolean("biometricEnabled", true);
@@ -736,7 +741,6 @@ public final class RuleStore {
             .putLong("hotspotQuotaGB_bits", Double.doubleToLongBits(Math.max(0.0, hotspotQuotaGB)))
             .putString("hotspotQuotaAction", hotspotQuotaAction != null ? hotspotQuotaAction : HOTSPOT_ACTION_THROTTLE32)
             .putLong("hotspotUsedBytes", hotspotUsedBytes.get())
-            .putString("hotspotProxyToken", hotspotProxyToken != null ? hotspotProxyToken : "")
             .putString("pinHash", pinHash != null ? pinHash : "")
             .putBoolean("biometricEnabled", biometricEnabled)
             .putInt("pinFailedAttempts", Math.max(0, pinFailedAttempts))

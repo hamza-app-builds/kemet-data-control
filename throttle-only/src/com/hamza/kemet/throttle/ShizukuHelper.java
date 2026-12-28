@@ -159,11 +159,6 @@ public final class ShizukuHelper {
 
     public static boolean isAllowedShellCommand(String command) {
         if (command == null) return false;
-        if ("which tc || ls /system/bin/tc 2>/dev/null".equals(command)
-                || "ip -o link show 2>/dev/null".equals(command)) return true;
-        if (command.matches("^tc qdisc show dev [A-Za-z0-9_-]+$")) return true;
-        if (command.matches("^tc qdisc replace dev [A-Za-z0-9_-]+ root tbf rate [0-9]{1,8}kbit burst 32kbit latency 400ms$")) return true;
-        if (command.matches("^tc qdisc del dev [A-Za-z0-9_-]+ root 2>/dev/null \\|\\| true$")) return true;
         if (command.matches("^pm disable-user --user 0 [A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+ && am force-stop [A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$")) return true;
         if (command.matches("^pm enable [A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$")) return true;
         return command.matches("^am force-stop [A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$");

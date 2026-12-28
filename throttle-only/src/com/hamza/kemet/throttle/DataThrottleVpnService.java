@@ -396,7 +396,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 && !ACTION_KILL_ALL_BG.equals(action)
                 && !ACTION_THROTTLE_100.equals(action)
                 && !ACTION_FREEZE_PKG.equals(action)
-                && !ACTION_REFRESH_OVERLAY.equals(action)
+                && !ACTION_REFRESH_OVERLAY.equals(action)) {
             try {
                 startForegroundCompat(buildNotification());
             } catch (Exception t) {

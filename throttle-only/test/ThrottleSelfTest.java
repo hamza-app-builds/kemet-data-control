@@ -9,7 +9,6 @@ import com.hamza.kemet.throttle.TunProxyEngine;
 import com.hamza.kemet.throttle.PinHasher;
 import com.hamza.kemet.throttle.TokenBucket;
 import com.hamza.kemet.throttle.RuleStore;
-import com.hamza.kemet.throttle.SettingsTabBuilder;
 import com.hamza.kemet.throttle.TcpReliability;
 import java.util.Collections;
 import java.util.Arrays;
@@ -703,8 +702,6 @@ public final class ThrottleSelfTest {
         // Shizuku shell is restricted to a fixed allowlist; shell metacharacter injection is rejected.
         check(ShizukuHelper.isAllowedShellCommand("pm disable-user --user 0 com.example.app && am force-stop com.example.app"),
                 "Shizuku allowlist accepts the exact freeze operation");
-        check(ShizukuHelper.isAllowedShellCommand("tc qdisc show dev wlan1"),
-                "Shizuku allowlist accepts read-only tc inspection");
         check(!ShizukuHelper.isAllowedShellCommand("sh -c id"),
                 "Shizuku allowlist rejects arbitrary shell commands");
         check(!ShizukuHelper.isAllowedShellCommand("pm disable-user --user 0 com.example.app; rm -rf /"),

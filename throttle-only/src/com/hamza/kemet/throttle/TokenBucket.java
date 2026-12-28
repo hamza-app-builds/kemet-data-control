@@ -88,6 +88,36 @@ public final class TokenBucket {
         }
     }
 
+    /**
+     * Blocking acquire helper for generic socket relay consumers.
+     * Reserves every byte before forwarding it; large reads are split into
+     * burst-sized chunks so a partial token balance cannot authorize an oversized write.
+     */
+    public void acquireBlocking(int bytes) throws InterruptedException {
+        if (bytes <= 0) return;
+        int remaining = bytes;
+        while (remaining > 0) {
+            long waitMs = 0L;
+            synchronized (this) {
+                if (rateBytesPerSec <= 0) {
+                    consume(remaining);
+                    return;
+                }
+                refillLocked(System.nanoTime());
+                int chunk = (int) Math.min((long) remaining, Math.max(1L, (long) maxBurstBytes));
+                if (tokens >= chunk) {
+                    consume(chunk);
+                    remaining -= chunk;
+                    continue;
+                }
+                double deficit = chunk - tokens;
+                waitMs = Math.max(1L, Math.min(250L,
+                        (long) Math.ceil((deficit / (double) rateBytesPerSec) * 1000.0)));
+            }
+            Thread.sleep(waitMs);
+        }
+    }
+
     public synchronized long getWaitMs(int neededBytes) {
         if (rateBytesPerSec <= 0) return 0L;
         refillLocked(System.nanoTime());

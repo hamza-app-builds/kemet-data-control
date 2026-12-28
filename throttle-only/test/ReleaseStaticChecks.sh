@@ -300,7 +300,8 @@ echo "ADAPTIVE MONTHLY SMART QUOTA REGRESSION CHECKS PASSED"
 
 # Independent settings-profile QR is generated offline and is not a Wi-Fi/hotspot payload.
 grep -Fq 'SettingsProfileQrCode.render(store.exportConfigJson(), 720)' "$SRC/SettingsTabBuilder.java"
-grep -Fq 'SettingsProfileQrCode.decode(etImport.getText().toString().trim())' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'store.importConfigJson(etImport.getText().toString().trim())' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'new JSONObject(SettingsProfileQrCode.decode(jsonStr))' "$SRC/RuleStore.java"
 grep -Fq 'Settings profile QR payload round-trips without hotspot/Wi-Fi fields' "$ROOT/test/ThrottleSelfTest.java"
 test -s "$SRC/SettingsProfileQrCode.java"
 test -s "$ROOT/src/io/nayuki/qrcodegen/QrCode.java"

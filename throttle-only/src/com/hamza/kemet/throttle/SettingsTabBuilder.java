@@ -779,7 +779,7 @@ public final class SettingsTabBuilder {
 
         Button btnImport = UiKit.outlineBtn(act, pal, "📥 استيراد الإعدادات", pal.inputBg, pal.border, pal.primaryText);
         btnImport.setOnClickListener(v -> {
-            int n = store.importConfigJson(SettingsProfileQrCode.decode(etImport.getText().toString().trim()));
+            int n = store.importConfigJson(etImport.getText().toString().trim());
             if (n >= 0) {
                 Toast.makeText(act, "✅ تم الاستيراد بنجاح (" + n + " قاعدة)", Toast.LENGTH_SHORT).show();
                 actions.onSettingsChanged(true);

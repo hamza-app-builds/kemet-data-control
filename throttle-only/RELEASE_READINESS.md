@@ -93,3 +93,6 @@ The emulator's live probe now verifies the active VPN IPv4/IPv6 default routes a
 
 
 The FIN acceptance now multiplexes on the already-verified host TCP port `18888`: `BULK` triggers the paced 256 KiB loss/retransmission response, while `FIN` triggers a reply only after the server observes client EOF. This removes the extra host port and keeps the FIN handshake as a separate mandatory assertion.
+
+
+The per-app rate-cap probe now uses the same `BULK` fixture protocol and process-default VPN socket as the primary live TCP probe. UID attribution remains checked with `getConnectionOwnerUid`, and the 100 KiB/s measured envelope remains mandatory; no rate assertion was removed.

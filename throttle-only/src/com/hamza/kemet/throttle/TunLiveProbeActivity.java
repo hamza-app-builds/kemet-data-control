@@ -504,10 +504,10 @@ public final class TunLiveProbeActivity extends Activity {
             if (cm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
                 throw new IllegalStateException("Android connection-owner UID attribution is unavailable");
             }
-            android.net.Network vpnNetwork = requireActiveVpnNetwork();
+            assertActiveVpnIpv6DefaultRoute();
             long startedNs = System.nanoTime();
             int total = 0;
-            try (Socket socket = vpnNetwork.getSocketFactory().createSocket()) {
+            try (Socket socket = new Socket()) {
                 socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
                 socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
                 int ownerUid = cm.getConnectionOwnerUid(android.system.OsConstants.IPPROTO_TCP,
@@ -523,7 +523,7 @@ public final class TunLiveProbeActivity extends Activity {
                             + java.util.Arrays.toString(packages));
                 }
                 OutputStream out = socket.getOutputStream();
-                out.write("live-tun-per-app-cap".getBytes(StandardCharsets.US_ASCII));
+                out.write("BULK".getBytes(StandardCharsets.US_ASCII));
                 out.flush();
                 socket.shutdownOutput();
                 InputStream in = socket.getInputStream();

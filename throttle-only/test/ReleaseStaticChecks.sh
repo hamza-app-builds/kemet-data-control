@@ -357,6 +357,8 @@ grep -Fq 'TCP_SOAK_PORT = 18890' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'tcp_soak_server' "$ROOT/test/live_tun_host.py"
 grep -Fq 'probePerAppRateCap();' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'APP_RATE_CAP_TEST=PASS UID_ATTRIBUTED' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'out.write("BULK".getBytes(StandardCharsets.US_ASCII));' "$SRC/TunLiveProbeActivity.java"
+! grep -Fq 'getSocketFactory().createSocket()' "$SRC/TunLiveProbeActivity.java"
 echo "LIVE PER-APP UID ATTRIBUTION AND RATE CAP CHECKS PASSED"
 
 # IPv6 packet utility must parse bounded extension headers and validate TCP/UDP pseudo-header checksums.

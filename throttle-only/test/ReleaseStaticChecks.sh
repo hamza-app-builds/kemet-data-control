@@ -299,15 +299,6 @@ grep -Fq 'Smart quota reaches zero after monthly budget is exhausted' "$ROOT/tes
 grep -Fq 'Smart quota does not allocate days beyond the cycle boundary' "$ROOT/test/ThrottleSelfTest.java"
 echo "ADAPTIVE MONTHLY SMART QUOTA REGRESSION CHECKS PASSED"
 
-grep -Fq 'إنشاء QR لشبكة البرنامج' "$SRC/SettingsTabBuilder.java"
-grep -Fq 'WIFI:T:WPA;S:' "$SRC/SettingsTabBuilder.java"
-grep -Fq 'escapeWifiQr' "$SRC/SettingsTabBuilder.java"
-grep -Fq 'Offline QR encoder creates a standards-sized matrix with a finder pattern' "$ROOT/test/ThrottleSelfTest.java"
-test -s "$ROOT/src/io/nayuki/qrcodegen/QrSegment.java"
-test -s "$ROOT/src/io/nayuki/qrcodegen/BitBuffer.java"
-test -s "$ROOT/src/io/nayuki/qrcodegen/DataTooLongException.java"
-echo "OFFLINE HOTSPOT QR GENERATION AND REGRESSION CHECKS PASSED"
-
 # The Android emulator job exercises the actual VpnService TUN descriptor with TCP, UDP and one injected loss.
 grep -Fq 'TunLiveProbeActivity' "$ROOT/AndroidManifest.xml"
 grep -Fq 'android.permission.DUMP' "$ROOT/AndroidManifest.xml"

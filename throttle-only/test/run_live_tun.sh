@@ -104,7 +104,7 @@ adb shell am broadcast -a android.intent.action.AIRPLANE_MODE --ez state true >/
 adb shell svc wifi disable || true
 adb shell svc data disable || true
 sleep 6
-REAL_NETWORKS="$(adb shell dumpsys connectivity | grep 'NetworkAgentInfo' | grep -E 'Transports:.*(WIFI|CELLULAR|ETHERNET)' | grep -v 'VPN' | grep 'VALIDATED' || true)"
+REAL_NETWORKS="$(adb shell dumpsys connectivity | grep 'NetworkAgentInfo' | grep -E 'Transports:.*(WIFI|CELLULAR|ETHERNET)' | grep -v 'ni{VPN' | grep 'VALIDATED' || true)"
 if [ -n "$REAL_NETWORKS" ]; then
   echo "Physical validated network remained active during the forced outage:"
   echo "$REAL_NETWORKS"
@@ -117,7 +117,7 @@ adb shell svc wifi enable || true
 adb shell svc data enable || true
 # Wait for a validated non-VPN physical network before expecting the auto-wake receiver to run.
 for attempt in $(seq 1 60); do
-  REAL_NETWORKS="$(adb shell dumpsys connectivity | grep 'NetworkAgentInfo' | grep -E 'Transports:.*(WIFI|CELLULAR|ETHERNET)' | grep -v 'VPN' | grep 'VALIDATED' || true)"
+  REAL_NETWORKS="$(adb shell dumpsys connectivity | grep 'NetworkAgentInfo' | grep -E 'Transports:.*(WIFI|CELLULAR|ETHERNET)' | grep -v 'ni{VPN' | grep 'VALIDATED' || true)"
   if [ -n "$REAL_NETWORKS" ]; then break; fi
   sleep 2
 done

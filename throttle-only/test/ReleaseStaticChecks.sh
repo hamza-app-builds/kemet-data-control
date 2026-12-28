@@ -117,6 +117,16 @@ grep -Fq 'if ((fragmentField & 0xBFFF) != 0) continue;' "$SRC/TunProxyEngine.jav
 grep -Fq 'Current engine is IPv4-only, so IPv6 traffic is intentionally fail-closed.' "$SRC/DataThrottleVpnService.java"
 grep -Fq 'IPv6 fail-closed route could not be installed' "$SRC/DataThrottleVpnService.java"
 grep -Fq 'catch (Exception ipv6RouteError)' "$SRC/DataThrottleVpnService.java"
+
+# Core networking and lifecycle paths must not swallow fatal JVM Errors.
+for source_file in TunProxyEngine.java HotspotProxyServer.java ShizukuHelper.java DataThrottleVpnService.java MainActivity.java; do
+  ! grep -Eq 'catch[[:space:]]*\([[:space:]]*Throwable' "$SRC/$source_file"
+done
+# Permission minimization: no unused coarse-location or process-kill capability.
+! grep -Fq 'android.permission.ACCESS_COARSE_LOCATION' "$ROOT/AndroidManifest.xml"
+! grep -Fq 'android.permission.KILL_BACKGROUND_PROCESSES' "$ROOT/AndroidManifest.xml"
+! grep -R -Fq 'killBackgroundProcesses(' "$SRC"
+
 grep -Fq 'throw new IllegalStateException(' "$SRC/DataThrottleVpnService.java"
 
 # Network loss must be confirmed after the debounce, not inferred from onLost alone.

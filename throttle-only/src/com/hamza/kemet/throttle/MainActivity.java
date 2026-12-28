@@ -1100,49 +1100,62 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
             return;
         }
 
-        // Freeze: attempt real Shizuku pm disable-user if available, else rootless Cut-Net + kill BG!
-        bgExec.execute(() -> {
-            boolean shizukuOk = false;
-            if (ShizukuHelper.isRunning(this) && ShizukuHelper.hasPermission(this)) {
-                ShizukuHelper.ExecResult r = ShizukuHelper.freezePackage(this, pkg);
-                shizukuOk = r.ok;
-            }
-            final boolean realFrozen = shizukuOk;
-            runOnUiThread(() -> {
-                store.setRule(pkg, RuleStore.MODE_FROZEN, 100, 0, RuleStore.CAP_ACTION_BLOCK, false, realFrozen);
-                killBgNow(pkg);
-                if (DataThrottleVpnService.isRunning) {
-                    launchVpnService(DataThrottleVpnService.ACTION_KILL_PKG, pkg);
-                    launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
-                }
-                Toast.makeText(this,
-                        realFrozen ? "🧊 تم التجميد الحقيقي عبر Shizuku (pm disable-user)"
-                                   : "🧊 تم التجميد (قطع نت تام + إيقاف عمليات الخلفية)",
-                        Toast.LENGTH_SHORT).show();
-                if (appsAdapter != null) appsAdapter.rebuildFiltered();
-                else renderActiveTab();
-            });
-        });
+        // A second explicit confirmation is required before invoking Shizuku shell
+        // commands that disable a package or terminate its processes.
+        new AlertDialog.Builder(this)
+                .setTitle("تأكيد تجميد التطبيق")
+                .setMessage("قد يؤدي التجميد الحقيقي عبر Shizuku إلى تعطيل التطبيق وخدماته حتى فك التجميد. هل تريد المتابعة؟")
+                .setPositiveButton("تأكيد التجميد", (dialog, which) -> bgExec.execute(() -> {
+                    boolean shizukuOk = false;
+                    if (ShizukuHelper.isRunning(this) && ShizukuHelper.hasPermission(this)) {
+                        ShizukuHelper.ExecResult result = ShizukuHelper.freezePackage(this, pkg);
+                        shizukuOk = result.ok;
+                    }
+                    final boolean realFrozen = shizukuOk;
+                    runOnUiThread(() -> {
+                        store.setRule(pkg, RuleStore.MODE_FROZEN, 100, 0, RuleStore.CAP_ACTION_BLOCK, false, realFrozen);
+                        killBgNow(pkg);
+                        if (DataThrottleVpnService.isRunning) {
+                            launchVpnService(DataThrottleVpnService.ACTION_KILL_PKG, pkg);
+                            launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
+                        }
+                        Toast.makeText(this,
+                                realFrozen ? "🧊 تم التجميد الحقيقي عبر Shizuku (pm disable-user)"
+                                           : "🧊 تم التجميد (قطع نت تام + إيقاف عمليات الخلفية)",
+                                Toast.LENGTH_SHORT).show();
+                        if (appsAdapter != null) appsAdapter.rebuildFiltered();
+                        else renderActiveTab();
+                    });
+                }))
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private void forceStopApp(String pkg, String name) {
-        killBgNow(pkg);
-        if (DataThrottleVpnService.isRunning) launchVpnService(DataThrottleVpnService.ACTION_KILL_PKG, pkg);
-        bgExec.execute(() -> {
-            if (ShizukuHelper.isRunning(this) && ShizukuHelper.hasPermission(this)) {
-                ShizukuHelper.ExecResult r = ShizukuHelper.forceStopPackage(this, pkg);
-                if (r.ok) {
-                    runOnUiThread(() -> Toast.makeText(this, "⏹ تم إيقاف «" + name + "» إجباريًا عبر Shizuku", Toast.LENGTH_SHORT).show());
-                    return;
-                }
-            }
-            runOnUiThread(() -> {
-                Toast.makeText(this, "تم إيقاف عمليات الخلفية لـ «" + name + "» — يمكنك تأكيد الإيقاف الإجباري من النظام", Toast.LENGTH_SHORT).show();
-                try {
-                    startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg)));
-                } catch (Throwable ignored) {}
-            });
-        });
+        new AlertDialog.Builder(this)
+                .setTitle("تأكيد الإيقاف الإجباري")
+                .setMessage("سيتم إيقاف اتصالات التطبيق، وقد يُنفذ Shizuku أمر force-stop. هل تريد المتابعة؟")
+                .setPositiveButton("تأكيد الإيقاف", (dialog, which) -> {
+                    killBgNow(pkg);
+                    if (DataThrottleVpnService.isRunning) launchVpnService(DataThrottleVpnService.ACTION_KILL_PKG, pkg);
+                    bgExec.execute(() -> {
+                        if (ShizukuHelper.isRunning(this) && ShizukuHelper.hasPermission(this)) {
+                            ShizukuHelper.ExecResult result = ShizukuHelper.forceStopPackage(this, pkg);
+                            if (result.ok) {
+                                runOnUiThread(() -> Toast.makeText(this, "⏹ تم إيقاف «" + name + "» إجباريًا عبر Shizuku", Toast.LENGTH_SHORT).show());
+                                return;
+                            }
+                        }
+                        runOnUiThread(() -> {
+                            Toast.makeText(this, "تم إيقاف عمليات الخلفية لـ «" + name + "» — يمكنك تأكيد الإيقاف الإجباري من النظام", Toast.LENGTH_SHORT).show();
+                            try {
+                                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg)));
+                            } catch (Throwable ignored) {}
+                        });
+                    });
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
     }
 
     private void killBgNow(String pkg) {

@@ -68,6 +68,11 @@ public final class ProxyTlsIdentity {
         return fingerprint(certificate(context));
     }
 
+    public static String fingerprintOrUnavailable(Context context) {
+        try { return fingerprint(context); }
+        catch (Exception ignored) { return "غير متاح"; }
+    }
+
     public static String fingerprint(X509Certificate certificate) throws Exception {
         byte[] digest = MessageDigest.getInstance("SHA-256").digest(certificate.getEncoded());
         StringBuilder out = new StringBuilder(95);

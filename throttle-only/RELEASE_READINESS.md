@@ -116,3 +116,12 @@ Route-table presence alone does not prove that the Android test process selects 
 ## Run #461 failure evidence and per-socket VPN binding
 
 Run #461 on `b8ce01d` failed during the 256 KiB live TCP transfer after 146,432 bytes. The engine reported 68 TUN writes and 68 IPv4/TCP packets but zero matching payload candidates and zero upstream remote-read events; the injected drop and retransmission were therefore not exercised. The next probe revision binds each individual TCP/UDP test socket to the discovered active VPN `Network` before connect/send, in addition to the process-level binding, and logs that binding. The host fixture now logs TCP accept, request, bytes sent, FIN, and errors so a rerun distinguishes direct-underlay delivery from TUN forwarding. No payload size, timeout, loss, retransmission, IPv6, or recovery assertion is reduced.
+
+
+## Run #462: restore the proven VPN-network socket factory path
+
+Run #462 compiled successfully but failed at the live UDP echo. The trace confirmed the probe process had been explicitly bound to VPN Network 102, yet the live TCP payload did not appear in the engine's dedicated 18888 payload classifier and UDP did not return. The previous fully green #446 implementation used `Network.getSocketFactory().createSocket()` for TCP and `Network.bindSocket(DatagramSocket)` for UDP, without process-wide `bindProcessToNetwork`. The next revision restores that exact network-scoped socket selection for TCP/FIN/per-app/soak, retains per-socket UDP binding, and removes process-wide binding so protected upstream sockets in the VPN service are not affected by process network affinity. Host-side TCP/UDP receive/reply logs are now emitted on failure for independent path verification. No traffic volume, timeout, retransmission, IPv6, or recovery assertion is relaxed.
+
+## Wi-Fi permission minimization
+
+Removed the unused `CHANGE_WIFI_STATE` permission; the opt-in Per-SSID feature retains only its read-side Wi-Fi and nearby-device permission path. The static release guard now rejects reintroduction of `CHANGE_WIFI_STATE`. An obsolete TokenBucket comment referring to hotspot throttling was also removed; no hotspot code or manifest component is present in active source.

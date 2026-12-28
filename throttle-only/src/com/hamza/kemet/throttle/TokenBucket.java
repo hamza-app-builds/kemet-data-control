@@ -2,7 +2,7 @@ package com.hamza.kemet.throttle;
 
 /**
  * High-precision non-blocking Token Bucket rate limiter + live speed telemetry.
- * Supports speeds from 16 KB/s (low floor) / 32 KB/s (hotspot throttle) / 45 KB/s (180p) /
+ * Supports speeds from 16 KB/s (low floor) / 45 KB/s (180p) /
  * 180 KB/s (WhatsApp BG) up to 4096+ KB/s (4 MB/s+).
  */
 public final class TokenBucket {

@@ -119,7 +119,9 @@ def udp_server():
     server.bind(("0.0.0.0", UDP_PORT))
     while True:
         data, address = server.recvfrom(2048)
+        print(f"HOST_UDP_RECEIVED peer={address} bytes={len(data)} payload={data!r}", flush=True)
         server.sendto(data, address)
+        print(f"HOST_UDP_REPLIED peer={address} bytes={len(data)}", flush=True)
 
 
 threading.Thread(target=tcp_server, daemon=True).start()

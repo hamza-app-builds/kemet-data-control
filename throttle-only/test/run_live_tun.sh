@@ -29,6 +29,7 @@ echo "$ROOT_OUTPUT"
 if ! echo "$ROOT_OUTPUT" | grep -Eiq 'restarting adbd as root|already running as root'; then
   echo "The emulator must allow adb root for a real process-death test."
   adb devices -l || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 wait_for_adb_online
@@ -62,6 +63,7 @@ LOSS_ARM_COUNT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep -c 'LOSS_INJECTION_ARM
 if [ "$LOSS_ARM_COUNT" -ne 1 ]; then
   echo "Expected exactly one live TUN loss-injection arm event; observed $LOSS_ARM_COUNT."
   adb logcat -d -v threadtime -t 3000 || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 if [ -z "$RESULT" ]; then
@@ -70,6 +72,7 @@ if [ -z "$RESULT" ]; then
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys vpn || true
   adb shell dumpsys connectivity || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 
@@ -92,12 +95,14 @@ printf 'IPv6 kernel routes (diagnostic): %s\n' "$V6_ROUTES"
 if ! echo "$TCP_FIN_RESULT" | grep -Fq 'TCP_FIN_CLOSE=PASS'; then
   echo "The live TCP peer did not observe the client's FIN and complete the half-close handshake."
   adb logcat -d -v threadtime -t 3000 || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 if ! echo "$IPV4_IPV6_ROUTE_RESULT" | grep -Fq 'IPV4_IPV6_ROUTE_ACTIVE=PASS'; then
   echo "Both IPv4 and IPv6 default routes were not confirmed on the active VPN TUN."
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys connectivity || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 if ! echo "$IPV6_RESULT" | grep -Fq 'IPV6_TUN_CAPTURE=PASS'; then
@@ -107,29 +112,34 @@ if ! echo "$IPV6_RESULT" | grep -Fq 'IPV6_TUN_CAPTURE=PASS'; then
   adb shell dumpsys vpn || true
   adb shell dumpsys connectivity || true
   adb shell ip -6 route show table all || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 if ! echo "$IPV6_FAIL_CLOSED_RESULT" | grep -Fq 'IPV6_FAIL_CLOSED=PASS ulaPacketsDropped='; then
   echo "Non-global IPv6 traffic was not observed and rejected inside the live TUN."
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys vpn || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 if ! echo "$IPV6_UDP_RESULT" | grep -Fq 'IPV6_UDP_TUN_CAPTURE=PASS'; then
   echo "Global IPv6 UDP datagram was not observed entering the live TUN translator."
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys vpn || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 if ! echo "$IPV6_UDP_FAIL_CLOSED_RESULT" | grep -Fq 'IPV6_UDP_FAIL_CLOSED=PASS ulaPacketsDropped='; then
   echo "Non-global IPv6 UDP traffic was not observed and rejected inside the live TUN."
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys vpn || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 if ! echo "$APP_RATE_RESULT" | grep -Fq 'APP_RATE_CAP_TEST=PASS UID_ATTRIBUTED'; then
   echo "Per-app UID attribution and live TCP speed-cap probe failed."
   adb logcat -d -v threadtime -t 3000 || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 if ! echo "$RESULT" | grep -Fq 'TUN_LIVE_TEST=PASS'; then
@@ -137,6 +147,7 @@ if ! echo "$RESULT" | grep -Fq 'TUN_LIVE_TEST=PASS'; then
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys vpn || true
   adb shell dumpsys connectivity || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 
@@ -151,12 +162,14 @@ ARM_LINE="$(echo "$LIVE_LOG" | grep -n 'PROCESS_RECOVERY_ARMED' | tail -n 1 | cu
 if [ -z "$ARM_LINE" ]; then
   echo "The live probe did not reach the deliberate app-process death checkpoint."
   adb logcat -d -v threadtime -t 3000 || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 # Kill the actual app/service process as root; Android must restart its START_STICKY VPN service.
 APP_PIDS="$(adb shell pidof com.hamza.kemet.throttle | tr -d '\r')"
 if [ -z "$APP_PIDS" ]; then
   echo "Cannot find the VPN app process for the process-death test."
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 adb shell kill -9 $APP_PIDS
@@ -181,6 +194,7 @@ if ! echo "$AFTER_ARM" | grep -Fq 'VPN_TUN_READY'; then
   echo "Android did not restart the sticky VPN service with a fresh TUN after process death."
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys activity services com.hamza.kemet.throttle || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 
@@ -195,6 +209,7 @@ if ! echo "$RECOVERY_RESULT" | grep -Fq 'TUN_PROCESS_RECOVERY=PASS'; then
   echo "Live TCP/UDP did not recover after Android restarted the VPN process."
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys vpn || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 
@@ -211,6 +226,7 @@ REAL_NETWORKS="$(adb shell dumpsys connectivity | grep 'NetworkAgentInfo' | grep
 if [ -n "$REAL_NETWORKS" ]; then
   echo "Physical validated network remained active during the forced outage:"
   echo "$REAL_NETWORKS"
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 adb shell cmd connectivity airplane-mode disable || true
@@ -227,6 +243,7 @@ done
 if [ -z "$RESTORED_WIFI" ]; then
   echo "No validated Wi-Fi network returned after airplane mode was disabled."
   adb shell dumpsys connectivity || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 for attempt in $(seq 1 60); do
@@ -250,6 +267,7 @@ if ! echo "$AFTER_NETWORK_LOSS" | grep -Fq 'VPN_TUN_READY'; then
   adb shell dumpsys connectivity || true
   adb shell dumpsys jobscheduler || true
   adb shell svc data enable || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 if ! echo "$AFTER_NETWORK_LOSS" | grep -Fq 'NETWORK_RETURN_REBUILD source='; then
@@ -257,6 +275,7 @@ if ! echo "$AFTER_NETWORK_LOSS" | grep -Fq 'NETWORK_RETURN_REBUILD source='; the
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys connectivity || true
   adb shell svc data enable || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 
@@ -272,6 +291,7 @@ if ! echo "$NETWORK_RECOVERY_RESULT" | grep -Fq 'TUN_NETWORK_RECOVERY=PASS'; the
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys vpn || true
   adb shell svc data enable || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 
@@ -289,6 +309,7 @@ if ! echo "$SOAK_RESULT" | grep -Fq 'TUN_STABILITY_SOAK=PASS durationMs='; then
   adb shell dumpsys vpn || true
   cat "$RUNNER_TEMP/live-tun-host.log" || true
   adb shell svc data enable || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
 adb shell svc data enable || true

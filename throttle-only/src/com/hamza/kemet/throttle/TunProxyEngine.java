@@ -882,10 +882,48 @@ public final class TunProxyEngine {
 
     private void resolveOverDohWithFallback(int srcIp, int srcPort, int dstIp, int dstPort,
                                             String pkg, String domain, byte[] dnsQuery) {
+        for (String endpoint : store.getDohFallbackEndpointUrls()) {
+            try {
+                byte[] resp = fetchValidatedDohResponse(endpoint, dnsQuery);
+                if (resp == null) continue;
+                resp[0] = dnsQuery[0];
+                resp[1] = dnsQuery[1];
+                store.incDohQueries();
+                int rcode = resp[3] & 0x0F;
+                if (rcode == 0) {
+                    String cacheKey = PacketUtil.dnsQuestionCacheKey(dnsQuery, 0, dnsQuery.length);
+                    long ttlMs = PacketUtil.dnsAnswerTtlMillis(resp, 0, resp.length);
+                    if (cacheKey != null && ttlMs > 0L) {
+                        if (dnsCache.size() > 512) dnsCache.clear();
+                        dnsCache.put(cacheKey, new CachedDns(resp.clone(), System.currentTimeMillis() + ttlMs));
+                    }
+                    indexDnsAnswerIps(domain, resp, resp.length);
+                }
+                if (store.liveFirewallLogEnabled) {
+                    store.recordConnectionEvent(pkg, domain, 443, "DoH", "ALLOWED", 0);
+                }
+                writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort,
+                        resp, 0, resp.length));
+                return;
+            } catch (Exception e) {
+                // Record provider failure without logging the query name or user traffic.
+                DiagLog.log(vpn, "DOH_FAILOVER", "endpoint=" + endpoint
+                        + " error=" + e.getClass().getSimpleName());
+            }
+        }
+        // Never downgrade to cleartext UDP/53. Return SERVFAIL only after every
+        // configured HTTPS resolver has failed or returned an invalid response.
+        byte[] servfail = buildDnsServFailResponse(dnsQuery);
+        if (servfail != null) {
+            writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort,
+                    servfail, 0, servfail.length));
+        }
+    }
+
+    private byte[] fetchValidatedDohResponse(String endpoint, byte[] dnsQuery) throws IOException {
         HttpURLConnection conn = null;
         try {
-            URL url = new URL(store.getDohEndpointUrl());
-            // DNS-over-HTTPS must never downgrade to cleartext, including redirects.
+            URL url = new URL(endpoint);
             if (!"https".equalsIgnoreCase(url.getProtocol())) {
                 throw new IOException("DoH endpoint must use HTTPS");
             }
@@ -897,55 +935,33 @@ public final class TunProxyEngine {
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/dns-message");
             conn.setRequestProperty("Accept", "application/dns-message");
-            try (OutputStream os = conn.getOutputStream()) { os.write(dnsQuery); }
-            if (conn.getResponseCode() == 200
-                    && PacketUtil.isDnsMessageContentType(conn.getContentType())) {
-                ByteArrayOutputStream baos = new ByteArrayOutputStream();
-                byte[] tmp = new byte[1024];
-                try (InputStream is = conn.getInputStream()) {
-                    int r;
-                    while ((r = is.read(tmp)) != -1) {
-                        if (r == 0) continue;
-                        if (baos.size() + r > 2048) {
-                            throw new IOException("DoH response exceeds 2048-byte safety limit");
-                        }
-                        baos.write(tmp, 0, r);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(dnsQuery);
+            }
+            if (conn.getResponseCode() != 200
+                    || !PacketUtil.isDnsMessageContentType(conn.getContentType())) {
+                throw new IOException("DoH HTTP status or media type rejected");
+            }
+            ByteArrayOutputStream baos = new ByteArrayOutputStream();
+            byte[] tmp = new byte[1024];
+            try (InputStream is = conn.getInputStream()) {
+                int n;
+                while ((n = is.read(tmp)) != -1) {
+                    if (n == 0) continue;
+                    if (baos.size() + n > 2048) {
+                        throw new IOException("DoH response exceeds 2048-byte safety limit");
                     }
-                }
-                byte[] resp = baos.toByteArray();
-                if (resp.length >= 12
-                        && PacketUtil.dnsResponseMatchesQuery(
-                                dnsQuery, 0, dnsQuery.length, resp, 0, resp.length)) {
-                    resp[0] = dnsQuery[0];
-                    resp[1] = dnsQuery[1];
-                    store.incDohQueries();
-                    int rcode = resp[3] & 0x0F;
-                    if (rcode == 0) {
-                        String cacheKey = PacketUtil.dnsQuestionCacheKey(dnsQuery, 0, dnsQuery.length);
-                        long ttlMs = PacketUtil.dnsAnswerTtlMillis(resp, 0, resp.length);
-                        if (cacheKey != null && ttlMs > 0L) {
-                            if (dnsCache.size() > 512) dnsCache.clear();
-                            dnsCache.put(cacheKey, new CachedDns(resp.clone(), System.currentTimeMillis() + ttlMs));
-                        }
-                        indexDnsAnswerIps(domain, resp, resp.length);
-                    }
-                    if (store.liveFirewallLogEnabled) {
-                        store.recordConnectionEvent(pkg, domain, 443, "DoH", "ALLOWED", 0);
-                    }
-                    writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort, resp, 0, resp.length));
-                    return;
+                    baos.write(tmp, 0, n);
                 }
             }
-        } catch (Throwable ignored) {
+            byte[] response = baos.toByteArray();
+            if (response.length < 12 || !PacketUtil.dnsResponseMatchesQuery(
+                    dnsQuery, 0, dnsQuery.length, response, 0, response.length)) {
+                throw new IOException("DoH response does not match the original query");
+            }
+            return response;
         } finally {
-            if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
-        }
-        // Strict DoH mode: never downgrade to cleartext UDP/53 after a timeout,
-        // redirect, malformed response, or provider failure.
-        byte[] servfail = buildDnsServFailResponse(dnsQuery);
-        if (servfail != null) {
-            writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort,
-                    servfail, 0, servfail.length));
+            if (conn != null) conn.disconnect();
         }
     }
 

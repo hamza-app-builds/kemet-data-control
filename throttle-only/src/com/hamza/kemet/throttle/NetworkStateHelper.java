@@ -28,7 +28,7 @@ public final class NetworkStateHelper {
             }
             Network active = cm.getActiveNetwork();
             if (active != null && isRealInternetNetwork(cm, active)) return true;
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         return false;
     }
 
@@ -43,7 +43,7 @@ public final class NetworkStateHelper {
             return nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
                     || nc.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
                     || nc.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
-        } catch (Throwable ignored) {
+        } catch (Exception ignored) {
             return false;
         }
     }
@@ -64,7 +64,7 @@ public final class NetworkStateHelper {
                     && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                     && nc.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                     && nc.hasTransport(NetworkCapabilities.TRANSPORT_WIFI);
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         return false;
     }
 
@@ -93,7 +93,7 @@ public final class NetworkStateHelper {
             if (cell) { if (sb.length() > 0) sb.append("+"); sb.append("CELL"); }
             if (eth) { if (sb.length() > 0) sb.append("+"); sb.append("ETH"); }
             return sb.length() > 0 ? sb.toString() : "NONE";
-        } catch (Throwable t) {
+        } catch (Exception t) {
             return "ERR:" + t.getClass().getSimpleName();
         }
     }
@@ -106,7 +106,7 @@ public final class NetworkStateHelper {
                 return pm != null && pm.isIgnoringBatteryOptimizations(ctx.getPackageName());
             }
             return true;
-        } catch (Throwable ignored) {
+        } catch (Exception ignored) {
             return false;
         }
     }

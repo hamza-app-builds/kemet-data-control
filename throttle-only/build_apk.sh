@@ -11,8 +11,15 @@ BUILD="$ROOT/build/apk"
 KEYSTORE="${KEYSTORE_PATH:-$HOME/.kemet-keys/kemet-throttle.keystore}"
 KEY_ALIAS="${KEY_ALIAS:-kemetthrottle}"
 APP_ID="${APP_ID:-com.hamza.kemet.throttle}"
+EXPECTED_APP_ID="com.hamza.kemet.throttle"
+EXPECTED_VERSION_NAME="2.3"
+EXPECTED_VERSION_CODE="23"
 OUT_APK="$ROOT/downloads/mahbas-eldata-v2.3.apk"
 
+if [ "$APP_ID" != "$EXPECTED_APP_ID" ]; then
+  echo "ERROR: Upgrade builds must keep legacy application ID $EXPECTED_APP_ID." >&2
+  exit 1
+fi
 : "${KEYSTORE_PASSWORD:?Set KEYSTORE_PASSWORD in the build environment}"
 KEY_PASSWORD="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
 export KEYSTORE_PASSWORD KEY_PASSWORD
@@ -78,8 +85,9 @@ echo "6) Signing APK with externally supplied release credentials..."
 
 echo "7) Verifying APK package identity and signature..."
 BADGING="$("$BT/aapt" dump badging "$OUT_APK")"
-printf '%s\\n' "$BADGING" | grep -Fq "package: name='$APP_ID'" || { echo "ERROR: APK package ID mismatch." >&2; exit 1; }
-printf '%s\\n' "$BADGING" | grep -Fq "versionCode='23'" || { echo "ERROR: APK versionCode must be 23 for the legacy 2.2 upgrade." >&2; exit 1; }
+printf '%s\\n' "$BADGING" | grep -Fq "package: name='$EXPECTED_APP_ID'" || { echo "ERROR: APK package ID mismatch." >&2; exit 1; }
+printf '%s\\n' "$BADGING" | grep -Fq "versionCode='$EXPECTED_VERSION_CODE'" || { echo "ERROR: APK versionCode must be $EXPECTED_VERSION_CODE." >&2; exit 1; }
+printf '%s\\n' "$BADGING" | grep -Fq "versionName='$EXPECTED_VERSION_NAME'" || { echo "ERROR: APK versionName must be $EXPECTED_VERSION_NAME." >&2; exit 1; }
 SIGNATURE_INFO="$("$BT/apksigner" verify --verbose --print-certs "$OUT_APK")"
 printf '%s\\n' "$SIGNATURE_INFO"
 if [ -n "${EXPECTED_SIGNER_SHA256:-}" ]; then

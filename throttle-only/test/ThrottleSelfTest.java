@@ -387,17 +387,28 @@ public final class ThrottleSelfTest {
                 "Third duplicate ACK fast-retransmits the first unsacked hole");
         check(sackSender.congestionWindowBytes() > 1360L,
                 "Fast retransmit enters Reno fast recovery rather than timeout collapse");
+        TcpReliability.Sender priorSackRecovery = new TcpReliability.Sender(1360);
+        check(priorSackRecovery.track(5000L, new byte[100], 1000L),
+                "Prior-SACK recovery tracks missing segment");
+        check(priorSackRecovery.track(5100L, new byte[100], 1000L),
+                "Prior-SACK recovery tracks later segment");
+        priorSackRecovery.markSacked(new long[][] { { 5100L, 5200L } });
+        check(priorSackRecovery.hasSackedOutstanding(),
+                "TCP sender retains prior SACK evidence for an unsacked hole");
         check(TcpReliability.isFastRetransmitDuplicateAck(
-                        1000L, 1000L, 0, 32768, 65535, receivedOutOfOrder),
+                        5000L, 5000L, 0, 32768, 65535, new long[0][], true),
+                "Prior SACK evidence preserves duplicate ACK eligibility across a window update");
+        check(TcpReliability.isFastRetransmitDuplicateAck(
+                        1000L, 1000L, 0, 32768, 65535, receivedOutOfOrder, false),
                 "SACK duplicate ACK qualifies despite advertised window update");
         check(!TcpReliability.isFastRetransmitDuplicateAck(
-                        1000L, 1000L, 0, 32768, 65535, null),
+                        1000L, 1000L, 0, 32768, 65535, null, false),
                 "Window-only ACK change does not count as duplicate ACK without SACK");
         check(!TcpReliability.isFastRetransmitDuplicateAck(
-                        1001L, 1000L, 0, 32768, 65535, receivedOutOfOrder),
+                        1001L, 1000L, 0, 32768, 65535, receivedOutOfOrder, false),
                 "Forward cumulative ACK is never classified as duplicate");
         check(!TcpReliability.isFastRetransmitDuplicateAck(
-                        1000L, 1000L, 1, 65535, 65535, receivedOutOfOrder),
+                        1000L, 1000L, 1, 65535, 65535, receivedOutOfOrder, true),
                 "ACK carrying payload is never classified as duplicate");
         TcpReliability.Sender renoSender = new TcpReliability.Sender(1000);
         check(renoSender.track(9000L, new byte[100], 1000L), "Reno test tracks first flight segment");

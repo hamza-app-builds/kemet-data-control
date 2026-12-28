@@ -781,10 +781,12 @@ public final class TunProxyEngine {
             if (newlyAcked == 0 && ackNumber == s.clientAckedServerSeq && dataLen == 0) {
                 LIVE_TEST_DUP_ACK_CANDIDATES.incrementAndGet();
                 if (sackBlocks.length > 0) LIVE_TEST_SACK_DUP_ACKS.incrementAndGet();
+                if (s.downloadSender.hasSackedOutstanding()) LIVE_TEST_SACK_DUP_ACKS.incrementAndGet();
                 if (scaledClientWindow != s.clientWindow) LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.incrementAndGet();
             }
             if (newlyAcked == 0 && TcpReliability.isFastRetransmitDuplicateAck(ackNumber,
-                    s.clientAckedServerSeq, dataLen, scaledClientWindow, s.clientWindow, sackBlocks)) {
+                    s.clientAckedServerSeq, dataLen, scaledClientWindow, s.clientWindow, sackBlocks,
+                    s.downloadSender.hasSackedOutstanding())) {
                 TcpReliability.Sender.Transmission fastRetry =
                         s.downloadSender.noteDuplicateAck(ackNumber, sackBlocks, nowAckMs);
                 if (fastRetry != null) {

@@ -15,9 +15,11 @@ public final class TcpReliability {
     /** A SACK-bearing duplicate ACK remains actionable even when the advertised receive window changes. */
     public static boolean isFastRetransmitDuplicateAck(long ackNumber, long lastAck, int dataLength,
                                                        int advertisedWindow, int previousWindow,
-                                                       long[][] sackBlocks) {
+                                                       long[][] sackBlocks, boolean priorSackRecovery) {
         return ackNumber == lastAck && dataLength == 0
-                && (advertisedWindow == previousWindow || (sackBlocks != null && sackBlocks.length > 0));
+                && (advertisedWindow == previousWindow
+                    || (sackBlocks != null && sackBlocks.length > 0)
+                    || priorSackRecovery);
     }
 
     public static final int MAX_REORDERED_SEGMENTS = 64;
@@ -236,6 +238,12 @@ public final class TcpReliability {
                     }
                 }
             }
+        }
+
+        /** True while SACK evidence identifies later received data beyond an unsacked hole. */
+        public synchronized boolean hasSackedOutstanding() {
+            for (Outstanding item : outstanding) if (item.sacked) return true;
+            return false;
         }
 
         /** Reset duplicate-ACK counting when an ACK does not qualify for fast recovery. */

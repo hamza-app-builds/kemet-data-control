@@ -418,3 +418,8 @@ grep -Fq 'LIVE_TEST_PAYLOADS_BEFORE_DROP.set(8)' "$SRC/TunProxyEngine.java"
 grep -Fq 'Injected one TCP payload loss after eight live TCP payload packets.' "$SRC/TunProxyEngine.java"
 grep -Fq 'getLiveTestPayloadsPassedBeforeDrop' "$SRC/TunProxyEngine.java"
 echo "LIVE TCP LOSS INJECTION WARMUP CHECKS PASSED"
+
+grep -Fq 'hasSackedOutstanding()' "$SRC/TcpReliability.java"
+grep -Fq 'priorSackRecovery' "$SRC/TcpReliability.java"
+grep -Fq 'Prior SACK evidence preserves duplicate ACK eligibility across a window update' "$ROOT/test/ThrottleSelfTest.java"
+echo "PERSISTENT SACK RECOVERY REGRESSION CHECKS PASSED"

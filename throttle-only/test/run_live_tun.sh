@@ -35,7 +35,9 @@ wait_for_adb_online() {
   adb devices -l || true
   return 1
 }
+echo "::notice::STAGE script_start $(date -u +%H:%M:%S)"
 wait_for_adb_online
+echo "::notice::STAGE adb_online $(date -u +%H:%M:%S)"
 ROOT_OUTPUT=""
 for attempt in $(seq 1 60); do
   if [ "$(adb get-state 2>/dev/null || true)" = "device" ]; then
@@ -63,11 +65,13 @@ ip -6 route show || true
 echo "=== Android emulator IPv6 interfaces and routes ==="
 adb shell ip -6 addr show || true
 adb shell ip -6 route show || true
+echo "::notice::STAGE installing $(date -u +%H:%M:%S)"
 adb install -r throttle-only/downloads/3araby-data-saver-v2.3.apk
+echo "::notice::STAGE installed $(date -u +%H:%M:%S)"
 adb shell appops set com.hamza.kemet.throttle ACTIVATE_VPN allow
 adb logcat -c
 adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity
-echo 'LIVE_TUN_ACTIVITY_STARTED; waiting for probe result'
+echo "::notice::STAGE activity_started $(date -u +%H:%M:%S)"
 
 for attempt in $(seq 1 60); do
   if adb logcat -d -s TUN_LIVE_TEST:I | grep -F 'TUN_LIVE_TEST=' >/dev/null; then
@@ -77,8 +81,10 @@ for attempt in $(seq 1 60); do
 done
 
 RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_LIVE_TEST=' | tail -n 1 || true)"
+echo "::notice::STAGE wait_done $(date -u +%H:%M:%S) result=[${RESULT}]"
 TCP_FIN_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TCP_FIN_CLOSE=' | tail -n 1 || true)"
 LOSS_ARM_COUNT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep -c 'LOSS_INJECTION_ARMED=true' || true)"
+echo "::notice::STAGE loss_arm_count=$LOSS_ARM_COUNT $(date -u +%H:%M:%S)"
 if [ "$LOSS_ARM_COUNT" -ne 1 ]; then
   echo "Expected exactly one live TUN loss-injection arm event; observed $LOSS_ARM_COUNT."
   adb logcat -d -v threadtime -t 3000 || true

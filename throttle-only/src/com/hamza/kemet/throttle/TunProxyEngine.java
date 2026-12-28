@@ -887,7 +887,9 @@ public final class TunProxyEngine {
                     }
                 }
                 byte[] resp = baos.toByteArray();
-                if (resp.length >= 12) {
+                if (resp.length >= 12
+                        && PacketUtil.dnsResponseMatchesQuery(
+                                dnsQuery, 0, dnsQuery.length, resp, 0, resp.length)) {
                     resp[0] = dnsQuery[0];
                     resp[1] = dnsQuery[1];
                     store.incDohQueries();

@@ -327,6 +327,17 @@ public final class RuleStore {
         }
     }
 
+    /** Selected provider first, followed by independent HTTPS resolvers as failover. */
+    public List<String> getDohFallbackEndpointUrls() {
+        Set<String> endpoints = new LinkedHashSet<>();
+        endpoints.add(getDohEndpointUrl());
+        endpoints.add("https://1.1.1.1/dns-query");
+        endpoints.add("https://94.140.14.14/dns-query");
+        endpoints.add("https://8.8.8.8/dns-query");
+        endpoints.add("https://9.9.9.9/dns-query");
+        return new ArrayList<>(endpoints);
+    }
+
     public int getPrimaryDnsInt() {
         String ip = getDnsServers()[0];
         String[] p = ip.split("\\.");

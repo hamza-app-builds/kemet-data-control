@@ -87,11 +87,14 @@ public final class TunLiveProbeActivity extends Activity {
         javax.net.ssl.SSLServerSocket server = ProxyTlsIdentity.createServerSocket(
                 this, InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }), 0);
         String pin = ProxyTlsIdentity.fingerprint(this);
+        Log.i(TAG, "TLS_PIN_TEST=SERVER_READY PORT=" + server.getLocalPort());
         java.util.concurrent.atomic.AtomicReference<Throwable> serverFailure =
                 new java.util.concurrent.atomic.AtomicReference<>();
         Thread accept = new Thread(() -> {
+            Log.i(TAG, "TLS_PIN_TEST=SERVER_WAITING_FOR_MATCHING_CLIENT");
             try (javax.net.ssl.SSLSocket socket =
                          (javax.net.ssl.SSLSocket) server.accept()) {
+                Log.i(TAG, "TLS_PIN_TEST=SERVER_ACCEPTED_MATCHING_CLIENT");
                 socket.setSoTimeout(5000);
                 socket.setUseClientMode(false);
                 socket.startHandshake();
@@ -114,6 +117,7 @@ public final class TunLiveProbeActivity extends Activity {
             }
         }, "PinnedTlsAccept");
         accept.start();
+        Log.i(TAG, "TLS_PIN_TEST=CLIENT_CONNECTING_WITH_MATCHING_PIN");
         try (javax.net.ssl.SSLSocket client =
                      ProxyTlsIdentity.connectPinned("127.0.0.1", server.getLocalPort(), pin)) {
             Log.i(TAG, "TLS_PIN_TEST=CLIENT_HANDSHAKE_ACCEPTED");

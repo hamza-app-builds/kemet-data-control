@@ -100,7 +100,7 @@ public final class TunLiveProbeActivity extends Activity {
                 }
                 socket.getOutputStream().write("pong".getBytes(StandardCharsets.US_ASCII));
                 socket.getOutputStream().flush();
-            } catch (Throwable error) {
+            } catch (Exception error) {
                 serverFailure.set(error);
             }
         }, "PinnedTlsAccept");
@@ -129,7 +129,7 @@ public final class TunLiveProbeActivity extends Activity {
                 rejectServerFailure.set(new IllegalStateException("Mismatched TLS pin was accepted"));
             } catch (javax.net.ssl.SSLException expected) {
                 // The client rejects the server certificate before proxy credentials can be sent.
-            } catch (Throwable error) {
+            } catch (Exception error) {
                 rejectServerFailure.set(error);
             }
         }, "PinnedTlsReject");

@@ -355,6 +355,10 @@ echo "TCP RETRANSMISSION QUOTA ACCOUNTING CHECKS PASSED"
 
 
 grep -Fq 'TUN_STABILITY_SOAK=PASS durationMs=' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'SOAK_PING_SENT exchange=' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'SOAK_PONG_RECEIVED exchange=' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'SOAK_SERVER_PING count=' "$ROOT/test/live_tun_host.py"
+grep -Fq 'logLiveSoak("REMOTE_READ' "$SRC/TunProxyEngine.java"
 grep -Fq 'SOAK_DURATION_MS = 600_000L' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'TCP_SOAK_PORT = 18890' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'tcp_soak_server' "$ROOT/test/live_tun_host.py"

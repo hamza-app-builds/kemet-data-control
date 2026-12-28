@@ -287,6 +287,7 @@ if ! echo "$SOAK_RESULT" | grep -Fq 'TUN_STABILITY_SOAK=PASS durationMs='; then
   echo "Persistent TCP session did not survive the ten-minute VPN/TUN stability soak."
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys vpn || true
+  cat "$RUNNER_TEMP/live-tun-host.log" || true
   adb shell svc data enable || true
   exit 1
 fi

@@ -197,6 +197,7 @@ public final class TunLiveProbeActivity extends Activity {
                     }
                     out.write("PING".getBytes(StandardCharsets.US_ASCII));
                     out.flush();
+                    Log.i(TAG, "SOAK_PING_SENT exchange=" + (exchanges + 1) + " generation=" + generation);
                     byte[] reply = new byte[4];
                     int offset = 0;
                     while (offset < reply.length) {
@@ -207,6 +208,7 @@ public final class TunLiveProbeActivity extends Activity {
                     if (!Arrays.equals(reply, "PONG".getBytes(StandardCharsets.US_ASCII))) {
                         throw new IllegalStateException("Persistent TCP soak echo mismatch");
                     }
+                    Log.i(TAG, "SOAK_PONG_RECEIVED exchange=" + (exchanges + 1));
                     exchanges++;
                     Thread.sleep(10_000L);
                 }

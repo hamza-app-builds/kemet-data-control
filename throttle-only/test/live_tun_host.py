@@ -63,23 +63,31 @@ def tcp_server():
 
 def tcp_soak_worker(conn):
     """Keep one real TCP flow open for the Android VPN endurance probe."""
+    exchanges = 0
     try:
         # Keep the fixture alive longer than the VPN engine's 65-second TCP idle expiry;
         # the Android client enforces its own 15-second response deadline.
         conn.settimeout(90)
+        print(f"SOAK_SERVER_ACCEPT peer={conn.getpeername()}", flush=True)
         while True:
             data = bytearray()
             while len(data) < 4:
                 chunk = conn.recv(4 - len(data))
                 if not chunk:
+                    print(f"SOAK_SERVER_EOF exchanges={exchanges}", flush=True)
                     return
                 data.extend(chunk)
             if bytes(data) != b"PING":
+                print(f"SOAK_SERVER_BAD_REQUEST data={bytes(data)!r}", flush=True)
                 break
+            exchanges += 1
+            print(f"SOAK_SERVER_PING count={exchanges}", flush=True)
             conn.sendall(b"PONG")
-    except OSError:
-        pass
+            print(f"SOAK_SERVER_PONG count={exchanges}", flush=True)
+    except OSError as error:
+        print(f"SOAK_SERVER_ERROR type={type(error).__name__} message={error} exchanges={exchanges}", flush=True)
     finally:
+        print(f"SOAK_SERVER_CLOSE exchanges={exchanges}", flush=True)
         conn.close()
 
 

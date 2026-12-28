@@ -94,6 +94,7 @@ public final class TunProxyEngine {
     private static final AtomicInteger LIVE_TEST_TCP_CLASSIFIER_PACKETS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_HOST_TCP_PAYLOAD_CANDIDATES = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_REMOTE_READ_EVENTS = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_SOAK_DEBUG_EVENTS = new AtomicInteger(0);
     private static final AtomicBoolean LIVE_TEST_IPV6_CAPTURE_ARMED = new AtomicBoolean(false);
     private static final AtomicInteger LIVE_TEST_IPV6_CAPTURED_PACKETS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_IPV6_FAIL_CLOSED_PACKETS = new AtomicInteger(0);
@@ -136,6 +137,12 @@ public final class TunProxyEngine {
         if ((LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get() || LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0)
                 && LIVE_TEST_DEBUG_EVENTS.getAndIncrement() < 100) {
             android.util.Log.i("TUN_LIVE_TEST", "LIVE_TCP " + message);
+        }
+    }
+
+    private static void logLiveSoak(String message) {
+        if (LIVE_TEST_SOAK_DEBUG_EVENTS.getAndIncrement() < 200) {
+            android.util.Log.i("TUN_LIVE_TEST", "LIVE_SOAK " + message);
         }
     }
     public static void armLiveTestIpv6CaptureProbe() {
@@ -1009,6 +1016,10 @@ public final class TunProxyEngine {
             byte[] copy = new byte[dataLen];
             System.arraycopy(pkt, dataOff, copy, 0, dataLen);
             long seqDistance = TcpReliability.distance(s.clientNextSeq, seq);
+            if (s.remotePort == 18890 && dataLen > 0) {
+                logLiveSoak("CLIENT_DATA seq=" + seq + " len=" + dataLen
+                        + " expectedSeq=" + s.clientNextSeq + " seqDistance=" + seqDistance);
+            }
             if (seqDistance == 0L) {
                 if (!enqueueClientUpload(s, copy)) {
                     sendClientUploadAck(s);
@@ -1478,7 +1489,12 @@ public final class TunProxyEngine {
             synchronized (s.pendingUpload) {
                 while (!s.pendingUpload.isEmpty()) {
                     ByteBuffer bb = s.pendingUpload.peek();
-                    s.channel.write(bb);
+                    int before = bb.remaining();
+                    int written = s.channel.write(bb);
+                    if (s.remotePort == 18890 && written > 0) {
+                        logLiveSoak("UPLOAD_WRITE bytes=" + written + " remainingBefore=" + before
+                                + " remainingAfter=" + bb.remaining());
+                    }
                     if (bb.hasRemaining()) return;
                     s.pendingUpload.poll();
                     s.pendingUploadBytes = Math.max(0, s.pendingUploadBytes - bb.capacity());
@@ -1561,6 +1577,10 @@ public final class TunProxyEngine {
         readBuf.clear();
         readBuf.limit(Math.max(1, Math.min(Math.min(TCP_MSS, maxToRead), windowAvailable)));
         int n = s.channel.read(readBuf);
+        if (s.remotePort == 18890 && n > 0) {
+            logLiveSoak("REMOTE_READ bytes=" + n + " serverSeq=" + s.serverSeq
+                    + " clientWindow=" + s.clientWindow + " inFlight=" + s.downloadSender.inFlightBytes());
+        }
         if (n < 0) {
             logLiveTcp("REMOTE_EOF seq=" + s.serverSeq + " inFlight=" + s.downloadSender.inFlightBytes());
             if (!s.finFromServer) {

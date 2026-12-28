@@ -101,3 +101,8 @@ The per-app rate-cap probe now uses the same `BULK` fixture protocol and process
 ## TCP packet-path diagnostics refinement
 
 The live probe now records the remote socket read endpoint/port and raw IPv4/TCP header fields for the first classified packets. This distinguishes an upstream socket that never receives host data from malformed packet parsing or a test-port mismatch. These diagnostics do not alter routing, retransmission, or acceptance thresholds.
+
+
+## Persistent TCP soak diagnostics
+
+The endurance probe now records client PING/PONG milestones, TUN upload writes and upstream reads for port `18890`, and host-side PING/PONG/EOF events. On failure CI includes the host fixture log alongside emulator logcat. This identifies whether a persistent-flow failure occurs before the client packet reaches the TUN, before it reaches the host, or on the response path. The 10-minute soak duration and exchange assertions are unchanged.

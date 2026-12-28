@@ -37,6 +37,33 @@ def tcp_server():
         threading.Thread(target=tcp_worker, args=(conn,), daemon=True).start()
 
 
+def tcp_soak_worker(conn):
+    """Keep one real TCP flow open for the Android VPN endurance probe."""
+    try:
+        conn.settimeout(20)
+        while True:
+            data = conn.recv(4)
+            if not data:
+                break
+            if data != b"PING":
+                break
+            conn.sendall(b"PONG")
+    except OSError:
+        pass
+    finally:
+        conn.close()
+
+
+def tcp_soak_server():
+    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    server.bind(("0.0.0.0", 18890))
+    server.listen(8)
+    while True:
+        conn, _ = server.accept()
+        threading.Thread(target=tcp_soak_worker, args=(conn,), daemon=True).start()
+
+
 def udp_server():
     server = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     server.bind(("0.0.0.0", UDP_PORT))
@@ -46,4 +73,5 @@ def udp_server():
 
 
 threading.Thread(target=tcp_server, daemon=True).start()
+threading.Thread(target=tcp_soak_server, daemon=True).start()
 udp_server()

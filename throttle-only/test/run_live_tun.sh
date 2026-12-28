@@ -251,4 +251,20 @@ if ! echo "$NETWORK_RECOVERY_RESULT" | grep -Fq 'TUN_NETWORK_RECOVERY=PASS'; the
   adb shell svc data enable || true
   exit 1
 fi
+
+# Keep one TCP connection open through the actual TUN for a ten-minute endurance soak.
+adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity --ez soak_only true
+for attempt in $(seq 1 390); do
+  SOAK_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_STABILITY_SOAK=' | tail -n 1 || true)"
+  if [ -n "$SOAK_RESULT" ]; then break; fi
+  sleep 2
+done
+echo "$SOAK_RESULT"
+if ! echo "$SOAK_RESULT" | grep -Fq 'TUN_STABILITY_SOAK=PASS durationMs='; then
+  echo "Persistent TCP session did not survive the ten-minute VPN/TUN stability soak."
+  adb logcat -d -v threadtime -t 3000 || true
+  adb shell dumpsys vpn || true
+  adb shell svc data enable || true
+  exit 1
+fi
 adb shell svc data enable || true

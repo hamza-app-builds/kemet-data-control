@@ -23,6 +23,8 @@ public final class TunLiveProbeActivity extends Activity {
     private static final String TAG = "TUN_LIVE_TEST";
     private static final int TCP_PORT = 18888;
     private static final int UDP_PORT = 18889;
+    private static final int TCP_SOAK_PORT = 18890;
+    private static final long SOAK_DURATION_MS = 600_000L;
     private static final int EXPECTED_TCP_BYTES = 256 * 1024;
     private static final String EXTRA_RECOVERY_ONLY = "recovery_only";
     private volatile boolean stopAfterRecovery = false;
@@ -32,10 +34,14 @@ public final class TunLiveProbeActivity extends Activity {
         super.onCreate(state);
         boolean recoveryOnly = getIntent() != null
                 && getIntent().getBooleanExtra(EXTRA_RECOVERY_ONLY, false);
+        boolean soakOnly = getIntent() != null
+                && getIntent().getBooleanExtra("soak_only", false);
         stopAfterRecovery = getIntent() != null
                 && getIntent().getBooleanExtra("stop_after_recovery", false);
-        new Thread(recoveryOnly ? this::runProcessRecoveryProbe : this::runLiveProbe,
-                recoveryOnly ? "LiveTunRecoveryProbe" : "LiveTunProbe").start();
+        Runnable task = soakOnly ? this::runStabilitySoak
+                : (recoveryOnly ? this::runProcessRecoveryProbe : this::runLiveProbe);
+        new Thread(task, soakOnly ? "LiveTunStabilitySoak"
+                : (recoveryOnly ? "LiveTunRecoveryProbe" : "LiveTunProbe")).start();
     }
 
     private void runLiveProbe() {
@@ -131,6 +137,81 @@ public final class TunLiveProbeActivity extends Activity {
             runOnUiThread(this::finish);
             return;
         }
+        runOnUiThread(this::finish);
+    }
+
+    /** Keeps one real TCP session alive through TUN while checking service generation for ten minutes. */
+    private void runStabilitySoak() {
+        String result;
+        int exchanges = 0;
+        long started = System.currentTimeMillis();
+        long generation = -1L;
+        try {
+            if (VpnService.prepare(this) != null) {
+                throw new IllegalStateException("VPN consent not granted for stability soak");
+            }
+            long previousGeneration = DataThrottleVpnService.vpnStartGeneration;
+            Intent start = new Intent(this, DataThrottleVpnService.class)
+                    .setAction(DataThrottleVpnService.ACTION_START)
+                    .putExtra(DataThrottleVpnService.EXTRA_TEST_INCLUDE_SELF, true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start);
+            else startService(start);
+            long readyDeadline = System.currentTimeMillis() + 20_000L;
+            while ((!DataThrottleVpnService.isRunning || !DataThrottleVpnService.liveTunTestReady
+                    || DataThrottleVpnService.vpnStartGeneration <= previousGeneration)
+                    && System.currentTimeMillis() < readyDeadline) {
+                Thread.sleep(200L);
+            }
+            if (!DataThrottleVpnService.isRunning || !DataThrottleVpnService.liveTunTestReady
+                    || DataThrottleVpnService.vpnStartGeneration <= previousGeneration) {
+                throw new IllegalStateException("VPN TUN did not become ready for stability soak");
+            }
+            generation = DataThrottleVpnService.vpnStartGeneration;
+            try (Socket socket = new Socket()) {
+                socket.connect(new InetSocketAddress("10.0.2.2", TCP_SOAK_PORT), 8_000);
+                socket.setSoTimeout(15_000);
+                InputStream in = socket.getInputStream();
+                OutputStream out = socket.getOutputStream();
+                long soakStart = System.currentTimeMillis();
+                while (System.currentTimeMillis() - soakStart < SOAK_DURATION_MS) {
+                    if (!DataThrottleVpnService.isRunning || !DataThrottleVpnService.liveTunTestReady
+                            || DataThrottleVpnService.vpnStartGeneration != generation) {
+                        throw new IllegalStateException("VPN service/TUN generation changed during persistent TCP soak");
+                    }
+                    out.write("PING".getBytes(StandardCharsets.US_ASCII));
+                    out.flush();
+                    byte[] reply = new byte[4];
+                    int offset = 0;
+                    while (offset < reply.length) {
+                        int n = in.read(reply, offset, reply.length - offset);
+                        if (n < 0) throw new java.io.EOFException("Persistent TCP soak peer closed early");
+                        offset += n;
+                    }
+                    if (!Arrays.equals(reply, "PONG".getBytes(StandardCharsets.US_ASCII))) {
+                        throw new IllegalStateException("Persistent TCP soak echo mismatch");
+                    }
+                    exchanges++;
+                    Thread.sleep(10_000L);
+                }
+            }
+            long elapsed = System.currentTimeMillis() - started;
+            result = "TUN_STABILITY_SOAK=PASS durationMs=" + elapsed
+                    + " exchanges=" + exchanges + " generation=" + generation;
+        } catch (Exception error) {
+            Log.e(TAG, "Persistent TUN stability soak failed", error);
+            result = "TUN_STABILITY_SOAK=FAIL " + error.getClass().getSimpleName()
+                    + ": " + error.getMessage() + " exchanges=" + exchanges
+                    + " generation=" + generation;
+        } finally {
+            try {
+                Intent stop = new Intent(this, DataThrottleVpnService.class)
+                        .setAction(DataThrottleVpnService.ACTION_STOP);
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stop);
+                else startService(stop);
+            } catch (Exception ignored) {}
+        }
+        writeResult(result);
+        Log.i(TAG, result);
         runOnUiThread(this::finish);
     }
 

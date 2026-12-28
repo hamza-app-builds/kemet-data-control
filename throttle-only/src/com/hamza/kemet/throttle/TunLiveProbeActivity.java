@@ -187,92 +187,74 @@ public final class TunLiveProbeActivity extends Activity {
     }
 
     private void testProxyTlsPinning() throws Exception {
-        javax.net.ssl.SSLServerSocket server = ProxyTlsIdentity.createServerSocket(
-                this, InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }), 0);
-        String pin = ProxyTlsIdentity.fingerprint(this);
-        Log.i(TAG, "TLS_PIN_TEST=SERVER_READY PORT=" + server.getLocalPort());
-        java.util.concurrent.atomic.AtomicReference<Throwable> serverFailure =
-                new java.util.concurrent.atomic.AtomicReference<>();
-        Thread accept = new Thread(() -> {
-            Log.i(TAG, "TLS_PIN_TEST=SERVER_WAITING_FOR_MATCHING_CLIENT");
-            try (javax.net.ssl.SSLSocket socket =
-                         (javax.net.ssl.SSLSocket) server.accept()) {
-                Log.i(TAG, "TLS_PIN_TEST=SERVER_ACCEPTED_MATCHING_CLIENT");
-                socket.setSoTimeout(5000);
-                socket.setUseClientMode(false);
-                socket.startHandshake();
-                Log.i(TAG, "TLS_PIN_TEST=SERVER_HANDSHAKE_ACCEPTED");
-                byte[] request = new byte[4];
-                int read = 0;
-                while (read < request.length) {
-                    int n = socket.getInputStream().read(request, read, request.length - read);
-                    if (n < 0) break;
-                    read += n;
-                }
-                if (read != 4 || !"ping".equals(new String(request, StandardCharsets.US_ASCII))) {
-                    throw new IllegalStateException("TLS client request mismatch");
-                }
-                socket.getOutputStream().write("pong".getBytes(StandardCharsets.US_ASCII));
-                socket.getOutputStream().flush();
-            } catch (Exception error) {
-                serverFailure.set(error);
-                Log.e(TAG, "TLS pin probe server handshake/data failed", error);
-            }
-        }, "PinnedTlsAccept");
-        accept.start();
-        Log.i(TAG, "TLS_PIN_TEST=CLIENT_CONNECTING_WITH_MATCHING_PIN");
-        try (javax.net.ssl.SSLSocket client =
-                     ProxyTlsIdentity.connectPinned("127.0.0.1", server.getLocalPort(), pin)) {
-            Log.i(TAG, "TLS_PIN_TEST=CLIENT_HANDSHAKE_ACCEPTED");
-            client.getOutputStream().write("ping".getBytes(StandardCharsets.US_ASCII));
-            client.getOutputStream().flush();
-            byte[] response = new byte[4];
-            int read = 0;
-            while (read < response.length) {
-                int n = client.getInputStream().read(response, read, response.length - read);
-                if (n < 0) break;
-                read += n;
-            }
-            if (read != 4 || !"pong".equals(new String(response, StandardCharsets.US_ASCII))) {
-                throw new IllegalStateException("TLS pinned client did not receive expected response");
-            }
+        RuleStore store = RuleStore.get(this);
+        store.hotspotLegacyCleartextEnabled = false;
+        if (HotspotProxyServer.isRunning) {
+            throw new IllegalStateException("Hotspot proxy already running before isolated TLS integration test");
         }
-        accept.join(5000L);
-        if (accept.isAlive()) throw new IllegalStateException("TLS acceptance test timed out");
-        if (serverFailure.get() != null) throw new IllegalStateException("TLS server test failed", serverFailure.get());
-
-        java.util.concurrent.atomic.AtomicReference<Throwable> rejectServerFailure =
-                new java.util.concurrent.atomic.AtomicReference<>();
-        Thread rejectAccept = new Thread(() -> {
-            try (javax.net.ssl.SSLSocket socket =
-                         (javax.net.ssl.SSLSocket) server.accept()) {
-                socket.setSoTimeout(5000);
-                socket.startHandshake();
-                rejectServerFailure.set(new IllegalStateException("Mismatched TLS pin was accepted"));
-            } catch (javax.net.ssl.SSLException expected) {
-                Log.i(TAG, "TLS_PIN_TEST=SERVER_OBSERVED_CLIENT_REJECTION");
-            } catch (Exception error) {
-                rejectServerFailure.set(error);
-                Log.e(TAG, "TLS pin mismatch server-side failure", error);
-            }
-        }, "PinnedTlsReject");
-        rejectAccept.start();
-        boolean rejected = false;
-        String wrongPin = "0000000000000000000000000000000000000000000000000000000000000000";
+        HotspotProxyServer proxy = new HotspotProxyServer(this, store,
+                (java.net.Inet4Address) InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }), 0);
         try {
-            javax.net.ssl.SSLSocket unexpected =
-                    ProxyTlsIdentity.connectPinned("127.0.0.1", server.getLocalPort(), wrongPin);
-            unexpected.close();
-        } catch (javax.net.ssl.SSLException expected) {
-            rejected = true;
+            if (!proxy.start() || !proxy.isTlsRunning()) {
+                throw new IllegalStateException("Production hotspot TLS listener failed to start");
+            }
+            int port = proxy.getTlsPort();
+            String pin = proxy.getTlsFingerprint();
+            if (port <= 0 || pin == null || pin.isEmpty()) {
+                throw new IllegalStateException("Production hotspot TLS listener did not expose its port/pin");
+            }
+
+            boolean rejected = false;
+            String wrongPin = "0000000000000000000000000000000000000000000000000000000000000000";
+            try {
+                javax.net.ssl.SSLSocket unexpected =
+                        ProxyTlsIdentity.connectPinned("127.0.0.1", port, wrongPin);
+                unexpected.close();
+            } catch (javax.net.ssl.SSLException expected) {
+                rejected = true;
+            }
+            if (!rejected) throw new IllegalStateException("Hotspot TLS listener accepted a mismatched certificate pin");
+
+            String token = store.getHotspotProxyToken();
+            String badAuth = android.util.Base64.encodeToString(
+                    "mahbas:wrong-test-token".getBytes(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
+            String goodAuth = android.util.Base64.encodeToString(
+                    ("mahbas:" + token).getBytes(StandardCharsets.UTF_8), android.util.Base64.NO_WRAP);
+            String badStatus = sendPinnedProxyConnect(port, pin, badAuth);
+            if (!badStatus.startsWith("HTTP/1.1 407")) {
+                throw new IllegalStateException("Hotspot TLS listener did not reject bad proxy credentials: " + badStatus);
+            }
+            // Correct credentials pass the production proxy auth gate. The private
+            // loopback destination is then rejected by its SSRF guard (502), proving
+            // the authenticated request reached the real proxy handler without egress.
+            String goodStatus = sendPinnedProxyConnect(port, pin, goodAuth);
+            if (!goodStatus.startsWith("HTTP/1.1 502")) {
+                throw new IllegalStateException("Hotspot TLS listener did not accept pinned/authenticated request before SSRF guard: " + goodStatus);
+            }
+            Log.i(TAG, "TLS_HOTSPOT_E2E=PASS REAL_LISTENER ACCEPT_PIN REJECT_WRONG_PIN REJECT_BAD_AUTH ACCEPT_GOOD_AUTH");
+            Log.i(TAG, "TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN");
+        } finally {
+            proxy.stop();
         }
-        rejectAccept.join(5000L);
-        server.close();
-        if (!rejected) throw new IllegalStateException("TLS client accepted a mismatched certificate pin");
-        Log.i(TAG, "TLS_PIN_TEST=CLIENT_REJECTED_MISMATCH");
-        if (rejectAccept.isAlive()) throw new IllegalStateException("TLS rejection test timed out");
-        if (rejectServerFailure.get() != null) throw new IllegalStateException("TLS rejection server test failed", rejectServerFailure.get());
-        Log.i(TAG, "TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN");
+    }
+
+    private String sendPinnedProxyConnect(int port, String pin, String authorization) throws Exception {
+        try (javax.net.ssl.SSLSocket client = ProxyTlsIdentity.connectPinned("127.0.0.1", port, pin)) {
+            client.setSoTimeout(5000);
+            String request = "CONNECT 127.0.0.1:1 HTTP/1.1\\r\\n"
+                    + "Host: 127.0.0.1:1\\r\\n"
+                    + "Proxy-Authorization: Basic " + authorization + "\\r\\n\\r\\n";
+            client.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
+            client.getOutputStream().flush();
+            ByteArrayOutputStream line = new ByteArrayOutputStream();
+            int value;
+            while ((value = client.getInputStream().read()) != -1) {
+                if (value == '\\n') break;
+                if (value != '\\r') line.write(value);
+                if (line.size() > 512) throw new IllegalStateException("Oversized proxy status line");
+            }
+            return line.toString("US-ASCII");
+        }
     }
 
     private void probeIpv6TunCapture() throws Exception {

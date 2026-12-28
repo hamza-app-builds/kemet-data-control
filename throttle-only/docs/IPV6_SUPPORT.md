@@ -2,11 +2,9 @@
 
 ## Implemented path
 
-The VPN installs a ULA TUN address (`fd6b:656d:6574::1/128`) and routes global
-IPv6 (`2000::/3`) into the same TUN policy engine as IPv4. Link-local,
-multicast, and ULA destinations remain on Android's native path.
+The VPN installs the TUN address (`fd42:6d61:6862:6173::1/128`) and routes **all IPv6 (`::/0`)** into the same TUN policy engine as IPv4. This deliberately captures global, ULA, link-local, and multicast destinations; only validated global-unicast TCP/UDP is forwarded. ULA, link-local, multicast, ICMPv6, fragments, reserved/special-use prefixes, and unsupported protocols are dropped inside TUN (fail closed), never sent over Android's physical route.
 
-For global IPv6 TCP/UDP:
+For accepted global-unicast IPv6 TCP/UDP:
 
 - The base header and bounded extension-header chain are parsed.
 - TCP/UDP pseudo-header checksums are validated.
@@ -29,8 +27,7 @@ For global IPv6 TCP/UDP:
   chains fail closed.
 - The synthetic address map is bounded to 8,192 endpoints per engine instance;
   new flows fail closed when it is full instead of growing without limit.
-- A green emulator run proves the tested TUN path, not every OEM/dual-stack or
-  IPv6-only carrier network. Real-device validation remains a release gate.
+- A green emulator run proves the app's `::/0` VPN route and an IPv6 TCP packet entering the translator. The hosted CI runner has no globally routed IPv6 upstream, so it cannot prove remote IPv6 Internet reachability; real-device dual-stack and IPv6-only carrier tests remain a release gate.
 
 Do not describe this as unrestricted “full IPv6” until fragmentation, ICMPv6,
 and broader real-device dual-stack tests are complete.

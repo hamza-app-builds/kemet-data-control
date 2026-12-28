@@ -36,7 +36,7 @@ Actions secrets. Never commit keystores or passwords.
 
 ## Security boundaries
 
-- The VPN controls IPv4 and global IPv6 TCP/UDP (`2000::/3`). Fragmentation,
+- The VPN routes IPv4 and all IPv6 (`::/0`) into TUN. Only validated global-unicast IPv6 TCP/UDP (`2000::/3`, excluding reserved/special-use ranges) is forwarded; non-global and unsupported traffic is dropped inside TUN. Fragmentation,
   ICMPv6, and local-address boundaries are documented in
   [IPv6 support status](throttle-only/docs/IPV6_SUPPORT.md).
 - Hotspot proxy credentials use certificate-pinned TLS by default with no silent

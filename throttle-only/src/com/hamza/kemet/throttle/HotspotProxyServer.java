@@ -58,6 +58,9 @@ public final class HotspotProxyServer {
 
     private final Context ctx;
     private final RuleStore store;
+    // Package-private loopback/ephemeral binding seam for the on-device TLS integration test.
+    private final Inet4Address bindAddressOverride;
+    private final int tlsPortOverride;
     private final TokenBucket sharedBucket;
     private final Set<Socket> openSockets = ConcurrentHashMap.newKeySet();
     // Per-hotspot-client live sessions and byte totals (IP address is the identifier exposed by Android).
@@ -100,9 +103,20 @@ public final class HotspotProxyServer {
     }
 
     public HotspotProxyServer(Context ctx, RuleStore store) {
+        this(ctx, store, null, PROXY_TLS_PORT);
+    }
+
+    HotspotProxyServer(Context ctx, RuleStore store, Inet4Address bindAddress, int tlsPort) {
         this.ctx = ctx.getApplicationContext();
         this.store = store;
+        this.bindAddressOverride = bindAddress;
+        this.tlsPortOverride = tlsPort;
         this.sharedBucket = new TokenBucket(store.hotspotCapKBps);
+    }
+
+    public int getTlsPort() {
+        return tlsServerSocket != null && !tlsServerSocket.isClosed()
+                ? tlsServerSocket.getLocalPort() : -1;
     }
 
     public synchronized boolean start() {
@@ -110,7 +124,8 @@ public final class HotspotProxyServer {
             refreshCap();
             return true;
         }
-        Inet4Address hotspotAddress = findHotspotAddress();
+        Inet4Address hotspotAddress = bindAddressOverride != null
+                ? bindAddressOverride : findHotspotAddress();
         if (hotspotAddress == null) {
             DiagLog.log(ctx, "HOTSPOT_PROXY_ERR",
                     "Hotspot interface address not identified; refusing to listen on all interfaces");
@@ -121,7 +136,7 @@ public final class HotspotProxyServer {
             // when the user explicitly enabled legacy compatibility in settings.
             Exception tlsFailure = null;
             try {
-                tlsServerSocket = ProxyTlsIdentity.createServerSocket(ctx, hotspotAddress, PROXY_TLS_PORT);
+                tlsServerSocket = ProxyTlsIdentity.createServerSocket(ctx, hotspotAddress, tlsPortOverride);
             } catch (Exception tlsError) {
                 tlsFailure = tlsError;
                 try { if (tlsServerSocket != null) tlsServerSocket.close(); } catch (Exception ignored) {}
@@ -158,7 +173,7 @@ public final class HotspotProxyServer {
                 tlsAcceptThread = new Thread(this::acceptTlsLoop, "3arabyHotspotProxyTLS");
                 tlsAcceptThread.start();
                 DiagLog.log(ctx, "HOTSPOT_PROXY_TLS", "Pinned TLS proxy available on "
-                        + hotspotAddress.getHostAddress() + ":" + PROXY_TLS_PORT
+                        + hotspotAddress.getHostAddress() + ":" + tlsServerSocket.getLocalPort()
                         + " SHA256=" + ProxyTlsIdentity.fingerprint(ctx));
             }
             if (serverSocket != null) {

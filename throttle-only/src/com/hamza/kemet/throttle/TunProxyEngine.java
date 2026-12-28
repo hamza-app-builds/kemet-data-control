@@ -1129,7 +1129,16 @@ public final class TunProxyEngine {
             return;
         }
 
-        int maxToRead = TCP_MSS;
+        int windowAvailable = PacketUtil.tcpWindowAvailable(
+                s.clientAckedServerSeq, s.serverSeq, s.clientWindow);
+        if (windowAvailable <= 0) {
+            if (s.selKey != null && s.selKey.isValid()) {
+                s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_READ);
+            }
+            return;
+        }
+
+        int maxToRead = Math.min(TCP_MSS, windowAvailable);
         TokenBucket masterBucket = getMasterGlobalBucket(s.pkg);
         TokenBucket appBucket = (effKBps > 0) ? getBucketFor(s.pkg, effKBps) : null;
 
@@ -1161,7 +1170,7 @@ public final class TunProxyEngine {
         }
 
         readBuf.clear();
-        readBuf.limit(Math.max(256, Math.min(TCP_MSS, maxToRead)));
+        readBuf.limit(Math.max(1, Math.min(Math.min(TCP_MSS, maxToRead), windowAvailable)));
         int n = s.channel.read(readBuf);
         if (n < 0) {
             if (!s.finFromServer) {

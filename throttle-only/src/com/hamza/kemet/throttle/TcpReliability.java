@@ -12,6 +12,14 @@ import java.util.List;
  * independently of Android APIs so the same logic can be exercised by JVM tests.
  */
 public final class TcpReliability {
+    /** A SACK-bearing duplicate ACK remains actionable even when the advertised receive window changes. */
+    public static boolean isFastRetransmitDuplicateAck(long ackNumber, long lastAck, int dataLength,
+                                                       int advertisedWindow, int previousWindow,
+                                                       long[][] sackBlocks) {
+        return ackNumber == lastAck && dataLength == 0
+                && (advertisedWindow == previousWindow || (sackBlocks != null && sackBlocks.length > 0));
+    }
+
     public static final int MAX_REORDERED_SEGMENTS = 64;
     public static final int MAX_REORDERED_BYTES = 256 * 1024;
     public static final long MIN_RTO_MS = 200L;

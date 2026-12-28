@@ -96,13 +96,6 @@ public final class TunProxyEngine {
     public static int getLiveTestSackDuplicateAckCount() { return LIVE_TEST_SACK_DUP_ACKS.get(); }
     public static int getLiveTestWindowChangedDuplicateAckCount() { return LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.get(); }
 
-    static boolean isFastRetransmitDuplicateAck(long ackNumber, long lastAck, int dataLength,
-                                                 int advertisedWindow, int previousWindow,
-                                                 long[][] sackBlocks) {
-        return ackNumber == lastAck && dataLength == 0
-                && (advertisedWindow == previousWindow || (sackBlocks != null && sackBlocks.length > 0));
-    }
-
     private static boolean isTcpPayloadPacket(byte[] packet) {
         if (packet == null || packet.length < 40 || (packet[0] >>> 4 & 0x0F) != 4
                 || (packet[9] & 0xFF) != 6) return false;
@@ -769,7 +762,7 @@ public final class TunProxyEngine {
                 if (sackBlocks.length > 0) LIVE_TEST_SACK_DUP_ACKS.incrementAndGet();
                 if (scaledClientWindow != s.clientWindow) LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.incrementAndGet();
             }
-            if (newlyAcked == 0 && isFastRetransmitDuplicateAck(ackNumber,
+            if (newlyAcked == 0 && TcpReliability.isFastRetransmitDuplicateAck(ackNumber,
                     s.clientAckedServerSeq, dataLen, scaledClientWindow, s.clientWindow, sackBlocks)) {
                 TcpReliability.Sender.Transmission fastRetry =
                         s.downloadSender.noteDuplicateAck(ackNumber, sackBlocks, nowAckMs);

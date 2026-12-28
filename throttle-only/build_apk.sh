@@ -12,7 +12,7 @@ KEYSTORE="${KEYSTORE_PATH:-$HOME/.kemet-keys/kemet-throttle.keystore}"
 KEY_ALIAS="${KEY_ALIAS:-kemetthrottle}"
 # AndroidManifest.xml is the single source of truth for package and version metadata.
 # CI release checks validate this manifest-derived identity before packaging.
-# CI regression trigger: hotspot device-scope and live TUN integration checks.
+# CI regression trigger: live TUN, IPv6, and recovery integration checks.
 read -r MANIFEST_APP_ID EXPECTED_VERSION_NAME EXPECTED_VERSION_CODE < <(
   python3 - "$ROOT/AndroidManifest.xml" <<'PYMETA'
 import sys
@@ -35,7 +35,7 @@ if [ "$EXPECTED_APP_ID" != "$REQUIRED_APP_ID" ]; then
   echo "ERROR: Canonical manifest package must remain $REQUIRED_APP_ID." >&2
   exit 1
 fi
-OUT_APK="$ROOT/downloads/3araby-data-saver-v${EXPECTED_VERSION_NAME}.apk"
+OUT_APK="$ROOT/downloads/mahbas-eldata-v${EXPECTED_VERSION_NAME}.apk"
 
 if [ "$APP_ID" != "$EXPECTED_APP_ID" ]; then
   echo "ERROR: Upgrade builds must keep legacy application ID $EXPECTED_APP_ID." >&2

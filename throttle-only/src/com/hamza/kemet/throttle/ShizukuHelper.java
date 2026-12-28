@@ -18,7 +18,6 @@ import java.util.Locale;
  * Supports:
  *  - Real app freezing/unfreezing via `pm disable-user --user 0 <pkg>` / `pm enable <pkg>`
  *  - Real `am force-stop <pkg>`
- *  - Honest Hotspot `tc` capability audit & traffic-control shaping on normal hotspot interfaces
  */
 public final class ShizukuHelper {
     private static final String SHIZUKU_PKG = "moe.shizuku.privileged.api";
@@ -52,24 +51,6 @@ public final class ShizukuHelper {
             this.exitCode = exitCode;
             this.stdout = stdout != null ? stdout : "";
             this.stderr = stderr != null ? stderr : "";
-        }
-    }
-
-    public static final class TcAuditResult {
-        public final boolean shizukuReady;
-        public final int uid;
-        public final String tcPath;
-        public final String detectedIface;
-        public final boolean canShape;
-        public final String summaryArabic;
-
-        public TcAuditResult(boolean ready, int uid, String tcPath, String iface, boolean canShape, String summary) {
-            this.shizukuReady = ready;
-            this.uid = uid;
-            this.tcPath = tcPath != null ? tcPath : "";
-            this.detectedIface = iface != null ? iface : "";
-            this.canShape = canShape;
-            this.summaryArabic = summary != null ? summary : "";
         }
     }
 
@@ -178,11 +159,6 @@ public final class ShizukuHelper {
 
     public static boolean isAllowedShellCommand(String command) {
         if (command == null) return false;
-        if ("which tc || ls /system/bin/tc 2>/dev/null".equals(command)
-                || "ip -o link show 2>/dev/null".equals(command)) return true;
-        if (command.matches("^tc qdisc show dev [A-Za-z0-9_-]+$")) return true;
-        if (command.matches("^tc qdisc replace dev [A-Za-z0-9_-]+ root tbf rate [0-9]{1,8}kbit burst 32kbit latency 400ms$")) return true;
-        if (command.matches("^tc qdisc del dev [A-Za-z0-9_-]+ root 2>/dev/null \\|\\| true$")) return true;
         if (command.matches("^pm disable-user --user 0 [A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+ && am force-stop [A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$")) return true;
         if (command.matches("^pm enable [A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$")) return true;
         return command.matches("^am force-stop [A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$");
@@ -314,80 +290,5 @@ public final class ShizukuHelper {
         return runShell(ctx, "am force-stop " + pkg);
     }
 
-    /**
-     * Real, honest capability check for Hotspot `tc` shaping via Shizuku.
-     * Never fakes success: reports exact UID (0=root vs 2000=ADB shell), tc binary presence,
-     * active hotspot interface, and whether kernel allows tc qdisc modification.
-     */
-    public static TcAuditResult auditHotspotTcCapabilities(Context ctx) {
-        if (!isInstalled(ctx)) {
-            return new TcAuditResult(false, -1, "", "", false,
-                    "تطبيق Shizuku غير مثبّت.\nاستخدم الطريق (ب): بروكسي الهوت سبوت (منفذ 8899) الذي يعمل بدون روت أو Shizuku.");
-        }
-        if (!isRunning(ctx)) {
-            return new TcAuditResult(false, -1, "", "", false,
-                    "Shizuku مثبّت لكنه غير مشغّل حاليًا.\nشغّل Shizuku ثم أعد الفحص، أو استخدم بروكسي 8899.");
-        }
-        if (!hasPermission(ctx)) {
-            return new TcAuditResult(false, -1, "", "", false,
-                    "Shizuku يعمل لكن يحتاج منح الإذن لمحبس الداتا أولًا.");
-        }
 
-        int uid = getServerUid(ctx);
-        ExecResult tcRes = runShell(ctx, "which tc || ls /system/bin/tc 2>/dev/null");
-        String tcPath = tcRes.stdout.trim();
-        ExecResult ifRes = runShell(ctx, "ip -o link show 2>/dev/null");
-        String detectedIface = "";
-        String[] candidates = { "swlan0", "wlan1", "ap0", "softap0", "wlan2", "rndis0", "usb0" };
-        String lowerLinks = ifRes.stdout.toLowerCase(Locale.US);
-        for (String c : candidates) {
-            if (lowerLinks.contains(": " + c + ":") || lowerLinks.contains(": " + c + "@")) {
-                detectedIface = c;
-                break;
-            }
-        }
-
-        if (tcPath.isEmpty()) {
-            return new TcAuditResult(true, uid, "", detectedIface, false,
-                    "Shizuku متصل (UID=" + uid + ") لكن أداة tc غير موجودة في النظام.\nاستخدم الطريق (ب): بروكسي الهوت سبوت (منفذ 8899).");
-        }
-        if (uid != 0) {
-            // Test whether shell UID 2000 actually has CAP_NET_ADMIN for tc (usually denied on stock Android)
-            String testIface = detectedIface.isEmpty() ? "lo" : detectedIface;
-            ExecResult probe = runShell(ctx, "tc qdisc show dev " + testIface);
-            return new TcAuditResult(true, uid, tcPath, detectedIface, false,
-                    "Shizuku يعمل بصلاحية ADB Shell (UID=" + uid + ") وليس Root (UID=0).\n"
-                    + "أداة tc موجودة (" + tcPath + ") "
-                    + (detectedIface.isEmpty() ? "ولم يتم رصد واجهة هوت سبوت نشطة الآن." : ("وواجهة الهوت سبوت: " + detectedIface + "."))
-                    + "\nملاحظة صريحة: نواة أندرويد تمنع تعديل tc (CAP_NET_ADMIN) من UID 2000 بدون روت (نتيجة قراءة tc: "
-                    + (probe.ok ? "قراءة فقط" : "مرفوض") + ").\n"
-                    + "الحل الفعّال على جهازك بدون روت هو الطريق (ب): بروكسي الهوت سبوت على المنفذ 8899 بالأسفل.");
-        }
-
-        if (detectedIface.isEmpty()) {
-            return new TcAuditResult(true, uid, tcPath, "", true,
-                    "Shizuku يعمل بصلاحية Root (UID=0) وأداة tc جاهزة (" + tcPath + ")!\n"
-                    + "شغّل الهوت سبوت العادي من النظام أولًا ثم اضغط «تطبيق سقف tc».");
-        }
-        return new TcAuditResult(true, uid, tcPath, detectedIface, true,
-                "ممتاز! Shizuku يعمل بـ Root (UID=0) و tc جاهز على الواجهة " + detectedIface + " — يمكن فرض السقف مباشرة على الهوت سبوت العادي!");
-    }
-
-    public static ExecResult applyHotspotTcCap(Context ctx, String iface, int kbps) {
-        if (iface == null || !iface.matches("^[a-zA-Z0-9_\\-]+$")) {
-            return new ExecResult(false, -1, "", "واجهة شبكة غير صالحة");
-        }
-        int kbit = Math.max(256, kbps * 8);
-        String cmd = "tc qdisc replace dev " + iface + " root tbf rate " + kbit + "kbit burst 32kbit latency 400ms";
-        ExecResult r = runShell(ctx, cmd);
-        DiagLog.log(ctx, "SHIZUKU_TC", cmd + " -> ok=" + r.ok + " err=" + r.stderr);
-        return r;
-    }
-
-    public static ExecResult clearHotspotTcCap(Context ctx, String iface) {
-        if (iface == null || !iface.matches("^[a-zA-Z0-9_\\-]+$")) {
-            return new ExecResult(false, -1, "", "واجهة شبكة غير صالحة");
-        }
-        return runShell(ctx, "tc qdisc del dev " + iface + " root 2>/dev/null || true");
-    }
 }

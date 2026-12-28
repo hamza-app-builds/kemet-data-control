@@ -54,7 +54,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *  2. Uses RECEIVER_NOT_EXPORTED on API 33+ to prevent SecurityException on Android 14+.
  *  3. Debounces network-lost by 3.5s before entering full sleep (removes notification & stops TUN)
  *     and arms WakeArmer (ConnectivityManager PendingIntent + JobScheduler backup).
- *  4. Hosts customizable FloatingSpeedView (5 approved shapes) & HotspotProxyServer (:8899).
+ *  4. Hosts customizable FloatingSpeedView (5 approved shapes).
  */
 public final class DataThrottleVpnService extends VpnService implements TunProxyEngine.HostCallbacks {
     public static final String ACTION_START = "com.hamza.kemet.throttle.START";
@@ -68,9 +68,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     public static final String ACTION_KILL_ALL_BG = "com.hamza.kemet.throttle.KILL_ALL_BG";
     public static final String ACTION_THROTTLE_100 = "com.hamza.kemet.throttle.THROTTLE_100";
     public static final String ACTION_FREEZE_PKG = "com.hamza.kemet.throttle.FREEZE_PKG";
-    public static final String ACTION_SYNC_HOTSPOT = "com.hamza.kemet.throttle.SYNC_HOTSPOT";
-    public static final String ACTION_START_LOCAL_HOTSPOT = "com.hamza.kemet.throttle.START_LOCAL_HOTSPOT";
-    public static final String ACTION_STOP_LOCAL_HOTSPOT = "com.hamza.kemet.throttle.STOP_LOCAL_HOTSPOT";
     public static final String EXTRA_PKG = "pkg";
     public static final String EXTRA_TEST_INCLUDE_SELF = "test_include_self";
     private static final String LIVE_TUN_TEST_PREFS = "live_tun_test_state";
@@ -89,12 +86,10 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     public static volatile int activeManagedCount = 0;
     public static volatile long deviceLiveBytesPerSec = 0L;
     public static volatile long mobileHardwareBytesPerSec = 0L;
-    public static volatile HotspotProxyServer activeHotspotServer = null;
 
     private RuleStore store;
     private ParcelFileDescriptor tunFd;
     private TunProxyEngine engine;
-    private HotspotProxyServer hotspotServer;
     private ConnectivityManager cm;
     private PackageManager pm;
     private PowerManager powerManager;
@@ -416,10 +411,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 && !ACTION_KILL_ALL_BG.equals(action)
                 && !ACTION_THROTTLE_100.equals(action)
                 && !ACTION_FREEZE_PKG.equals(action)
-                && !ACTION_REFRESH_OVERLAY.equals(action)
-                && !ACTION_SYNC_HOTSPOT.equals(action)
-                && !ACTION_START_LOCAL_HOTSPOT.equals(action)
-                && !ACTION_STOP_LOCAL_HOTSPOT.equals(action)) {
+                && !ACTION_REFRESH_OVERLAY.equals(action)) {
             try {
                 startForegroundCompat(buildNotification());
             } catch (Exception t) {
@@ -438,7 +430,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             store.pausedByUser = false;
             store.saveSettingsSync();
             WakeArmer.disarmSleepWatchers(this);
-            stopHotspotProxy();
             removeFloatingMeter();
             stopVpnInternal();
             stopForegroundCompat(true);
@@ -498,23 +489,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             return START_STICKY;
         }
 
-        if (ACTION_SYNC_HOTSPOT.equals(action)) {
-            syncHotspotProxy();
-            return START_STICKY;
-        }
-
-        if (ACTION_START_LOCAL_HOTSPOT.equals(action)) {
-            ensureHotspotServer();
-            hotspotServer.start();
-            hotspotServer.startLocalHotspot(null);
-            return START_STICKY;
-        }
-
-        if (ACTION_STOP_LOCAL_HOTSPOT.equals(action)) {
-            if (hotspotServer != null) hotspotServer.stopLocalHotspot();
-            return START_STICKY;
-        }
-
         if (ACTION_RECONFIGURE.equals(action) && isRunning) {
             if (!liveTunTestMode) smartReconfigure();
             return START_STICKY;
@@ -564,7 +538,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         store.sleepingForNoNet = true;
         store.saveSettingsSync();
 
-        stopHotspotProxy();
         removeFloatingMeter();
         stopVpnInternal();
 
@@ -584,7 +557,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         refreshNetworkType();
         activeManagedCount = store.getManagedPackages().size();
         syncFloatingMeter();
-        syncHotspotProxy();
         applyNotificationVisibility();
 
         boolean wantWhole = shouldRouteWholeDevice();
@@ -615,31 +587,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 || store.getManagedPackages().isEmpty();
     }
 
-    private void ensureHotspotServer() {
-        if (hotspotServer == null) {
-            hotspotServer = new HotspotProxyServer(this, store);
-            activeHotspotServer = hotspotServer;
-        }
-    }
-
-    private void syncHotspotProxy() {
-        if (store != null && store.hotspotGuardEnabled) {
-            ensureHotspotServer();
-            hotspotServer.start();
-            hotspotServer.refreshCap();
-        } else {
-            stopHotspotProxy();
-        }
-    }
-
-    private void stopHotspotProxy() {
-        if (hotspotServer != null) {
-            try { hotspotServer.stop(); } catch (Exception ignored) {}
-            hotspotServer = null;
-        }
-        activeHotspotServer = null;
-    }
-
     private void cancelAlertNotif(String pkg) {
         try {
             NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
@@ -655,7 +602,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         store.sleepingForNoNet = false;
         store.saveSettingsSync();
         WakeArmer.disarmSleepWatchers(this);
-        stopHotspotProxy();
         removeFloatingMeter();
         stopVpnInternal();
         stopForegroundCompat(true);
@@ -668,7 +614,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     public void onDestroy() {
         handler.removeCallbacks(sleepDebounceTask);
         handler.removeCallbacks(statsTicker);
-        stopHotspotProxy();
         removeFloatingMeter();
         stopVpnInternal();
         if (screenReceiverRegistered) {
@@ -897,7 +842,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
             applyNotificationVisibility();
             syncFloatingMeter();
-            syncHotspotProxy();
             syncQuickTile();
             DiagLog.log(this, fromWake ? "VPN_AWAKE" : "VPN_ON",
                     "TUN established | global=" + store.globalCustomSpeedKBps

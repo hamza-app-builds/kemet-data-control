@@ -1,6 +1,5 @@
 import com.hamza.kemet.throttle.AdBlockList;
 import com.hamza.kemet.throttle.BoundedPacketQueue;
-import com.hamza.kemet.throttle.HotspotProxyServer;
 import com.hamza.kemet.throttle.ShizukuHelper;
 import com.hamza.kemet.throttle.PacketUtil;
 import com.hamza.kemet.throttle.Ipv6PacketUtil;
@@ -10,8 +9,6 @@ import com.hamza.kemet.throttle.TunProxyEngine;
 import com.hamza.kemet.throttle.PinHasher;
 import com.hamza.kemet.throttle.TokenBucket;
 import com.hamza.kemet.throttle.RuleStore;
-import com.hamza.kemet.throttle.SettingsTabBuilder;
-import io.nayuki.qrcodegen.QrCode;
 import com.hamza.kemet.throttle.TcpReliability;
 import java.util.Collections;
 import java.util.Arrays;
@@ -269,33 +266,12 @@ public final class ThrottleSelfTest {
         check(RuleStore.calculateSmartDailyAllowanceMB(30, 30, 30, 0L) == 0,
                 "Smart quota does not allocate days beyond the cycle boundary");
 
-        check(HotspotProxyServer.formatConnectedDeviceLabel("192.168.43.2", 1024L)
-                        .equals("192.168.43.2 — 1.00 KB"),
-                "Hotspot device manager formats connected client IP and byte usage");
-        check(HotspotProxyServer.formatConnectedDeviceLabel("192.168.43.3", -1L)
-                        .equals("192.168.43.3 — 0 B"),
-                "Hotspot device manager clamps negative session counters to zero");
-
-        String wifiQrPayload = SettingsTabBuilder.buildWifiQrPayload("Home;Guest", "pa:ss,word");
-        check(wifiQrPayload.contains("S:Home\\;Guest") && wifiQrPayload.contains("P:pa\\:ss\\,word"),
-                "Hotspot QR payload escapes reserved Wi-Fi credential characters");
-        QrCode hotspotQr = QrCode.encodeText(wifiQrPayload, QrCode.Ecc.MEDIUM);
-        check(hotspotQr.size >= 21 && hotspotQr.getModule(0, 0),
-                "Offline QR encoder creates a standards-sized matrix with a finder pattern");
-        boolean rejectedEmptyQrCredential = false;
-        try { SettingsTabBuilder.buildWifiQrPayload("", "password"); }
-        catch (IllegalArgumentException expected) { rejectedEmptyQrCredential = true; }
-        check(rejectedEmptyQrCredential, "Hotspot QR payload rejects missing SSID");
-
-        // 1) TokenBucket accuracy across agreed presets (16K, 32K, 45K, 180K WA, 200K Hotspot, 4M)
+        // 1) TokenBucket accuracy across agreed presets (16K, 45K, 180K WA, 4M)
         TokenBucket wa = new TokenBucket(180);
         check(wa.getLimitKBps() == 180, "WA background bucket must be 180 KB/s");
 
-        TokenBucket hs = new TokenBucket(200);
-        check(hs.getLimitKBps() == 200, "Hotspot bucket must be 200 KB/s");
-
         TokenBucket low = new TokenBucket(32);
-        check(low.getLimitKBps() == 32, "Hotspot 32K throttle floor must be 32 KB/s");
+        check(low.getLimitKBps() == 32, "Generic 32 KB/s low throttle floor remains supported");
 
         TokenBucket fast = new TokenBucket(4096);
         check(fast.getLimitKBps() == 4096, "4M preset must be 4096 KB/s");
@@ -723,29 +699,9 @@ public final class ThrottleSelfTest {
                         srcIp, dstIp, PacketUtil.PROTO_UDP),
                 "UDP transport validator rejects a corrupted datagram");
 
-        // 2b) Hotspot proxy SSRF guard: reject local, link-local, CGNAT and ULA targets.
-        check(!HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("127.0.0.1")),
-                "Proxy must reject loopback destinations");
-        check(!HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("10.0.0.1")),
-                "Proxy must reject RFC1918 destinations");
-        check(!HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("169.254.169.254")),
-                "Proxy must reject link-local metadata destinations");
-        check(!HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("100.64.0.1")),
-                "Proxy must reject carrier-grade NAT destinations");
-        check(!HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("fd00::1")),
-                "Proxy must reject IPv6 unique-local destinations");
-        check(!HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("::1")),
-                "Proxy must reject IPv6 loopback destinations");
-        check(HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("1.1.1.1")),
-                "Proxy must allow public IPv4 destinations");
-        check(HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("2606:4700:4700::1111")),
-                "Proxy must allow public IPv6 destinations");
-
         // Shizuku shell is restricted to a fixed allowlist; shell metacharacter injection is rejected.
         check(ShizukuHelper.isAllowedShellCommand("pm disable-user --user 0 com.example.app && am force-stop com.example.app"),
                 "Shizuku allowlist accepts the exact freeze operation");
-        check(ShizukuHelper.isAllowedShellCommand("tc qdisc show dev wlan1"),
-                "Shizuku allowlist accepts read-only tc inspection");
         check(!ShizukuHelper.isAllowedShellCommand("sh -c id"),
                 "Shizuku allowlist rejects arbitrary shell commands");
         check(!ShizukuHelper.isAllowedShellCommand("pm disable-user --user 0 com.example.app; rm -rf /"),

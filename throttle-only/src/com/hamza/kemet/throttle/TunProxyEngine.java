@@ -561,6 +561,7 @@ public final class TunProxyEngine {
                 if (ihl < 20 || len < ihl) continue;
                 int totalLen = PacketUtil.readU16(buf, 2);
                 if (totalLen < ihl || totalLen > len) continue;
+                if (!PacketUtil.isValidIpv4HeaderChecksum(buf, ihl)) continue;
 
                 // IPv4 fragments are not reassembled by this engine. Drop every
                 // fragmented datagram (including its first fragment) before
@@ -574,9 +575,14 @@ public final class TunProxyEngine {
                 int srcIp = PacketUtil.readIpInt(buf, 12);
                 int dstIp = PacketUtil.readIpInt(buf, 16);
 
-                if (proto == PacketUtil.PROTO_TCP && pktLen >= ihl + 20) {
+                int transportLength = pktLen - ihl;
+                if (proto == PacketUtil.PROTO_TCP && transportLength >= 20
+                        && PacketUtil.isValidTransportChecksum(
+                                buf, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_TCP)) {
                     handleClientTcp(buf, ihl, pktLen, srcIp, dstIp);
-                } else if (proto == PacketUtil.PROTO_UDP && pktLen >= ihl + 8) {
+                } else if (proto == PacketUtil.PROTO_UDP && transportLength >= 8
+                        && PacketUtil.isValidTransportChecksum(
+                                buf, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_UDP)) {
                     handleClientUdp(buf, ihl, pktLen, srcIp, dstIp);
                 }
             } catch (InterruptedException ie) {

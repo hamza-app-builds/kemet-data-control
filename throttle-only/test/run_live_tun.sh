@@ -53,17 +53,10 @@ if ! echo "$RESULT" | grep -Fq 'TUN_LIVE_TEST=PASS'; then
   exit 1
 fi
 
-# The foreground service must be restarted by Android after its hosting app process dies.
-# The activity deliberately kills its own process only after recording a successful live probe.
-for attempt in $(seq 1 60); do
+# Wait until the app reports that the initial live probe passed and the sticky service is still running.
+for attempt in $(seq 1 30); do
   LIVE_LOG="$(adb logcat -d -s TUN_LIVE_TEST:I)"
-  if echo "$LIVE_LOG" | grep -Fq 'PROCESS_RECOVERY_ARMED'; then
-    ARM_LINE="$(echo "$LIVE_LOG" | grep -n 'PROCESS_RECOVERY_ARMED' | tail -n 1 | cut -d: -f1)"
-    AFTER_ARM="$(echo "$LIVE_LOG" | tail -n +"$((ARM_LINE + 1))")"
-    if echo "$AFTER_ARM" | grep -Fq 'VPN_TUN_READY'; then
-      break
-    fi
-  fi
+  if echo "$LIVE_LOG" | grep -Fq 'PROCESS_RECOVERY_ARMED'; then break; fi
   sleep 2
 done
 LIVE_LOG="$(adb logcat -d -s TUN_LIVE_TEST:I)"
@@ -75,7 +68,23 @@ if [ -z "$ARM_LINE" ]; then
 fi
 # Crash the package from the shell so Android must apply START_STICKY service recovery.
 adb shell am crash com.hamza.kemet.throttle
-AFTER_ARM="$(echo "$LIVE_LOG" | tail -n +"$((ARM_LINE + 1))")"
+
+# A fresh VPN_TUN_READY must appear after the external process crash.
+for attempt in $(seq 1 60); do
+  LIVE_LOG="$(adb logcat -d -s TUN_LIVE_TEST:I)"
+  ARM_LINE="$(echo "$LIVE_LOG" | grep -n 'PROCESS_RECOVERY_ARMED' | tail -n 1 | cut -d: -f1 || true)"
+  if [ -n "$ARM_LINE" ]; then
+    AFTER_ARM="$(echo "$LIVE_LOG" | tail -n +"$((ARM_LINE + 1))")"
+    if echo "$AFTER_ARM" | grep -Fq 'VPN_TUN_READY'; then break; fi
+  fi
+  sleep 2
+done
+LIVE_LOG="$(adb logcat -d -s TUN_LIVE_TEST:I)"
+ARM_LINE="$(echo "$LIVE_LOG" | grep -n 'PROCESS_RECOVERY_ARMED' | tail -n 1 | cut -d: -f1 || true)"
+AFTER_ARM=""
+if [ -n "$ARM_LINE" ]; then
+  AFTER_ARM="$(echo "$LIVE_LOG" | tail -n +"$((ARM_LINE + 1))")"
+fi
 if ! echo "$AFTER_ARM" | grep -Fq 'VPN_TUN_READY'; then
   echo "Android did not restart the sticky VPN service with a fresh TUN after process death."
   adb logcat -d -v threadtime -t 3000 || true

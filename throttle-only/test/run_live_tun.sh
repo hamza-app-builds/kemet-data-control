@@ -2,6 +2,25 @@
 set -euo pipefail
 set -x
 
+# Surface the probe's own result lines as workflow annotations so a failure
+# is diagnosable from the run page/API without weakening any assertion.
+emit_probe_annotations() {
+  local rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "::error::run_live_tun.sh failed rc=$rc"
+    adb logcat -d -s TUN_LIVE_TEST:I 2>/dev/null | tail -n 25 | while IFS= read -r line; do
+      echo "::error::PROBE ${line//%/%25}"
+    done
+    if [ -n "${RUNNER_TEMP:-}" ] && [ -f "$RUNNER_TEMP/live-tun-host.log" ]; then
+      tail -n 15 "$RUNNER_TEMP/live-tun-host.log" | while IFS= read -r line; do
+        echo "::error::HOST ${line//%/%25}"
+      done
+    fi
+  fi
+  return "$rc"
+}
+trap emit_probe_annotations EXIT
+
 wait_for_adb_online() {
   for attempt in $(seq 1 180); do
     local state boot

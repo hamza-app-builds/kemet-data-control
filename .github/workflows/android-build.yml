@@ -95,6 +95,37 @@ jobs:
           ANDROID_BUILD_TOOLS_VERSION: "35.0.0"
         run: bash throttle-only/build_apk.sh
 
+      - name: Start local TCP and UDP test endpoints
+        run: |
+          python3 throttle-only/test/live_tun_host.py > "$RUNNER_TEMP/live-tun-host.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/live-tun-host.pid"
+          sleep 1
+          kill -0 "$(cat "$RUNNER_TEMP/live-tun-host.pid")"
+
+      - name: Live Android TUN TCP UDP and loss recovery test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb wait-for-device
+            adb install -r throttle-only/downloads/mahbas-eldata-v2.3.apk
+            adb shell appops set com.hamza.kemet.throttle ACTIVATE_VPN allow
+            adb logcat -c
+            adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity
+            for attempt in $(seq 1 60); do
+              if adb logcat -d -s TUN_LIVE_TEST:I | grep -q 'TUN_LIVE_TEST='; then break; fi
+              sleep 2
+            done
+            RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_LIVE_TEST=' | tail -n 1)"
+            printf '%s\\n' "$RESULT"
+            echo "$RESULT" | grep -Fq 'TUN_LIVE_TEST=PASS'
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:

@@ -89,6 +89,7 @@ public final class TunProxyEngine {
     private static final AtomicInteger LIVE_TEST_SACK_DUP_ACKS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_WINDOW_CHANGED_DUP_ACKS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_CLASSIFIER_EVENTS = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_DEBUG_EVENTS = new AtomicInteger(0);
     private static final AtomicBoolean LIVE_TEST_IPV6_CAPTURE_ARMED = new AtomicBoolean(false);
     private static final AtomicInteger LIVE_TEST_IPV6_CAPTURED_PACKETS = new AtomicInteger(0);
 
@@ -103,6 +104,7 @@ public final class TunProxyEngine {
         LIVE_TEST_SACK_DUP_ACKS.set(0);
         LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.set(0);
         LIVE_TEST_CLASSIFIER_EVENTS.set(0);
+        LIVE_TEST_DEBUG_EVENTS.set(0);
         LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.set(true);
     }
 
@@ -113,6 +115,13 @@ public final class TunProxyEngine {
     public static int getLiveTestDuplicateAckCandidateCount() { return LIVE_TEST_DUP_ACK_CANDIDATES.get(); }
     public static int getLiveTestSackDuplicateAckCount() { return LIVE_TEST_SACK_DUP_ACKS.get(); }
     public static int getLiveTestWindowChangedDuplicateAckCount() { return LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.get(); }
+
+    private static void logLiveTcp(String message) {
+        if (LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0
+                && LIVE_TEST_DEBUG_EVENTS.getAndIncrement() < 60) {
+            android.util.Log.i("TUN_LIVE_TEST", "LIVE_TCP " + message);
+        }
+    }
     public static void armLiveTestIpv6CaptureProbe() {
         LIVE_TEST_IPV6_CAPTURED_PACKETS.set(0);
         LIVE_TEST_IPV6_CAPTURE_ARMED.set(true);
@@ -865,6 +874,11 @@ public final class TunProxyEngine {
                     ? TcpReliability.parseSackBlocks(ackOptions) : new long[0][];
             s.downloadSender.markSacked(sackBlocks);
             int newlyAcked = s.downloadSender.acknowledge(ackNumber, nowAckMs);
+            logLiveTcp("ACK ack=" + ackNumber + " newlyAcked=" + newlyAcked
+                    + " inFlight=" + s.downloadSender.inFlightBytes()
+                    + " cwnd=" + s.downloadSender.congestionWindowBytes()
+                    + " outstanding=" + s.downloadSender.outstandingSegments()
+                    + " sackBlocks=" + sackBlocks.length + " window=" + scaledClientWindow);
             if (newlyAcked == 0 && ackNumber == s.clientAckedServerSeq && dataLen == 0) {
                 LIVE_TEST_DUP_ACK_CANDIDATES.incrementAndGet();
                 if (sackBlocks.length > 0) LIVE_TEST_SACK_DUP_ACKS.incrementAndGet();
@@ -885,6 +899,9 @@ public final class TunProxyEngine {
                             fastRetry.sequence, s.clientNextSeq,
                             PacketUtil.TCP_PSH | PacketUtil.TCP_ACK, retryWindow,
                             fastRetry.payload, 0, fastRetry.payload.length);
+                    logLiveTcp("FAST_RETX seq=" + fastRetry.sequence + " bytes=" + fastRetry.payload.length
+                            + " inFlight=" + s.downloadSender.inFlightBytes()
+                            + " cwnd=" + s.downloadSender.congestionWindowBytes());
                     writeTun(retryPacket);
                     if (LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0
                             && fastRetry.sequence == LIVE_TEST_DROPPED_TCP_SEQUENCE.get()) {
@@ -1437,6 +1454,8 @@ public final class TunProxyEngine {
         int windowAvailable = (int) Math.max(0L, Math.min((long) peerWindowAvailable,
                 Math.min(congestionAvailable, senderBufferAvailable)));
         if (windowAvailable <= 0) {
+            logLiveTcp("READ_PAUSED peerWindow=" + peerWindowAvailable + " congestion=" + congestionAvailable
+                    + " senderBuffer=" + senderBufferAvailable + " inFlight=" + s.downloadSender.inFlightBytes());
             if (s.selKey != null && s.selKey.isValid()) {
                 s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_READ);
             }
@@ -1478,6 +1497,7 @@ public final class TunProxyEngine {
         readBuf.limit(Math.max(1, Math.min(Math.min(TCP_MSS, maxToRead), windowAvailable)));
         int n = s.channel.read(readBuf);
         if (n < 0) {
+            logLiveTcp("REMOTE_EOF seq=" + s.serverSeq + " inFlight=" + s.downloadSender.inFlightBytes());
             if (!s.finFromServer) {
                 s.finFromServer = true;
                 // EOF is level-triggered by the selector; disable reads to avoid
@@ -1498,6 +1518,9 @@ public final class TunProxyEngine {
         }
         if (n == 0) return;
 
+        logLiveTcp("REMOTE_DATA seq=" + s.serverSeq + " bytes=" + n
+                + " inFlight=" + s.downloadSender.inFlightBytes()
+                + " cwnd=" + s.downloadSender.congestionWindowBytes());
         s.lastActivityMs = System.currentTimeMillis();
         int wireLen = wireBytesTcp(n);
         if (masterBucket != null) masterBucket.consume(wireLen);

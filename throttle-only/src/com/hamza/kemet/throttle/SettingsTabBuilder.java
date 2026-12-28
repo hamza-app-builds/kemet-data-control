@@ -571,6 +571,47 @@ public final class SettingsTabBuilder {
         proxyAuthButtons.addView(btnRotateProxy, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         card.addView(proxyAuthButtons);
 
+        Button btnManageHotspotClients = UiKit.outlineBtn(act, pal, "👥 إدارة الأجهزة المتصلة",
+                pal.inputBg, pal.border, pal.primaryText);
+        btnManageHotspotClients.setOnClickListener(v -> {
+            HotspotProxyServer proxy = DataThrottleVpnService.activeHotspotServer;
+            if (proxy == null || !HotspotProxyServer.isRunning) {
+                Toast.makeText(act, "شغّل حارس البروكسي أولًا لعرض الأجهزة المتصلة.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            Map<String, Long> devices = proxy.getConnectedDevicesSnapshot();
+            if (devices.isEmpty()) {
+                new android.app.AlertDialog.Builder(act)
+                        .setTitle("أجهزة الهوت سبوت")
+                        .setMessage("لا توجد جلسات بروكسي نشطة حاليًا.")
+                        .setPositiveButton("حسنًا", null)
+                        .show();
+                return;
+            }
+            String[] addresses = devices.keySet().toArray(new String[0]);
+            String[] labels = new String[addresses.length];
+            for (int i = 0; i < addresses.length; i++) {
+                labels[i] = HotspotProxyServer.formatConnectedDeviceLabel(addresses[i], devices.get(addresses[i]));
+            }
+            new android.app.AlertDialog.Builder(act)
+                    .setTitle("الأجهزة المتصلة — اختر جهازًا لقطعه")
+                    .setItems(labels, (dialog, which) -> {
+                        String selectedIp = addresses[which];
+                        new android.app.AlertDialog.Builder(act)
+                                .setTitle("قطع اتصال الجهاز")
+                                .setMessage("هل تريد قطع كل جلسات البروكسي للجهاز " + selectedIp + "؟")
+                                .setPositiveButton("قطع الاتصال", (confirm, choice) -> {
+                                    boolean disconnected = proxy.disconnectDevice(selectedIp);
+                                    Toast.makeText(act, disconnected ? "تم إرسال أمر قطع الاتصال للجهاز." : "الجهاز لم يعد متصلًا.", Toast.LENGTH_SHORT).show();
+                                })
+                                .setNegativeButton("إلغاء", null)
+                                .show();
+                    })
+                    .setNegativeButton("إغلاق", null)
+                    .show();
+        });
+        card.addView(btnManageHotspotClients);
+
         LinearLayout hsBtnRow = new LinearLayout(act);
         hsBtnRow.setOrientation(LinearLayout.HORIZONTAL);
         Button btnLocalHs = UiKit.outlineBtn(act, pal,

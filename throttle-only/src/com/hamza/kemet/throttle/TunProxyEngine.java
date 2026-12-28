@@ -135,6 +135,7 @@ public final class TunProxyEngine {
         final ConcurrentLinkedQueue<ByteBuffer> pendingUpload = new ConcurrentLinkedQueue<>();
         int pendingUploadBytes = 0;
         final TcpReliability.Sender downloadSender = new TcpReliability.Sender(TCP_MSS);
+        final TcpReliability.Reassembly uploadReassembly = new TcpReliability.Reassembly();
 
         TcpSession(String key, int cIp, int cPort, int rIp, int rPort, String pkg, long initServerSeq) {
             this.key = key;
@@ -730,55 +731,34 @@ public final class TunProxyEngine {
         }
 
         if (dataLen > 0) {
-            long diff = (seq - s.clientNextSeq) & 0xFFFFFFFFL;
-            if (diff == 0) {
-                byte[] copy = new byte[dataLen];
-                System.arraycopy(pkt, dataOff, copy, 0, dataLen);
-                boolean queued = false;
-                synchronized (s.pendingUpload) {
-                    if (s.pendingUpload.size() < MAX_TCP_UPLOAD_QUEUE_PACKETS
-                            && s.pendingUploadBytes + dataLen <= MAX_TCP_UPLOAD_QUEUE_BYTES) {
-                        s.pendingUpload.add(ByteBuffer.wrap(copy));
-                        s.pendingUploadBytes += dataLen;
-                        s.clientNextSeq = (s.clientNextSeq + dataLen) & 0xFFFFFFFFL;
-                        queued = true;
-                    }
-                }
-                if (!queued) {
-                    // Do not advance ACK state when the bounded userspace queue is full.
-                    // The peer can retransmit this segment after queued bytes drain.
-                    int eff = resolveEffectiveLimitKBps(s.pkg, false);
-                    int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);
-                    byte[] backpressureAck = PacketUtil.buildTcpPacket(
-                            s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
-                            s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advWin, null, 0, 0);
-                    writeTun(backpressureAck);
+            byte[] copy = new byte[dataLen];
+            System.arraycopy(pkt, dataOff, copy, 0, dataLen);
+            long seqDistance = TcpReliability.distance(s.clientNextSeq, seq);
+            if (seqDistance == 0L) {
+                if (!enqueueClientUpload(s, copy)) {
+                    sendClientUploadAck(s);
                     return;
                 }
-                int wireLen = wireBytesTcp(dataLen);
-                recordTraffic(s.pkg, wireLen);
-                int eff = resolveEffectiveLimitKBps(s.pkg, false);
-                if (eff < 0) {
-                    postToSelector(() -> closeTcpSession(s, true));
-                    return;
+                while (s.uploadReassembly.bytes() > 0) {
+                    byte[] ready = s.uploadReassembly.peekContiguous(s.clientNextSeq,
+                            MAX_TCP_UPLOAD_QUEUE_BYTES);
+                    if (ready.length == 0 || !enqueueClientUpload(s, ready)) break;
+                    s.uploadReassembly.commit((s.clientNextSeq - ready.length) & 0xFFFFFFFFL,
+                            ready.length);
                 }
-                TokenBucket gBucket = getMasterGlobalBucket(s.pkg);
-                if (gBucket != null) gBucket.consume(wireLen);
-                if (eff > 0) getBucketFor(s.pkg, eff).consume(wireLen);
-
-                int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);
-                byte[] ackPkt = PacketUtil.buildTcpPacket(
-                        s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
-                        s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advWin, null, 0, 0);
-                writeTun(ackPkt);
+                accountClientUpload(s, copy.length);
+                int bufferedBytes = s.clientNextSeq >= seq + dataLen
+                        ? (int) Math.min(Integer.MAX_VALUE, TcpReliability.distance((seq + dataLen) & 0xFFFFFFFFL, s.clientNextSeq)) : 0;
+                if (bufferedBytes > 0) accountClientUpload(s, bufferedBytes);
+                sendClientUploadAck(s);
                 postToSelector(() -> enableWriteInterest(s));
+            } else if (seqDistance < 0x80000000L) {
+                boolean accepted = s.uploadReassembly.offer(s.clientNextSeq, seq, copy);
+                sendClientUploadAck(s);
+                if (!accepted) DiagLog.log(vpn, "TCP_REASSEMBLY_LIMIT", "flow=" + s.key);
             } else {
-                int eff = resolveEffectiveLimitKBps(s.pkg, false);
-                int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);
-                byte[] ackPkt = PacketUtil.buildTcpPacket(
-                        s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
-                        s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advWin, null, 0, 0);
-                writeTun(ackPkt);
+                // Duplicate or already acknowledged data: repeat cumulative ACK.
+                sendClientUploadAck(s);
             }
         }
 
@@ -803,6 +783,41 @@ public final class TunProxyEngine {
                 writeTun(ackPkt);
             }
         }
+    }
+
+    private boolean enqueueClientUpload(TcpSession s, byte[] data) {
+        if (data == null || data.length == 0) return true;
+        synchronized (s.pendingUpload) {
+            if (s.pendingUpload.size() >= MAX_TCP_UPLOAD_QUEUE_PACKETS
+                    || s.pendingUploadBytes + data.length > MAX_TCP_UPLOAD_QUEUE_BYTES) return false;
+            s.pendingUpload.add(ByteBuffer.wrap(data.clone()));
+            s.pendingUploadBytes += data.length;
+            s.clientNextSeq = (s.clientNextSeq + data.length) & 0xFFFFFFFFL;
+            return true;
+        }
+    }
+
+    private void accountClientUpload(TcpSession s, int payloadBytes) {
+        if (payloadBytes <= 0) return;
+        int wireLen = wireBytesTcp(payloadBytes);
+        recordTraffic(s.pkg, wireLen);
+        int eff = resolveEffectiveLimitKBps(s.pkg, false);
+        if (eff < 0) {
+            postToSelector(() -> closeTcpSession(s, true));
+            return;
+        }
+        TokenBucket gBucket = getMasterGlobalBucket(s.pkg);
+        if (gBucket != null) gBucket.consume(wireLen);
+        if (eff > 0) getBucketFor(s.pkg, eff).consume(wireLen);
+    }
+
+    private void sendClientUploadAck(TcpSession s) {
+        int eff = resolveEffectiveLimitKBps(s.pkg, false);
+        int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);
+        byte[] ackPkt = PacketUtil.buildTcpPacket(
+                s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
+                s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advWin, null, 0, 0);
+        writeTun(ackPkt);
     }
 
     private void handleClientUdp(byte[] pkt, int ipHdrLen, int pktLen, int srcIp, int dstIp) {

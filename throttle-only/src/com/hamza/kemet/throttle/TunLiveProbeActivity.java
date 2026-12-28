@@ -140,6 +140,7 @@ public final class TunLiveProbeActivity extends Activity {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stop);
                     else startService(stop);
                 } catch (Exception ignored) {}
+                unbindProbeProcessFromVpn();
             }
         }
 
@@ -228,6 +229,7 @@ public final class TunLiveProbeActivity extends Activity {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stop);
                 else startService(stop);
             } catch (Exception ignored) {}
+            unbindProbeProcessFromVpn();
         }
         writeResult(result);
         releaseProbeGate();
@@ -282,6 +284,7 @@ public final class TunLiveProbeActivity extends Activity {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stop);
                     else startService(stop);
                 } catch (Exception ignored) {}
+                unbindProbeProcessFromVpn();
             }
         }
         writeResult(result);
@@ -482,13 +485,35 @@ public final class TunLiveProbeActivity extends Activity {
                 + last + " allNetworks=" + networks);
     }
 
+    private void unbindProbeProcessFromVpn() {
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    getSystemService(CONNECTIVITY_SERVICE);
+            if (cm != null) {
+                cm.bindProcessToNetwork(null);
+                Log.i(TAG, "PROCESS_UNBOUND_FROM_VPN=PASS");
+            }
+        } catch (Exception error) {
+            Log.w(TAG, "Unable to unbind probe process from VPN", error);
+        }
+    }
+
     private void assertActiveVpnIpv6DefaultRoute() throws Exception {
         android.net.Network vpnNetwork = requireActiveVpnNetwork();
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
                 getSystemService(CONNECTIVITY_SERVICE);
         android.net.LinkProperties lp = cm != null ? cm.getLinkProperties(vpnNetwork) : null;
         if (lp == null) throw new IllegalStateException("VPN LinkProperties unavailable for " + vpnNetwork);
+        if (!cm.bindProcessToNetwork(vpnNetwork)) {
+            throw new IllegalStateException("Unable to bind probe process to the active VPN network " + vpnNetwork);
+        }
+        android.net.Network boundNetwork = cm.getBoundNetworkForProcess();
+        if (!vpnNetwork.equals(boundNetwork)) {
+            throw new IllegalStateException("Probe process network binding mismatch expected="
+                    + vpnNetwork + " actual=" + boundNetwork);
+        }
         String iface = lp.getInterfaceName();
+        Log.i(TAG, "PROCESS_BOUND_TO_VPN=PASS network=" + vpnNetwork);
         Log.i(TAG, "TUN_HOST_PROBE_ROUTE=PASS destination=10.0.2.2/32 iface=" + iface);
         Log.i(TAG, "IPV4_IPV6_ROUTE_ACTIVE=PASS iface=" + iface + " routes=" + lp.getRoutes());
         Log.i(TAG, "IPV6_ROUTE_ACTIVE=PASS iface=" + iface + " routes=" + lp.getRoutes());

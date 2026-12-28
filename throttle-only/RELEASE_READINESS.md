@@ -106,3 +106,8 @@ The live probe now records the remote socket read endpoint/port and raw IPv4/TCP
 ## Persistent TCP soak diagnostics
 
 The endurance probe now records client PING/PONG milestones, TUN upload writes and upstream reads for port `18890`, and host-side PING/PONG/EOF events. On failure CI includes the host fixture log alongside emulator logcat. This identifies whether a persistent-flow failure occurs before the client packet reaches the TUN, before it reaches the host, or on the response path. The 10-minute soak duration and exchange assertions are unchanged.
+
+
+## Probe process-to-VPN binding
+
+Route-table presence alone does not prove that the Android test process selects the VPN as its default network. Before each live socket probe, the test now binds the process to the active VPN `Network` and verifies `getBoundNetworkForProcess()` returns that exact network. VPN-engine upstream sockets remain protected by `VpnService.protect()`. The process binding is explicitly cleared when the test stops the VPN. This makes the live TUN acceptance prove the app socket path rather than only the route table.

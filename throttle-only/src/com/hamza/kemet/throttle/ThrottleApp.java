@@ -23,7 +23,7 @@ public final class ThrottleApp extends Application {
                 DiagLog.log(getApplicationContext(), "CRASH",
                         "Thread=" + thread.getName() + " | " + throwable.getClass().getSimpleName()
                                 + ": " + throwable.getMessage() + "\n" + trace);
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
             if (prev != null) prev.uncaughtException(thread, throwable);
         });
     }

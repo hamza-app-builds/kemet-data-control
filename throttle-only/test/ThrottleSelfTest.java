@@ -69,6 +69,10 @@ public final class ThrottleSelfTest {
         weeklyHistory.put("2026-12-22", 100L);
         weeklyHistory.put("2026-12-28", 700L);
         String weeklyReport = RuleStore.formatWeeklyUsageReport(weeklyHistory, "2026-12-28");
+        check(!weeklyReport.contains("\\\\n"),
+                "Weekly usage report renders real line breaks instead of literal escape sequences");
+        check(weeklyReport.split("\\n", -1).length == 13,
+                "Weekly usage report renders the header and seven daily rows on separate lines");
         check(weeklyReport.contains("الإجمالي: 800 B"),
                 "Weekly usage report sums only the requested seven calendar days");
         check(weeklyReport.contains("المتوسط اليومي: 114 B"),

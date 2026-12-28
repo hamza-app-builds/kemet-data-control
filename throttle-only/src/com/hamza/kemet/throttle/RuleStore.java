@@ -658,16 +658,16 @@ public final class RuleStore {
             total = bytes > Long.MAX_VALUE - total ? Long.MAX_VALUE : total + bytes;
             if (bytes > peak) { peak = bytes; peakDate = key; }
             detail.append(key).append(": ").append(formatUsageBytes(bytes));
-            if (i < 6) detail.append("\\n");
+            if (i < 6) detail.append("\n");
             day.add(Calendar.DAY_OF_YEAR, 1);
         }
         long average = total / 7L;
         String startDate = days.firstKey();
-        return "تقرير استهلاك آخر 7 أيام\\n"
-                + "من " + startDate + " إلى " + endDate + "\\n"
-                + "الإجمالي: " + formatUsageBytes(total) + "\\n"
-                + "المتوسط اليومي: " + formatUsageBytes(average) + "\\n"
-                + "أعلى استهلاك: " + peakDate + " — " + formatUsageBytes(Math.max(0L, peak)) + "\\n\\n"
+        return "تقرير استهلاك آخر 7 أيام\n"
+                + "من " + startDate + " إلى " + endDate + "\n"
+                + "الإجمالي: " + formatUsageBytes(total) + "\n"
+                + "المتوسط اليومي: " + formatUsageBytes(average) + "\n"
+                + "أعلى استهلاك: " + peakDate + " — " + formatUsageBytes(Math.max(0L, peak)) + "\n\n"
                 + detail;
     }
 

@@ -95,6 +95,7 @@ public final class TunLiveProbeActivity extends Activity {
                             + " DUP_ACK_CANDIDATES=" + TunProxyEngine.getLiveTestDuplicateAckCandidateCount()
                             + " SACK_DUP_ACKS=" + TunProxyEngine.getLiveTestSackDuplicateAckCount()
                             + " WINDOW_CHANGED_DUP_ACKS=" + TunProxyEngine.getLiveTestWindowChangedDuplicateAckCount());
+            probePerAppRateCap();
             result = "TUN_LIVE_TEST=PASS TCP_BYTES=" + tcpBytes + " UDP_BYTES=" + udpBytes
                     + " DROPPED_TCP=" + dropped + " FAST_RETRANSMITS=" + fastRetransmits
                     + " RTO_RETRANSMITS=" + rtoRetransmits;
@@ -325,6 +326,72 @@ public final class TunLiveProbeActivity extends Activity {
         }
         throw new IllegalStateException("Active app network lacks VPN IPv6 ::/0 route after wait: "
                 + last + " allNetworks=" + networks);
+    }
+
+    /** Verifies Android UID attribution and the configured per-app cap on a real TUN TCP flow. */
+    private void probePerAppRateCap() throws Exception {
+        RuleStore store = RuleStore.get(this);
+        String pkg = getPackageName();
+        RuleStore.AppRule previous = store.getRule(pkg);
+        store.setRule(pkg, RuleStore.MODE_THROTTLE, 100, 0,
+                RuleStore.CAP_ACTION_THROTTLE_100, false, false);
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    getSystemService(CONNECTIVITY_SERVICE);
+            if (cm == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                throw new IllegalStateException("Android connection-owner UID attribution is unavailable");
+            }
+            long startedNs = System.nanoTime();
+            int total = 0;
+            try (Socket socket = new Socket()) {
+                socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), 8_000);
+                socket.setSoTimeout(15_000);
+                int ownerUid = cm.getConnectionOwnerUid(android.system.OsConstants.IPPROTO_TCP,
+                        (InetSocketAddress) socket.getLocalSocketAddress(),
+                        (InetSocketAddress) socket.getRemoteSocketAddress());
+                if (ownerUid != android.os.Process.myUid()) {
+                    throw new IllegalStateException("Per-app probe UID mismatch expected="
+                            + android.os.Process.myUid() + " actual=" + ownerUid);
+                }
+                String[] packages = getPackageManager().getPackagesForUid(ownerUid);
+                if (packages == null || packages.length != 1 || !pkg.equals(packages[0])) {
+                    throw new IllegalStateException("Per-app probe UID is shared or not attributable: "
+                            + java.util.Arrays.toString(packages));
+                }
+                OutputStream out = socket.getOutputStream();
+                out.write("live-tun-per-app-cap".getBytes(StandardCharsets.US_ASCII));
+                out.flush();
+                socket.shutdownOutput();
+                InputStream in = socket.getInputStream();
+                byte[] buffer = new byte[8192];
+                int n;
+                while ((n = in.read(buffer)) != -1) total += n;
+            }
+            long elapsedMs = Math.max(1L, (System.nanoTime() - startedNs) / 1_000_000L);
+            double measuredKBps = total * 1000.0 / elapsedMs / 1024.0;
+            if (total != EXPECTED_TCP_BYTES) {
+                throw new IllegalStateException("Per-app capped TCP payload mismatch: " + total);
+            }
+            // 100 KiB/s cap with a bounded initial token burst; allow emulator scheduling jitter.
+            if (elapsedMs < 1_700L || measuredKBps > 150.0 || measuredKBps < 45.0) {
+                throw new IllegalStateException("Per-app 100 KiB/s cap outside measured envelope: "
+                        + measuredKBps + " KiB/s over " + elapsedMs + "ms");
+            }
+            Log.i(TAG, "APP_RATE_CAP_TEST=PASS UID_ATTRIBUTED bytes=" + total
+                    + " limitKBps=100 measuredKBps="
+                    + String.format(java.util.Locale.US, "%.1f", measuredKBps)
+                    + " elapsedMs=" + elapsedMs);
+        } finally {
+            if (previous == null) {
+                store.setRule(pkg, RuleStore.MODE_UNLIMITED, 0, 0,
+                        RuleStore.CAP_ACTION_BLOCK, false, false);
+            } else {
+                store.setRule(pkg, previous.mode, previous.limitKBps, previous.dailyCapMB,
+                        previous.onCapAction, previous.exemptBgLock, previous.frozenViaShizuku);
+                store.setBackgroundRule(pkg, previous.backgroundManaged,
+                        previous.backgroundLimitKBps, previous.backgroundPolicy);
+            }
+        }
     }
 
     private int probeTcp() throws Exception {

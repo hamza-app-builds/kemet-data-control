@@ -130,6 +130,100 @@ public final class TcpReliability {
         public synchronized int segments() { return segments.size(); }
     }
 
+    /** Bounded sender scoreboard for retransmission, cumulative ACK, and congestion accounting. */
+    public static final class Sender {
+        public static final int MAX_OUTSTANDING_SEGMENTS = 128;
+        public static final int MAX_OUTSTANDING_BYTES = 256 * 1024;
+
+        public static final class Transmission {
+            public final long sequence;
+            public final byte[] payload;
+            public final int retransmissions;
+            private Transmission(long sequence, byte[] payload, int retransmissions) {
+                this.sequence = sequence;
+                this.payload = Arrays.copyOf(payload, payload.length);
+                this.retransmissions = retransmissions;
+            }
+        }
+
+        private static final class Outstanding {
+            long sequence;
+            byte[] payload;
+            long lastSentAt;
+            int retransmissions;
+            Outstanding(long seq, byte[] data, long now) {
+                sequence = seq; payload = Arrays.copyOf(data, data.length); lastSentAt = now;
+            }
+            long end() { return (sequence + payload.length) & 0xffffffffL; }
+        }
+
+        private final List<Outstanding> outstanding = new ArrayList<>();
+        private final RtoEstimator rto = new RtoEstimator();
+        private final Congestion congestion;
+        private int outstandingBytes;
+        private long lastAckProgressAt;
+
+        public Sender(int mss) { congestion = new Congestion(mss); }
+
+        public synchronized boolean track(long sequence, byte[] payload, long nowMs) {
+            if (payload == null || payload.length == 0) return true;
+            if (outstanding.size() >= MAX_OUTSTANDING_SEGMENTS
+                    || outstandingBytes + payload.length > MAX_OUTSTANDING_BYTES) return false;
+            long expected = outstanding.isEmpty() ? sequence : outstanding.get(outstanding.size() - 1).end();
+            if (sequence != expected) return false;
+            outstanding.add(new Outstanding(sequence, payload, nowMs));
+            outstandingBytes += payload.length;
+            return true;
+        }
+
+        /** Removes cumulatively acknowledged bytes, including partial ACKs. */
+        public synchronized int acknowledge(long ack, long nowMs) {
+            int removed = 0;
+            while (!outstanding.isEmpty()) {
+                Outstanding first = outstanding.get(0);
+                long covered = distance(first.sequence, ack);
+                if (covered == 0 || covered >= 0x80000000L) break;
+                int take = (int) Math.min((long) first.payload.length, covered);
+                if (take == first.payload.length) {
+                    if (first.retransmissions == 0) rto.sample(Math.max(1L, nowMs - first.lastSentAt));
+                    outstanding.remove(0);
+                } else {
+                    first.sequence = (first.sequence + take) & 0xffffffffL;
+                    first.payload = Arrays.copyOfRange(first.payload, take, first.payload.length);
+                    // Karn's rule: do not sample RTT from a segment that was retransmitted.
+                    first.retransmissions++;
+                }
+                outstandingBytes -= take;
+                removed += take;
+                if (covered < take) break;
+            }
+            if (removed > 0) {
+                congestion.onAck(removed);
+                lastAckProgressAt = nowMs;
+                rto.onProgress();
+            }
+            return removed;
+        }
+
+        /** Returns at most the oldest due segment and applies timeout backoff/loss response. */
+        public synchronized Transmission pollExpired(long nowMs) {
+            if (outstanding.isEmpty()) return null;
+            Outstanding first = outstanding.get(0);
+            if (nowMs - first.lastSentAt < rto.timeout()) return null;
+            first.lastSentAt = nowMs;
+            first.retransmissions++;
+            congestion.onLoss();
+            rto.onTimeout();
+            return new Transmission(first.sequence, first.payload, first.retransmissions);
+        }
+
+        public synchronized long inFlightBytes() { return outstandingBytes; }
+        public synchronized long congestionWindowBytes() { return congestion.window(); }
+        public synchronized int outstandingSegments() { return outstanding.size(); }
+        public synchronized long retransmissionTimeoutMs() { return rto.timeout(); }
+        public synchronized long lastAckProgressAt() { return lastAckProgressAt; }
+    }
+
     /** RFC 6298-style smoothed RTT/RTO estimator with bounded exponential backoff. */
     public static final class RtoEstimator {
         private double srtt;

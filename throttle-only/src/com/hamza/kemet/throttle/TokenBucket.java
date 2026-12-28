@@ -41,8 +41,8 @@ public final class TokenBucket {
         int floor = allowLowFloor ? LOW_FLOOR_KBPS : MIN_THROTTLE_KBPS;
         int clamped = Math.max(floor, limitKBps);
         this.rateBytesPerSec = (long) clamped * 1024L;
-        double burstFactor = clamped <= 250 ? 0.08 : 0.12;
-        double minBurst = clamped <= 250 ? 4096.0 : 8192.0;
+        double burstFactor = 0.05; // smooth pacing: ~50ms burst, no stall-then-flood
+        double minBurst = 4096.0;
         this.maxBurstBytes = Math.max(minBurst, this.rateBytesPerSec * burstFactor);
         if (this.tokens <= 0 || this.tokens > this.maxBurstBytes) {
             this.tokens = this.maxBurstBytes;

@@ -116,7 +116,11 @@ public final class TunProxyEngine {
         int ipHeaderLength = (packet[0] & 0x0F) * 4;
         if (ipHeaderLength < 20 || packet.length < ipHeaderLength + 20) return false;
         int tcpHeaderLength = ((packet[ipHeaderLength + 12] >>> 4) & 0x0F) * 4;
-        return tcpHeaderLength >= 20 && packet.length > ipHeaderLength + tcpHeaderLength;
+        if (tcpHeaderLength < 20 || packet.length <= ipHeaderLength + tcpHeaderLength) return false;
+        // Inject loss only into the dedicated host-side bulk-response flow. Counting
+        // arbitrary device TCP traffic can drop a background packet instead of the
+        // 256 KiB probe stream, making the retransmission assertion nondeterministic.
+        return PacketUtil.readU16(packet, ipHeaderLength) == 18888;
     }
 
     private final Object tunWriteLock = new Object();

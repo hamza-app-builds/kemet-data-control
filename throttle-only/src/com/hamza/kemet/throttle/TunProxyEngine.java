@@ -123,6 +123,8 @@ public final class TunProxyEngine {
         final long initialServerSeq;
         long serverSeq;
         int clientWindow = 65535;
+        int clientWindowScale = -1;
+        boolean clientSackPermitted = false;
         long clientAckedServerSeq;
         boolean connected = false;
         boolean handshakeComplete = false;
@@ -647,7 +649,7 @@ public final class TunProxyEngine {
                     byte[] synAck = PacketUtil.buildTcpPacket(
                             s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                             synAckSeq, s.clientNextSeq, PacketUtil.TCP_SYN | PacketUtil.TCP_ACK,
-                            65535, null, 0, 0);
+                            65535, synAckOptions(s), null, 0, 0);
                     writeTun(synAck);
                 }
                 return;
@@ -656,6 +658,10 @@ public final class TunProxyEngine {
             TcpSession ns = new TcpSession(key, srcIp, srcPort, dstIp, dstPort, pkg, initSeq);
             ns.clientNextSeq = (seq + 1) & 0xFFFFFFFFL;
             ns.clientWindow = window;
+            byte[] synOptions = tcpHdrLen > 20
+                    ? Arrays.copyOfRange(pkt, ipHdrLen + 20, ipHdrLen + tcpHdrLen) : new byte[0];
+            ns.clientWindowScale = TcpReliability.parseWindowScale(synOptions);
+            ns.clientSackPermitted = TcpReliability.hasSackPermitted(synOptions);
             tcpSessions.put(key, ns);
             postToSelector(() -> openTcpRemote(ns));
             return;
@@ -682,14 +688,15 @@ public final class TunProxyEngine {
                     byte[] synAck = PacketUtil.buildTcpPacket(
                             s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                             s.initialServerSeq, s.clientNextSeq,
-                            PacketUtil.TCP_SYN | PacketUtil.TCP_ACK, 65535, null, 0, 0);
+                            PacketUtil.TCP_SYN | PacketUtil.TCP_ACK, 65535, synAckOptions(s), null, 0, 0);
                     writeTun(synAck);
                 }
                 return;
             }
             s.handshakeComplete = true;
             s.clientAckedServerSeq = ackNumber;
-            s.clientWindow = window;
+            s.clientWindow = s.clientWindowScale >= 0
+                    ? (int) Math.min(Integer.MAX_VALUE, (long) window << s.clientWindowScale) : window;
             postToSelector(() -> {
                 if (!s.closed && s.selKey != null && s.selKey.isValid()) {
                     int ops = PacketUtil.tcpWindowAvailable(s.clientAckedServerSeq, s.serverSeq, s.clientWindow) > 0
@@ -705,7 +712,8 @@ public final class TunProxyEngine {
             s.downloadSender.acknowledge(ackNumber, System.currentTimeMillis());
             if (ackNumber != s.clientAckedServerSeq || window != s.clientWindow) {
                 s.clientAckedServerSeq = ackNumber;
-                s.clientWindow = window;
+                s.clientWindow = s.clientWindowScale >= 0
+                        ? (int) Math.min(Integer.MAX_VALUE, (long) window << s.clientWindowScale) : window;
                 postToSelector(() -> {
                     if (!s.closed && s.selKey != null && s.selKey.isValid() && !s.readPaused) {
                         int available = PacketUtil.tcpWindowAvailable(
@@ -785,6 +793,15 @@ public final class TunProxyEngine {
         }
     }
 
+    private static byte[] synAckOptions(TcpSession s) {
+        boolean sack = s.clientSackPermitted;
+        boolean scale = s.clientWindowScale >= 0;
+        if (!sack && !scale) return null;
+        if (sack && scale) return new byte[] { 1, 4, 2, 1, 3, 3, 0, 1 };
+        if (sack) return new byte[] { 4, 2, 1, 1 };
+        return new byte[] { 3, 3, 0, 1 };
+    }
+
     private boolean enqueueClientUpload(TcpSession s, byte[] data) {
         if (data == null || data.length == 0) return true;
         synchronized (s.pendingUpload) {
@@ -814,9 +831,12 @@ public final class TunProxyEngine {
     private void sendClientUploadAck(TcpSession s) {
         int eff = resolveEffectiveLimitKBps(s.pkg, false);
         int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);
-        byte[] ackPkt = PacketUtil.buildTcpPacket(
+        byte[] options = s.clientSackPermitted
+                ? TcpReliability.buildSackOption(s.uploadReassembly.sackBlocks(s.clientNextSeq, 3))
+                : null;
+        byte[] ackPkt = PacketUtil.buildTcpPacketWithOptions(
                 s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
-                s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advWin, null, 0, 0);
+                s.serverSeq, s.clientNextSeq, PacketUtil.TCP_ACK, advWin, options, null, 0, 0);
         writeTun(ackPkt);
     }
 
@@ -1131,7 +1151,7 @@ public final class TunProxyEngine {
         byte[] synAck = PacketUtil.buildTcpPacket(
                 s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                 s.serverSeq, s.clientNextSeq,
-                PacketUtil.TCP_SYN | PacketUtil.TCP_ACK, advWin, null, 0, 0);
+                PacketUtil.TCP_SYN | PacketUtil.TCP_ACK, advWin, synAckOptions(s), null, 0, 0);
         s.serverSeq = (s.serverSeq + 1) & 0xFFFFFFFFL;
         writeTun(synAck);
     }

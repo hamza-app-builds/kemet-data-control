@@ -73,6 +73,11 @@ public final class ThrottleSelfTest {
                 "IPv6 parser identifies UDP after the base header");
         check(Ipv6PacketUtil.isValidTransportChecksum(ipv6Udp, parsedIpv6Udp),
                 "IPv6 UDP pseudo-header checksum validates");
+        byte[] malformedIpv6UdpLength = ipv6Udp.clone();
+        Ipv6PacketUtil.writeU16(malformedIpv6UdpLength, 44, 8);
+        check(!Ipv6PacketUtil.isValidTransportChecksum(malformedIpv6UdpLength,
+                        Ipv6PacketUtil.parse(malformedIpv6UdpLength, malformedIpv6UdpLength.length)),
+                "IPv6 UDP validator rejects a length that does not cover the IPv6 payload");
         byte[] corruptedIpv6Udp = ipv6Udp.clone();
         corruptedIpv6Udp[corruptedIpv6Udp.length - 1] ^= 0x01;
         check(!Ipv6PacketUtil.isValidTransportChecksum(corruptedIpv6Udp,

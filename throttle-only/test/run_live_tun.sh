@@ -70,6 +70,7 @@ TLS_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TLS_PIN_TEST=' | tail -n 
 TLS_E2E_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TLS_HOTSPOT_E2E=' | tail -n 1 || true)"
 HOTSPOT_STABILITY_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'HOTSPOT_TLS_STABILITY=' | tail -n 1 || true)"
 APP_RATE_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'APP_RATE_CAP_TEST=' | tail -n 1 || true)"
+IPV4_IPV6_ROUTE_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV4_IPV6_ROUTE_ACTIVE=' | tail -n 1 || true)"
 IPV6_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV6_TUN_CAPTURE=' | tail -n 1 || true)"
 IPV6_FAIL_CLOSED_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV6_FAIL_CLOSED=' | tail -n 1 || true)"
 V6_ROUTES="$(adb shell ip -6 route show table all | tr -d '\r' || true)"
@@ -78,9 +79,16 @@ printf '%s\n' "$TLS_RESULT"
 printf '%s\n' "$TLS_E2E_RESULT"
 printf '%s\n' "$HOTSPOT_STABILITY_RESULT"
 printf '%s\n' "$APP_RATE_RESULT"
+printf '%s\n' "$IPV4_IPV6_ROUTE_RESULT"
 printf '%s\n' "$IPV6_RESULT"
 printf '%s\n' "$IPV6_FAIL_CLOSED_RESULT"
 printf 'IPv6 kernel routes (diagnostic): %s\n' "$V6_ROUTES"
+if ! echo "$IPV4_IPV6_ROUTE_RESULT" | grep -Fq 'IPV4_IPV6_ROUTE_ACTIVE=PASS'; then
+  echo "Both IPv4 and IPv6 default routes were not confirmed on the active VPN TUN."
+  adb logcat -d -v threadtime -t 3000 || true
+  adb shell dumpsys connectivity || true
+  exit 1
+fi
 if ! echo "$IPV6_RESULT" | grep -Fq 'IPV6_TUN_CAPTURE=PASS'; then
   echo "Global IPv6 TCP was not observed entering the TUN translator."
   echo "=== Probe diagnostics ==="

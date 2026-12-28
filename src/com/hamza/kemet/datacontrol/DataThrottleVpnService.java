@@ -306,7 +306,6 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 || store.gamingModeEnabled
                 || store.emergency50mbEnabled
                 || store.clearCallModeEnabled
-                || store.hotspotGuardEnabled
                 || store.kidsSafeModeEnabled
                 || store.perSsidEnabled
                 || !store.getCustomDomains().isEmpty()

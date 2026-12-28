@@ -257,7 +257,15 @@ public final class TcpReliability {
         /** Returns at most the oldest due segment and applies timeout backoff/loss response. */
         public synchronized Transmission pollExpired(long nowMs) {
             if (outstanding.isEmpty()) return null;
-            Outstanding first = outstanding.get(0);
+            // SACKed segments are still cumulatively outstanding, but should not
+            // displace a known unsacked hole as the retransmission candidate.
+            Outstanding first = null;
+            for (Outstanding item : outstanding) {
+                if (!item.sacked) { first = item; break; }
+            }
+            // SACK is renegable. If every outstanding segment was SACKed, probe
+            // the oldest one after RTO so receiver reneging cannot stall forever.
+            if (first == null) first = outstanding.get(0);
             if (nowMs - first.lastSentAt < rto.timeout()) return null;
             first.lastSentAt = nowMs;
             first.retransmissions++;

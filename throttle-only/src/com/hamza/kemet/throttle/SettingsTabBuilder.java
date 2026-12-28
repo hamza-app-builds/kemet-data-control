@@ -612,6 +612,42 @@ public final class SettingsTabBuilder {
         });
         card.addView(btnManageHotspotClients);
 
+        Button btnHotspotQr = UiKit.outlineBtn(act, pal, "▦ إنشاء QR لشبكة البرنامج",
+                pal.inputBg, pal.border, pal.primaryText);
+        btnHotspotQr.setOnClickListener(v -> {
+            String ssid = HotspotProxyServer.localHotspotSsid;
+            String password = HotspotProxyServer.localHotspotPass;
+            if (ssid == null || ssid.isEmpty() || password == null || password.isEmpty()) {
+                Toast.makeText(act, "شغّل شبكة البرنامج أولًا لإنشاء رمز QR.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            try {
+                String payload = "WIFI:T:WPA;S:" + escapeWifiQr(ssid) + ";P:" + escapeWifiQr(password) + ";;";
+                android.widget.ImageView qrImage = new android.widget.ImageView(act);
+                qrImage.setImageBitmap(HotspotQrCode.render(payload, 720));
+                qrImage.setAdjustViewBounds(true);
+                qrImage.setMaxWidth(720);
+                qrImage.setPadding(ThemePalette.dp(act, 12), ThemePalette.dp(act, 12),
+                        ThemePalette.dp(act, 12), ThemePalette.dp(act, 12));
+                LinearLayout qrContent = new LinearLayout(act);
+                qrContent.setOrientation(LinearLayout.VERTICAL);
+                qrContent.setGravity(Gravity.CENTER_HORIZONTAL);
+                qrContent.addView(UiKit.mutedText(act, pal,
+                        "امسح الرمز بكاميرا الجهاز الآخر للاتصال بشبكة " + ssid + "."));
+                qrContent.addView(qrImage, new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+                new android.app.AlertDialog.Builder(act)
+                        .setTitle("رمز الاتصال بشبكة محبس الداتا")
+                        .setView(qrContent)
+                        .setPositiveButton("إغلاق", null)
+                        .show();
+            } catch (Exception error) {
+                Toast.makeText(act, "تعذر إنشاء رمز QR لهذه البيانات.", Toast.LENGTH_LONG).show();
+                DiagLog.log(act, "HOTSPOT_QR_ERR", error.getClass().getSimpleName());
+            }
+        });
+        card.addView(btnHotspotQr);
+
         LinearLayout hsBtnRow = new LinearLayout(act);
         hsBtnRow.setOrientation(LinearLayout.HORIZONTAL);
         Button btnLocalHs = UiKit.outlineBtn(act, pal,
@@ -1173,4 +1209,12 @@ public final class SettingsTabBuilder {
 
         root.addView(card);
     }
+    private static String escapeWifiQr(String value) {
+        return value.replace("\\", "\\\\")
+                .replace(";", "\\;")
+                .replace(",", "\\,")
+                .replace(":", "\\:")
+                .replace("\"", "\\\"");
+    }
+
 }

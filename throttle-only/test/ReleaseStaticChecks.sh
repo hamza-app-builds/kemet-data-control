@@ -17,9 +17,9 @@ app = root.find("application")
 def attr(node, name):
     return node.get(ns + name)
 
-assert root.get("package") == "com.hamza.kemet.throttle", "Java/R namespace changed unexpectedly; APK application ID is set by aapt2 rename"
-assert attr(root, "versionCode") == "30", "Unexpected versionCode"
-assert attr(root, "versionName") == "3.0", "Unexpected versionName"
+assert root.get("package") == "com.hamza.kemet.throttle", "Legacy package identity must be retained for in-place updates"
+assert attr(root, "versionCode") == "23", "Unexpected versionCode for legacy 2.2 upgrade"
+assert attr(root, "versionName") == "2.3", "Unexpected versionName for legacy 2.2 upgrade"
 assert app is not None, "Missing application element"
 assert attr(app, "usesCleartextTraffic") == "false", "Cleartext traffic must be disabled for app-managed networking"
 
@@ -112,5 +112,14 @@ grep -Fq 'if (finSequence == s.clientNextSeq)' "$SRC/TunProxyEngine.java"
 
 
 grep -Fq -- '--rename-manifest-package "$APP_ID"' "$ROOT/build_apk.sh"
-grep -Fq 'APP_ID="${APP_ID:-com.hamza.araby.saverdata}"' "$ROOT/build_apk.sh"
-echo "NETWORK, QUEUE AND STANDALONE PACKAGE CHECKS PASSED"
+grep -Fq 'APP_ID="${APP_ID:-com.hamza.kemet.throttle}"' "$ROOT/build_apk.sh"
+grep -Fq 'BG_POLICY_INHERIT' "$SRC/RuleStore.java"
+grep -Fq 'BG_POLICY_EXEMPT' "$SRC/RuleStore.java"
+grep -Fq 'BG_POLICY_BLOCK' "$SRC/RuleStore.java"
+grep -Fq 'backgroundManaged' "$SRC/RuleStore.java"
+grep -Fq 'backgroundLimitKBps' "$SRC/RuleStore.java"
+grep -Fq 'setBackgroundRule(String pkg' "$SRC/RuleStore.java"
+grep -Fq 'TAB_BACKGROUND' "$SRC/MainActivity.java"
+grep -Fq 'buildBackgroundTab()' "$SRC/MainActivity.java"
+grep -Fq 'EXPECTED_SIGNER_SHA256' "$ROOT/build_apk.sh"
+echo "NETWORK, QUEUE, BACKGROUND POLICY AND LEGACY PACKAGE UPGRADE CHECKS PASSED"

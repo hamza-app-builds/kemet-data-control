@@ -151,6 +151,7 @@ public final class TcpReliability {
             byte[] payload;
             long lastSentAt;
             int retransmissions;
+            boolean rttSampleEligible = true;
             Outstanding(long seq, byte[] data, long now) {
                 sequence = seq; payload = Arrays.copyOf(data, data.length); lastSentAt = now;
             }
@@ -185,13 +186,14 @@ public final class TcpReliability {
                 if (covered == 0 || covered >= 0x80000000L) break;
                 int take = (int) Math.min((long) first.payload.length, covered);
                 if (take == first.payload.length) {
-                    if (first.retransmissions == 0) rto.sample(Math.max(1L, nowMs - first.lastSentAt));
+                    if (first.rttSampleEligible && first.retransmissions == 0)
+                        rto.sample(Math.max(1L, nowMs - first.lastSentAt));
                     outstanding.remove(0);
                 } else {
                     first.sequence = (first.sequence + take) & 0xffffffffL;
                     first.payload = Arrays.copyOfRange(first.payload, take, first.payload.length);
                     // Karn's rule: do not sample RTT from a segment that was retransmitted.
-                    first.retransmissions++;
+                    first.rttSampleEligible = false; // Karn's rule: partial ACK is not a new transmission.
                 }
                 outstandingBytes -= take;
                 removed += take;

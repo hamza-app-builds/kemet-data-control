@@ -118,6 +118,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private volatile long lastSsidCheckMs = 0L;
     private volatile boolean physicalNetworkWasLost = false;
     private volatile boolean hasSeenValidatedPhysicalNetwork = false;
+    private volatile String lastUnderlyingNetworkSignature = null;
     private volatile boolean networkReturnRebuildScheduled = false;
 
     private boolean currentWholeDevice = false;
@@ -196,14 +197,28 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
      * initial VALIDATED capability; treating that startup window as a loss restarts
      * an otherwise healthy TUN in the middle of its first flows.
      */
-    private void updateVpnUnderlyingNetworks(String source) {
+    private synchronized void updateVpnUnderlyingNetworks(String source) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP_MR1) return;
         Network[] underlying = NetworkStateHelper.getUnderlyingInternetNetworks(this);
+        java.util.ArrayList<String> handles = new java.util.ArrayList<>();
+        for (Network network : underlying) handles.add(network.toString());
+        java.util.Collections.sort(handles);
+        StringBuilder signatureBuilder = new StringBuilder();
+        for (String handle : handles) {
+            if (signatureBuilder.length() > 0) signatureBuilder.append(',');
+            signatureBuilder.append(handle);
+        }
+        String signature = signatureBuilder.toString();
+        // ConnectivityManager may emit repeated onCapabilitiesChanged callbacks for
+        // an unchanged network. Reapplying the same underlay can reset active VPN
+        // sockets, so only call setUnderlyingNetworks when the actual set changes.
+        if (signature.equals(lastUnderlyingNetworkSignature)) return;
         try {
             boolean accepted = setUnderlyingNetworks(underlying);
+            if (accepted) lastUnderlyingNetworkSignature = signature;
             if (liveTunTestMode) {
                 android.util.Log.i("TUN_LIVE_TEST", "VPN_UNDERLYING_NETWORKS source=" + source
-                        + " count=" + underlying.length + " accepted=" + accepted);
+                        + " count=" + underlying.length + " changed=true accepted=" + accepted);
             }
         } catch (Exception error) {
             DiagLog.log(this, "VPN_UNDERLYING_NETWORKS_ERROR",
@@ -860,6 +875,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 stopSelf();
                 return;
             }
+            lastUnderlyingNetworkSignature = null;
             updateVpnUnderlyingNetworks("established");
 
             engine = new TunProxyEngine(this, tunFd, store, this);
@@ -899,6 +915,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private void stopVpnInternal() {
         isRunning = false;
         liveTunTestReady = false;
+        lastUnderlyingNetworkSignature = null;
         deviceLiveBytesPerSec = 0L;
         mobileHardwareBytesPerSec = 0L;
         handler.removeCallbacks(statsTicker);

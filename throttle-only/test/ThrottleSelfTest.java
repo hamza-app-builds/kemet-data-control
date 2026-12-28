@@ -387,12 +387,15 @@ public final class ThrottleSelfTest {
                 "Third duplicate ACK fast-retransmits the first unsacked hole");
         check(sackSender.congestionWindowBytes() > 1360L,
                 "Fast retransmit enters Reno fast recovery rather than timeout collapse");
-        check(TunProxyEngine.isFastRetransmitDuplicateAck(
+        check(TcpReliability.isFastRetransmitDuplicateAck(
                         1000L, 1000L, 0, 32768, 65535, receivedOutOfOrder),
                 "SACK duplicate ACK qualifies despite advertised window update");
-        check(!TunProxyEngine.isFastRetransmitDuplicateAck(
+        check(!TcpReliability.isFastRetransmitDuplicateAck(
                         1000L, 1000L, 0, 32768, 65535, null),
                 "Window-only ACK change does not count as duplicate ACK without SACK");
+        check(!TcpReliability.isFastRetransmitDuplicateAck(
+                        1001L, 1000L, 0, 32768, 65535, receivedOutOfOrder),
+                "Forward cumulative ACK is never classified as duplicate");
         TcpReliability.Sender renoSender = new TcpReliability.Sender(1000);
         check(renoSender.track(9000L, new byte[100], 1000L), "Reno test tracks first flight segment");
         check(renoSender.track(9100L, new byte[100], 1000L), "Reno test tracks second flight segment");

@@ -259,6 +259,33 @@ public final class PacketUtil {
         return domain + "|" + qtype + "|" + qclass;
     }
 
+    /** Validates that a DoH response is a response to the exact single-question DNS query. */
+    public static boolean dnsResponseMatchesQuery(byte[] query, int queryOff, int queryLen,
+                                                  byte[] response, int responseOff, int responseLen) {
+        if (query == null || response == null
+                || queryOff < 0 || responseOff < 0
+                || queryLen < 17 || responseLen < 17
+                || queryOff + queryLen > query.length
+                || responseOff + responseLen > response.length) return false;
+
+        int queryFlags = readU16(query, queryOff + 2);
+        int responseFlags = readU16(response, responseOff + 2);
+        if ((queryFlags & 0x8000) != 0 || (responseFlags & 0x8000) == 0) return false;
+        if ((queryFlags & 0x7800) != (responseFlags & 0x7800)) return false;
+        if (readU16(query, queryOff + 4) != 1
+                || readU16(response, responseOff + 4) != 1) return false;
+        if (readU16(query, queryOff) != readU16(response, responseOff)) return false;
+
+        String queryKey = dnsQuestionCacheKey(query, queryOff, queryLen);
+        if (queryKey == null) return false;
+
+        byte[] normalizedResponse = new byte[responseLen];
+        System.arraycopy(response, responseOff, normalizedResponse, 0, responseLen);
+        normalizedResponse[2] = (byte) (normalizedResponse[2] & 0x7F);
+        String responseKey = dnsQuestionCacheKey(normalizedResponse, 0, normalizedResponse.length);
+        return queryKey.equals(responseKey);
+    }
+
     /** Returns the minimum answer-section TTL in milliseconds, or 0 for uncacheable responses. */
     public static long dnsAnswerTtlMillis(byte[] dns, int off, int len) {
         if (dns == null || off < 0 || len < 12 || off + len > dns.length) return 0L;

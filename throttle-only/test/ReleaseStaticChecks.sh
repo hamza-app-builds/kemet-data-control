@@ -401,6 +401,12 @@ grep -Fq 'IPv6 UDP translator round-trips addresses, payload and checksum' "$ROO
 grep -Fq 'IPv6 TCP builder preserves MSS options and recomputes the transport checksum' "$ROOT/test/ThrottleSelfTest.java"
 grep -Fq 'IPv6 parser walks a bounded Hop-by-Hop extension header' "$ROOT/test/ThrottleSelfTest.java"
 grep -Fq 'IPv6 parser rejects fragmented datagrams until reassembly is implemented' "$ROOT/test/ThrottleSelfTest.java"
+# The live TUN reader must checksum the translated IPv4 packet for both IPv6 transports.
+grep -Fq 'packet, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_TCP' "$SRC/TunProxyEngine.java"
+grep -Fq 'packet, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_UDP' "$SRC/TunProxyEngine.java"
+! grep -Fq 'buf, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_TCP' "$SRC/TunProxyEngine.java"
+! grep -Fq 'buf, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_UDP' "$SRC/TunProxyEngine.java"
+echo "LIVE IPV6-TO-IPV4 TRANSPORT CHECKSUM BUFFER REGRESSION GUARDS PASSED"
 echo "IPV6 HEADER AND TRANSPORT CHECKSUM FOUNDATION TESTS PASSED"
 
 # Live TCP fast-retransmit accounting must retain SACK duplicate ACKs across receive-window updates.

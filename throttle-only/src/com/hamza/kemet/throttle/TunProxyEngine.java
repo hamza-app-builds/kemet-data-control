@@ -671,13 +671,16 @@ public final class TunProxyEngine {
                 int dstIp = PacketUtil.readIpInt(packet, 16);
 
                 int transportLength = pktLen - ihl;
+                // For IPv6 input, packet is the validated synthetic IPv4 translation.
+                // Checksum validation must use that translated packet, not the original
+                // IPv6 TUN buffer, whose offsets and pseudo-header are different.
                 if (proto == PacketUtil.PROTO_TCP && transportLength >= 20
                         && PacketUtil.isValidTransportChecksum(
-                                buf, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_TCP)) {
+                                packet, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_TCP)) {
                     handleClientTcp(packet, ihl, pktLen, srcIp, dstIp);
                 } else if (proto == PacketUtil.PROTO_UDP && transportLength >= 8
                         && PacketUtil.isValidTransportChecksum(
-                                buf, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_UDP)) {
+                                packet, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_UDP)) {
                     handleClientUdp(packet, ihl, pktLen, srcIp, dstIp);
                 }
             } catch (InterruptedException ie) {

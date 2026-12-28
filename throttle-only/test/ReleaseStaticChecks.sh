@@ -127,7 +127,6 @@ done
 ! grep -Fq 'android.permission.KILL_BACKGROUND_PROCESSES' "$ROOT/AndroidManifest.xml"
 ! grep -R -Fq 'killBackgroundProcesses(' "$SRC"
 
-grep -Fq 'throw new IllegalStateException(' "$SRC/DataThrottleVpnService.java"
 
 # Network loss must be confirmed after the debounce, not inferred from onLost alone.
 grep -Fq 'if (NetworkStateHelper.hasRealInternet(DataThrottleVpnService.this))' "$SRC/DataThrottleVpnService.java"

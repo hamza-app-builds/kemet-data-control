@@ -80,5 +80,17 @@ echo "7) Verifying APK package identity and signature..."
 BADGING="$("$BT/aapt" dump badging "$OUT_APK")"
 printf '%s\\n' "$BADGING" | grep -Fq "package: name='$APP_ID'" || { echo "ERROR: APK package ID mismatch." >&2; exit 1; }
 printf '%s\\n' "$BADGING" | grep -Fq "versionCode='23'" || { echo "ERROR: APK versionCode must be 23 for the legacy 2.2 upgrade." >&2; exit 1; }
-"$BT/apksigner" verify --verbose --print-certs "$OUT_APK"
+SIGNATURE_INFO="$("$BT/apksigner" verify --verbose --print-certs "$OUT_APK")"
+printf '%s\\n' "$SIGNATURE_INFO"
+if [ -n "${EXPECTED_SIGNER_SHA256:-}" ]; then
+  ACTUAL_SIGNER_SHA256="$(printf '%s\\n' "$SIGNATURE_INFO" | awk -F': ' '/certificate SHA-256 digest:/ {gsub(/:/, "", $2); print tolower($2); exit}')"
+  EXPECTED_SIGNER_SHA256_NORMALIZED="$(printf '%s' "$EXPECTED_SIGNER_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+  if [ -z "$ACTUAL_SIGNER_SHA256" ] || [ "$ACTUAL_SIGNER_SHA256" != "$EXPECTED_SIGNER_SHA256_NORMALIZED" ]; then
+    echo "ERROR: Signing certificate does not match the installed legacy app. This APK cannot be used as an in-place update." >&2
+    exit 1
+  fi
+elif [ "${REQUIRE_LEGACY_SIGNER:-false}" = "true" ]; then
+  echo "ERROR: Legacy signing certificate fingerprint is required for an upgrade APK." >&2
+  exit 1
+fi
 ls -lh "$OUT_APK"

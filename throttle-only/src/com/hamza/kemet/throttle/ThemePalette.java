@@ -156,6 +156,6 @@ public final class ThemePalette {
                 }
                 dec.setSystemUiVisibility(flags);
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 }

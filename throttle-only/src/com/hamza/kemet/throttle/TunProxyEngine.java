@@ -148,6 +148,7 @@ public final class TunProxyEngine {
         final String pkg;
         final boolean isDns;
         volatile String dnsDomain;
+        volatile String dnsCacheKey;
         DatagramChannel channel;
         SelectionKey selKey;
         final BoundedPacketQueue pendingUpload = new BoundedPacketQueue(MAX_UDP_QUEUE_PACKETS, MAX_UDP_QUEUE_BYTES);
@@ -755,8 +756,9 @@ public final class TunProxyEngine {
                 }
                 return;
             }
-            if (domain != null) {
-                CachedDns hit = dnsCache.get(domain);
+            String dnsCacheKey = PacketUtil.dnsQuestionCacheKey(pkt, dataOff, dataLen);
+            if (dnsCacheKey != null) {
+                CachedDns hit = dnsCache.get(dnsCacheKey);
                 if (hit != null && hit.expiresAtMs > System.currentTimeMillis() && hit.response.length >= 12) {
                     byte[] reply = hit.response.clone();
                     reply[0] = pkt[dataOff];
@@ -837,8 +839,12 @@ public final class TunProxyEngine {
                     store.incDohQueries();
                     int rcode = resp[3] & 0x0F;
                     if (rcode == 0) {
-                        if (dnsCache.size() > 512) dnsCache.clear();
-                        dnsCache.put(domain, new CachedDns(resp.clone(), System.currentTimeMillis() + 300_000L));
+                        String cacheKey = PacketUtil.dnsQuestionCacheKey(dnsQuery, 0, dnsQuery.length);
+                        long ttlMs = PacketUtil.dnsAnswerTtlMillis(resp, 0, resp.length);
+                        if (cacheKey != null && ttlMs > 0L) {
+                            if (dnsCache.size() > 512) dnsCache.clear();
+                            dnsCache.put(cacheKey, new CachedDns(resp.clone(), System.currentTimeMillis() + ttlMs));
+                        }
                         indexDnsAnswerIps(domain, resp, resp.length);
                     }
                     if (store.liveFirewallLogEnabled) {
@@ -1125,11 +1131,13 @@ public final class TunProxyEngine {
                 if (!vpn.protect(ch.socket())) { ch.close(); return; }
                 ch.connect(new InetSocketAddress(PacketUtil.intToInet4(realDstIp), dstPort));
                 us = new UdpSession(key, srcIp, srcPort, origDstIp, dstPort, pkg, isDns, dnsDomain);
+                us.dnsCacheKey = isDns ? PacketUtil.dnsQuestionCacheKey(payload, 0, payload.length) : null;
                 us.channel = ch;
                 us.selKey = ch.register(selector, SelectionKey.OP_READ, us);
                 udpSessions.put(key, us);
-            } else if (dnsDomain != null) {
+            } else if (isDns) {
                 us.dnsDomain = dnsDomain;
+                us.dnsCacheKey = PacketUtil.dnsQuestionCacheKey(payload, 0, payload.length);
             }
             us.lastActivityMs = System.currentTimeMillis();
             if (!us.pendingUpload.offer(payload)) {
@@ -1153,11 +1161,14 @@ public final class TunProxyEngine {
             if (us.isDns && us.dnsDomain != null && n >= 12 && n <= 512) {
                 int rcode = readBuf.array()[3] & 0x0F;
                 if (rcode == 0) {
-                    if (dnsCache.size() > 512) dnsCache.clear();
-                    byte[] copy = new byte[n];
-                    System.arraycopy(readBuf.array(), 0, copy, 0, n);
-                    dnsCache.put(us.dnsDomain, new CachedDns(copy, System.currentTimeMillis() + 300_000L));
-                    indexDnsAnswerIps(us.dnsDomain, copy, n);
+                    long ttlMs = PacketUtil.dnsAnswerTtlMillis(readBuf.array(), 0, n);
+                    if (us.dnsCacheKey != null && ttlMs > 0L) {
+                        if (dnsCache.size() > 512) dnsCache.clear();
+                        byte[] copy = new byte[n];
+                        System.arraycopy(readBuf.array(), 0, copy, 0, n);
+                        dnsCache.put(us.dnsCacheKey, new CachedDns(copy, System.currentTimeMillis() + ttlMs));
+                    }
+                    indexDnsAnswerIps(us.dnsDomain, readBuf.array(), n);
                 }
             }
             byte[] payload = new byte[n];

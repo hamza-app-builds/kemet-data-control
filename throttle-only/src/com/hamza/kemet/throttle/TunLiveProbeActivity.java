@@ -274,11 +274,12 @@ public final class TunLiveProbeActivity extends Activity {
             // an IPv4-only physical default and otherwise fail the IPv6 connect before
             // emitting a SYN, even though the VPN LinkProperties already advertise ::/0.
             vpnNetwork.bindSocket(socket);
-            socket.connect(new InetSocketAddress(
-                    InetAddress.getByName("2606:4700:4700::1111"), 443), 2500);
-            } catch (java.io.IOException expectedUnreachableDocumentationAddress) {
-                // The documentation prefix is intentionally unreachable; the proof is
-                // that its TCP packet was translated by the TUN engine before upstream failure.
+            try {
+                socket.connect(new InetSocketAddress(
+                        InetAddress.getByName("2606:4700:4700::1111"), 443), 2500);
+            } catch (java.io.IOException expectedUnreachableGlobalAddress) {
+                // The hosted runner may not have global IPv6 upstream. The proof is that
+                // the SYN was captured and translated before the upstream connect failed.
             }
             int captured = TunProxyEngine.getLiveTestIpv6CapturedPacketCount();
             if (captured < 1) {

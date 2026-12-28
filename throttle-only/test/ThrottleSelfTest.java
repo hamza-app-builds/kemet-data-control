@@ -197,6 +197,17 @@ public final class ThrottleSelfTest {
                 "TCP retransmission timeout uses exponential backoff");
         rto.sample(100L);
         check(rto.timeout() <= firstRto, "TCP forward progress resets timeout backoff");
+        TcpReliability.Sender karnSender = new TcpReliability.Sender(1360);
+        check(karnSender.track(7000L, new byte[200], 1000L), "Karn test sender tracks data");
+        check(karnSender.acknowledge(7100L, 1100L) == 100,
+                "Karn test sender accepts partial ACK");
+        check(karnSender.retransmissionTimeoutMs() == 1000L,
+                "Partial ACK must not produce an ambiguous RTT sample");
+        check(karnSender.acknowledge(7200L, 1200L) == 100,
+                "Karn test sender accepts final ACK");
+        check(karnSender.retransmissionTimeoutMs() == 1000L,
+                "Final ACK after partial ACK still obeys Karn's rule");
+
         TcpReliability.Congestion congestion = new TcpReliability.Congestion(1360);
         long initialCwnd = congestion.window();
         congestion.onAck(1360);

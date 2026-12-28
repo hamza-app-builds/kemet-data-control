@@ -669,6 +669,13 @@ public final class TunProxyEngine {
                 return;
             }
             s.handshakeComplete = true;
+            postToSelector(() -> {
+                if (!s.closed && s.selKey != null && s.selKey.isValid()) {
+                    int ops = SelectionKey.OP_READ;
+                    if (!s.pendingUpload.isEmpty()) ops |= SelectionKey.OP_WRITE;
+                    s.selKey.interestOps(ops);
+                }
+            });
         }
 
         // Retain the flow after the remote half-close until the client ACKs
@@ -995,7 +1002,7 @@ public final class TunProxyEngine {
             InetSocketAddress dst = new InetSocketAddress(PacketUtil.intToInet4(s.remoteIp), s.remotePort);
             boolean immediate = ch.connect(dst);
             if (immediate) {
-                s.selKey = ch.register(selector, SelectionKey.OP_READ, s);
+                s.selKey = ch.register(selector, 0, s);
                 onTcpConnected(s);
             } else {
                 s.selKey = ch.register(selector, SelectionKey.OP_CONNECT, s);
@@ -1030,7 +1037,7 @@ public final class TunProxyEngine {
         try {
             if (key.isConnectable()) {
                 if (s.channel.finishConnect()) {
-                    key.interestOps(SelectionKey.OP_READ | (s.pendingUpload.isEmpty() ? 0 : SelectionKey.OP_WRITE));
+                    key.interestOps(0);
                     onTcpConnected(s);
                 }
                 return;

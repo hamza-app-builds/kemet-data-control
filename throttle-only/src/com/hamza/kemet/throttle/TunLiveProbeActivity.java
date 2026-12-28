@@ -185,7 +185,7 @@ public final class TunLiveProbeActivity extends Activity {
             generation = DataThrottleVpnService.vpnStartGeneration;
             assertActiveVpnIpv6DefaultRoute();
             android.net.Network vpnNetwork = requireActiveVpnNetwork();
-            try (Socket socket = vpnNetwork.getSocketFactory().createSocket()) {
+            try (Socket socket = new Socket()) {
                 socket.connect(new InetSocketAddress("10.0.2.2", TCP_SOAK_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
                 socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
                 InputStream in = socket.getInputStream();
@@ -509,10 +509,10 @@ public final class TunLiveProbeActivity extends Activity {
                 throw new IllegalStateException("Android connection-owner UID attribution is unavailable");
             }
             assertActiveVpnIpv6DefaultRoute();
-            android.net.Network vpnNetwork = requireActiveVpnNetwork();
+            requireActiveVpnNetwork();
             long startedNs = System.nanoTime();
             int total = 0;
-            try (Socket socket = vpnNetwork.getSocketFactory().createSocket()) {
+            try (Socket socket = new Socket()) {
                 socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
                 socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
                 int ownerUid = cm.getConnectionOwnerUid(android.system.OsConstants.IPPROTO_TCP,
@@ -564,8 +564,8 @@ public final class TunLiveProbeActivity extends Activity {
     }
 
     private int probeTcp() throws Exception {
-        android.net.Network vpnNetwork = requireActiveVpnNetwork();
-        Socket socket = vpnNetwork.getSocketFactory().createSocket();
+        requireActiveVpnNetwork();
+        Socket socket = new Socket();
         socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
         socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
         try {
@@ -594,8 +594,8 @@ public final class TunLiveProbeActivity extends Activity {
 
     /** Verifies the remote TCP peer observes the client's FIN before replying. */
     private void probeTcpFinClose() throws Exception {
-        android.net.Network vpnNetwork = requireActiveVpnNetwork();
-        Socket socket = vpnNetwork.getSocketFactory().createSocket();
+        requireActiveVpnNetwork();
+        Socket socket = new Socket();
         try {
             socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
             socket.setSoTimeout(25_000);
@@ -626,7 +626,6 @@ public final class TunLiveProbeActivity extends Activity {
         byte[] payload = "live-tun-udp-echo".getBytes(StandardCharsets.US_ASCII);
         InetAddress host = InetAddress.getByName("10.0.2.2");
         try (DatagramSocket socket = new DatagramSocket()) {
-            vpnNetwork.bindSocket(socket);
             socket.setSoTimeout(LIVE_UDP_READ_TIMEOUT_MS);
             socket.send(new DatagramPacket(payload, payload.length, host, UDP_PORT));
             byte[] response = new byte[128];

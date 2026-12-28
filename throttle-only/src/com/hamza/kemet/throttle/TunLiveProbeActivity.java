@@ -484,7 +484,7 @@ public final class TunLiveProbeActivity extends Activity {
     }
 
     private void assertActiveVpnIpv6DefaultRoute() throws Exception {
-        requireActiveVpnNetwork();
+        android.net.Network vpnNetwork = requireActiveVpnNetwork();
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
                 getSystemService(CONNECTIVITY_SERVICE);
         android.net.LinkProperties lp = cm != null ? cm.getLinkProperties(vpnNetwork) : null;

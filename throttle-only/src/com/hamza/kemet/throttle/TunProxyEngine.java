@@ -1011,6 +1011,7 @@ public final class TunProxyEngine {
                     long delta = pausedReads.peek().resumeAtMs - now;
                     selectTimeout = Math.max(5L, Math.min(80L, delta));
                 }
+                if (hasPendingTcpRetransmissions()) selectTimeout = Math.min(selectTimeout, 100L);
                 retransmitExpiredTcp(now);
                 drainAllUdpQueues();
                 if (hasPendingUdpQueues()) selectTimeout = Math.min(selectTimeout, 100L);
@@ -1041,6 +1042,13 @@ public final class TunProxyEngine {
                 try { Thread.sleep(25L); } catch (InterruptedException ie) { break; }
             }
         }
+    }
+
+    private boolean hasPendingTcpRetransmissions() {
+        for (TcpSession s : tcpSessions.values()) {
+            if (!s.closed && s.handshakeComplete && s.downloadSender.outstandingSegments() > 0) return true;
+        }
+        return false;
     }
 
     /** Retransmit the oldest unacknowledged download segment when its RTO expires. */

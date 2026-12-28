@@ -873,7 +873,8 @@ public final class TunProxyEngine {
             conn.setRequestProperty("Content-Type", "application/dns-message");
             conn.setRequestProperty("Accept", "application/dns-message");
             try (OutputStream os = conn.getOutputStream()) { os.write(dnsQuery); }
-            if (conn.getResponseCode() == 200) {
+            if (conn.getResponseCode() == 200
+                    && PacketUtil.isDnsMessageContentType(conn.getContentType())) {
                 ByteArrayOutputStream baos = new ByteArrayOutputStream();
                 byte[] tmp = new byte[1024];
                 try (InputStream is = conn.getInputStream()) {

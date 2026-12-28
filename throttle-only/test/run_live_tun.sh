@@ -68,11 +68,13 @@ fi
 
 TLS_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TLS_PIN_TEST=' | tail -n 1 || true)"
 TLS_E2E_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TLS_HOTSPOT_E2E=' | tail -n 1 || true)"
+APP_RATE_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'APP_RATE_CAP_TEST=' | tail -n 1 || true)"
 IPV6_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV6_TUN_CAPTURE=' | tail -n 1 || true)"
 V6_ROUTES="$(adb shell ip -6 route show table all | tr -d '\r' || true)"
 printf '%s\n' "$RESULT"
 printf '%s\n' "$TLS_RESULT"
 printf '%s\n' "$TLS_E2E_RESULT"
+printf '%s\n' "$APP_RATE_RESULT"
 printf '%s\n' "$IPV6_RESULT"
 printf 'IPv6 kernel routes (diagnostic): %s\n' "$V6_ROUTES"
 if ! echo "$IPV6_RESULT" | grep -Fq 'IPV6_TUN_CAPTURE=PASS'; then
@@ -91,6 +93,11 @@ if ! echo "$TLS_RESULT" | grep -Fq 'TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT
 fi
 if ! echo "$TLS_E2E_RESULT" | grep -Fq 'TLS_HOTSPOT_E2E=PASS REAL_LISTENER ACCEPT_PIN REJECT_WRONG_PIN REJECT_BAD_AUTH ACCEPT_GOOD_AUTH'; then
   echo "Production hotspot TLS listener end-to-end acceptance/rejection probe failed."
+  adb logcat -d -v threadtime -t 3000 || true
+  exit 1
+fi
+if ! echo "$APP_RATE_RESULT" | grep -Fq 'APP_RATE_CAP_TEST=PASS UID_ATTRIBUTED'; then
+  echo "Per-app UID attribution and live TCP speed-cap probe failed."
   adb logcat -d -v threadtime -t 3000 || true
   exit 1
 fi

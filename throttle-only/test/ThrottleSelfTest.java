@@ -186,6 +186,27 @@ public final class ThrottleSelfTest {
                 "TCP SYN option parser reads Window Scale");
         check(TcpReliability.parseWindowScale(new byte[] { 1, 1, 2, 4, 0 }) == -1,
                 "TCP SYN option parser ignores absent Window Scale");
+        check(TcpReliability.hasSackPermitted(new byte[] { 4, 2, 1, 1 }),
+                "TCP SYN option parser recognizes SACK permitted");
+        check(!TcpReliability.hasSackPermitted(new byte[] { 1, 1, 3, 3, 7, 0 }),
+                "TCP SYN option parser does not infer SACK when absent");
+        long[][] sackBlocks = new long[][] { { 110L, 120L }, { 130L, 140L } };
+        byte[] sackOption = TcpReliability.buildSackOption(sackBlocks);
+        check(sackOption.length == 20 && (sackOption[0] & 0xff) == 5
+                        && (sackOption[1] & 0xff) == 18,
+                "TCP SACK option encodes two blocks with legal padding");
+        byte[] synAckWithOptions = PacketUtil.buildTcpPacketWithOptions(
+                0x01020304, 443, 0x05060708, 50000, 77L, 99L,
+                PacketUtil.TCP_SYN | PacketUtil.TCP_ACK, 65535,
+                new byte[] { 1, 4, 2, 1, 3, 3, 0, 1 }, null, 0, 0);
+        check(((synAckWithOptions[32] & 0xf0) >>> 4) == 8
+                        && (synAckWithOptions[40] & 0xff) == 1
+                        && (synAckWithOptions[41] & 0xff) == 4,
+                "TCP SYN-ACK builder includes negotiated SACK and Window Scale options");
+        check(PacketUtil.isValidTransportChecksum(synAckWithOptions, 20,
+                        synAckWithOptions.length - 20, 0x01020304, 0x05060708, PacketUtil.PROTO_TCP),
+                "TCP checksum remains valid with negotiated options");
+
         TcpReliability.RtoEstimator rto = new TcpReliability.RtoEstimator();
         check(rto.timeout() == 1000L, "TCP initial retransmission timeout is one second");
         rto.sample(120L);

@@ -22,6 +22,13 @@ assert attr(root, "versionCode") == "23", "Unexpected versionCode for legacy 2.2
 assert attr(root, "versionName") == "2.3", "Unexpected versionName for legacy 2.2 upgrade"
 assert app is not None, "Missing application element"
 assert attr(app, "usesCleartextTraffic") == "false", "Cleartext traffic must be disabled for app-managed networking"
+assert attr(app, "label") == "محبس الداتا", "Legacy app display name must be preserved"
+main = next(node for node in app.findall("activity") if attr(node, "name") == ".MainActivity")
+assert attr(main, "label") == "محبس الداتا", "Launcher activity must use legacy app display name"
+tile = next(node for node in app.findall("service") if attr(node, "name") == ".DataTileService")
+assert attr(tile, "label") == "محبس الداتا", "Quick Settings tile must use legacy app display name"
+widget = next(node for node in app.findall("receiver") if attr(node, "name") == ".DataWidgetProvider")
+assert attr(widget, "label") == "محبس الداتا — ويدجت", "Widget must use legacy app display name"
 
 components = {}
 for tag in ("activity", "service", "receiver", "provider"):

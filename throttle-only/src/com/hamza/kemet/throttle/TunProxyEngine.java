@@ -838,9 +838,25 @@ public final class TunProxyEngine {
         } finally {
             if (conn != null) try { conn.disconnect(); } catch (Exception ignored) {}
         }
-        final int realDstIp = store.getPrimaryDnsInt();
-        String key = srcPort + ">" + dstIp + ":" + dstPort;
-        postToSelector(() -> sendUdpToRemote(key, srcIp, srcPort, dstIp, realDstIp, dstPort, pkg, true, domain, dnsQuery));
+        // Strict DoH mode: never downgrade to cleartext UDP/53 after a timeout,
+        // redirect, malformed response, or provider failure.
+        byte[] servfail = buildDnsServFailResponse(dnsQuery);
+        if (servfail != null) {
+            writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort,
+                    servfail, 0, servfail.length));
+        }
+    }
+
+    private static byte[] buildDnsServFailResponse(byte[] query) {
+        if (query == null || query.length < 12) return null;
+        byte[] response = query.clone();
+        // Preserve opcode, RD and CD; set QR, RA and SERVFAIL (RCODE=2).
+        response[2] = (byte) ((query[2] & 0x79) | 0x80);
+        response[3] = (byte) ((query[3] & 0x10) | 0x80 | 0x02);
+        response[6] = 0; response[7] = 0; // ANCOUNT
+        response[8] = 0; response[9] = 0; // NSCOUNT
+        response[10] = 0; response[11] = 0; // ARCOUNT
+        return response;
     }
 
     /* ==================== SELECTOR THREAD ==================== */

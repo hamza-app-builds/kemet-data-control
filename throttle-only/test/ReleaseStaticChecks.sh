@@ -130,6 +130,14 @@ if grep -R -n -E 'catch[[:space:]]*\([[:space:]]*Throwable' "$SRC"; then
 fi
 # Permission minimization: no unused coarse-location or process-kill capability.
 ! grep -Fq 'android.permission.ACCESS_COARSE_LOCATION' "$ROOT/AndroidManifest.xml"
+# Wi-Fi SSID access is requested only for the opt-in Per-SSID feature.
+grep -Fq 'android:maxSdkVersion="32"' "$ROOT/AndroidManifest.xml"
+grep -Fq 'android.permission.NEARBY_WIFI_DEVICES' "$ROOT/AndroidManifest.xml"
+grep -Fq 'onRequestWifiSsidPermission()' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'Manifest.permission.NEARBY_WIFI_DEVICES' "$SRC/MainActivity.java"
+grep -Fq 'Manifest.permission.ACCESS_FINE_LOCATION' "$SRC/MainActivity.java"
+grep -Fq 'REQ_WIFI_SSID' "$SRC/MainActivity.java"
+grep -Fq 'if (c) {' "$SRC/SettingsTabBuilder.java"
 ! grep -Fq 'android.permission.KILL_BACKGROUND_PROCESSES' "$ROOT/AndroidManifest.xml"
 ! grep -R -Fq 'killBackgroundProcesses(' "$SRC"
 

@@ -875,13 +875,9 @@ public final class TunProxyEngine {
         String pkg = host.resolvePackageForConnection(PacketUtil.PROTO_UDP, srcIp, srcPort, dstIp, dstPort);
 
         if (isDns) {
-            if (PacketUtil.isDnsAaaaQuery(pkt, dataOff, dataLen)) {
-                byte[] nodata = PacketUtil.buildDnsEmptyNoDataResponse(pkt, dataOff, dataLen);
-                if (nodata != null) {
-                    writeTun(PacketUtil.buildUdpPacket(dstIp, dstPort, srcIp, srcPort, nodata, 0, nodata.length));
-                }
-                return;
-            }
+            // AAAA queries are forwarded to the configured IPv4 DNS resolver.
+            // Returned IPv6 destinations use Android's native route because the
+            // VPN intentionally does not claim an IPv6 default route.
             String domain = PacketUtil.parseDnsQueryDomain(pkt, dataOff, dataLen);
             boolean customBlk = domain != null && AdBlockList.isCustomBlocked(domain);
             boolean oemBlk = domain != null && store.systemOemAdBlock && AdBlockList.isOemSystemAdBlocked(domain);

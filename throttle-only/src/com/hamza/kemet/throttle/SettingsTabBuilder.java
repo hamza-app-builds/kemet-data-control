@@ -826,6 +826,25 @@ public final class SettingsTabBuilder {
         budRow.addView(btnBud);
         card.addView(budRow);
 
+        Button btnWeeklyReport = UiKit.outlineBtn(act, pal, "📊 تقرير استهلاك آخر 7 أيام",
+                pal.inputBg, pal.border, pal.primaryText);
+        btnWeeklyReport.setOnClickListener(v -> {
+            String report = RuleStore.formatWeeklyUsageReport(store.getDailyHistorySnapshot(), RuleStore.todayKey());
+            new android.app.AlertDialog.Builder(act)
+                    .setTitle("تقرير الباقة الأسبوعي")
+                    .setMessage(report)
+                    .setPositiveButton("نسخ التقرير", (dialog, which) -> {
+                        ClipboardManager clipboard = (ClipboardManager) act.getSystemService(Context.CLIPBOARD_SERVICE);
+                        if (clipboard != null) {
+                            clipboard.setPrimaryClip(ClipData.newPlainText("Mahbas weekly usage report", report));
+                            Toast.makeText(act, "تم نسخ التقرير", Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNegativeButton("إغلاق", null)
+                    .show();
+        });
+        card.addView(btnWeeklyReport);
+
         card.addView(UiKit.divider(act, pal));
 
         UiKit.addSettingSwitch(card, act, pal,

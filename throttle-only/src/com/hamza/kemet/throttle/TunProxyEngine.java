@@ -1104,6 +1104,11 @@ public final class TunProxyEngine {
         if (n < 0) {
             if (!s.finFromServer) {
                 s.finFromServer = true;
+                // EOF is level-triggered by the selector; disable reads to avoid
+                // spinning while the TCP half-close waits for its peer ACK.
+                if (s.selKey != null && s.selKey.isValid()) {
+                    s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_READ);
+                }
                 byte[] finPkt = PacketUtil.buildTcpPacket(
                         s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
                         s.serverSeq, s.clientNextSeq,

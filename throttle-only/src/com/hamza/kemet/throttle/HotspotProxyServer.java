@@ -44,6 +44,7 @@ public final class HotspotProxyServer {
     public static final int PROXY_PORT = 8899;
     private static final int MAX_CLIENTS = 8;
     private static final int MAX_QUEUED_CLIENTS = 8;
+    private static final int MAX_HTTP_HEADER_BYTES = 16 * 1024;
 
     public static volatile boolean isRunning = false;
     public static volatile int activeClients = 0;
@@ -325,6 +326,11 @@ public final class HotspotProxyServer {
     private void handleHttpProxy(Socket client, InputStream in, OutputStream out) throws IOException {
         String reqLine = readLineAscii(in);
         if (reqLine == null || reqLine.isEmpty()) return;
+        int headerBytes = reqLine.length() + 2;
+        if (headerBytes > MAX_HTTP_HEADER_BYTES) {
+            sendHttpError(out, "431 Request Header Fields Too Large", "Proxy request headers too large");
+            return;
+        }
         String[] parts = reqLine.split(" ");
         if (parts.length < 3) return;
         String method = parts[0].trim();
@@ -335,7 +341,17 @@ public final class HotspotProxyServer {
         String hostHeader = "";
         String proxyAuthorization = "";
         String line;
-        while ((line = readLineAscii(in)) != null && !line.isEmpty()) {
+        boolean headersComplete = false;
+        while ((line = readLineAscii(in)) != null) {
+            headerBytes += line.length() + 2;
+            if (headerBytes > MAX_HTTP_HEADER_BYTES) {
+                sendHttpError(out, "431 Request Header Fields Too Large", "Proxy request headers too large");
+                return;
+            }
+            if (line.isEmpty()) {
+                headersComplete = true;
+                break;
+            }
             String low = line.toLowerCase(Locale.US);
             if (low.startsWith("host:")) {
                 hostHeader = line.substring(5).trim();
@@ -346,6 +362,10 @@ public final class HotspotProxyServer {
                 headerBuf.write('\r');
                 headerBuf.write('\n');
             }
+        }
+        if (!headersComplete) {
+            sendHttpError(out, "400 Bad Request", "Incomplete proxy request headers");
+            return;
         }
 
         if (!verifyHttpProxyAuthorization(proxyAuthorization)) {
@@ -579,7 +599,9 @@ public final class HotspotProxyServer {
             if (prev == '\r') baos.write('\r');
             if (cur != '\r') baos.write(cur);
             prev = cur;
-            if (baos.size() > 8192) break;
+            if (baos.size() > 8192) {
+                throw new IOException("HTTP proxy header line exceeds 8192 bytes");
+            }
         }
         if (cur < 0 && baos.size() == 0) return null;
         return new String(baos.toByteArray(), StandardCharsets.ISO_8859_1);

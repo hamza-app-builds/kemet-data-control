@@ -23,7 +23,6 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class TunLiveProbeActivity extends Activity {
     private static final String TAG = "TUN_LIVE_TEST";
     private static final int TCP_PORT = 18888;
-    private static final int TCP_FIN_PORT = 18891;
     private static final int UDP_PORT = 18889;
     private static final int TCP_SOAK_PORT = 18890;
     private static final long SOAK_DURATION_MS = 600_000L;
@@ -566,7 +565,7 @@ public final class TunLiveProbeActivity extends Activity {
         socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
         try {
             OutputStream out = socket.getOutputStream();
-            out.write("live-tun-tcp-probe".getBytes(StandardCharsets.US_ASCII));
+            out.write("BULK".getBytes(StandardCharsets.US_ASCII));
             out.flush();
             socket.shutdownOutput();
             InputStream in = socket.getInputStream();
@@ -593,9 +592,9 @@ public final class TunLiveProbeActivity extends Activity {
         assertActiveVpnIpv6DefaultRoute();
         Socket socket = new Socket();
         try {
-            socket.connect(new InetSocketAddress("10.0.2.2", TCP_FIN_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
+            socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
             socket.setSoTimeout(25_000);
-            byte[] request = "live-tun-fin-probe".getBytes(StandardCharsets.US_ASCII);
+            byte[] request = "FIN".getBytes(StandardCharsets.US_ASCII);
             OutputStream out = socket.getOutputStream();
             out.write(request);
             out.flush();

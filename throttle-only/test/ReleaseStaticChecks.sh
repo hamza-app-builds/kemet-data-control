@@ -312,8 +312,10 @@ echo "INDEPENDENT SETTINGS PROFILE QR GENERATION AND REGRESSION CHECKS PASSED"
 
 # The Android emulator job exercises the actual VpnService TUN descriptor with TCP, UDP and one injected loss.
 grep -Fq 'TunLiveProbeActivity' "$ROOT/AndroidManifest.xml"
-grep -Fq 'TCP_FIN_PORT = 18891' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'TCP_FIN_CLOSE=PASS' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'out.write("BULK".getBytes(StandardCharsets.US_ASCII));' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'byte[] request = "FIN".getBytes(StandardCharsets.US_ASCII);' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'FIN_REQUEST = b"FIN"' "$ROOT/test/live_tun_host.py"
 grep -Fq 'Socket socket = new Socket();' "$SRC/TunLiveProbeActivity.java"
 ! grep -Fq 'getSocketFactory().createSocket()' "$SRC/TunLiveProbeActivity.java"
 ! grep -Fq 'vpnNetwork.bindSocket(socket)' "$SRC/TunLiveProbeActivity.java"

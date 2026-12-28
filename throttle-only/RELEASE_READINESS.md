@@ -90,3 +90,6 @@ The bulk TCP loss/retransmission endpoint now begins its 256 KiB response after 
 ## Live probe socket routing
 
 The emulator's live probe now verifies the active VPN IPv4/IPv6 default routes and then uses the app's process-default TCP/UDP sockets. This matches the actual user traffic path when the app is explicitly included in the VPN allowlist, and avoids binding probe sockets to a cached `Network` socket factory. The active TUN packet counters and retransmission assertions remain the acceptance criteria.
+
+
+The FIN acceptance now multiplexes on the already-verified host TCP port `18888`: `BULK` triggers the paced 256 KiB loss/retransmission response, while `FIN` triggers a reply only after the server observes client EOF. This removes the extra host port and keeps the FIN handshake as a separate mandatory assertion.

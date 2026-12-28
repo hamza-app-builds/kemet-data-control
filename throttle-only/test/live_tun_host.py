@@ -5,53 +5,44 @@ import threading
 import time
 
 TCP_PORT = 18888
-TCP_FIN_PORT = 18891
 UDP_PORT = 18889
-TCP_REQUEST = b"live-tun-tcp-probe"
-FIN_REQUEST = b"live-tun-fin-probe"
+TCP_REQUEST = b"BULK"
+FIN_REQUEST = b"FIN"
 FIN_RESPONSE = b"FIN_OK"
 PAYLOAD = bytes((i % 251 for i in range(256 * 1024)))
 
 
+def read_exact(conn, size):
+    data = bytearray()
+    while len(data) < size:
+        chunk = conn.recv(size - len(data))
+        if not chunk:
+            return None
+        data.extend(chunk)
+    return bytes(data)
+
+
 def tcp_worker(conn):
     try:
-        # Decouple bulk-loss/retransmission coverage from the FIN-close handshake.
-        # The dedicated FIN endpoint below verifies half-close semantics separately.
+        # One known-good host port carries two distinct acceptance protocols.
+        # BULK starts the large response immediately; FIN waits for client EOF.
         conn.settimeout(90)
         conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
-        request = bytearray()
-        while len(request) < len(TCP_REQUEST):
-            chunk = conn.recv(len(TCP_REQUEST) - len(request))
-            if not chunk:
+        first = conn.recv(1)
+        if first == b"B":
+            request = first + (read_exact(conn, len(TCP_REQUEST) - 1) or b"")
+            if request != TCP_REQUEST:
                 return
-            request.extend(chunk)
-        if bytes(request) != TCP_REQUEST:
-            return
-        # Deliberately pace small writes so packets continue arriving after the
-        # injected middle-stream loss and the receiver can emit 3+ duplicate ACKs.
-        for offset in range(0, len(PAYLOAD), 1024):
-            conn.sendall(PAYLOAD[offset:offset + 1024])
-            time.sleep(0.001)
-        conn.shutdown(socket.SHUT_WR)
-    except OSError:
-        pass
-    finally:
-        conn.close()
-
-
-def tcp_fin_worker(conn):
-    try:
-        conn.settimeout(25)
-        request = bytearray()
-        while True:
-            chunk = conn.recv(4096)
-            if not chunk:
-                break
-            request.extend(chunk)
-            if len(request) > len(FIN_REQUEST):
-                break
-        if bytes(request) == FIN_REQUEST:
-            # This response is sent only after the server observes the client's FIN.
+            for offset in range(0, len(PAYLOAD), 1024):
+                conn.sendall(PAYLOAD[offset:offset + 1024])
+                time.sleep(0.001)
+            conn.shutdown(socket.SHUT_WR)
+        elif first == b"F":
+            request = first + (read_exact(conn, len(FIN_REQUEST) - 1) or b"")
+            if request != FIN_REQUEST:
+                return
+            while conn.recv(4096):
+                pass
             conn.sendall(FIN_RESPONSE)
             conn.shutdown(socket.SHUT_WR)
     except OSError:
@@ -68,17 +59,6 @@ def tcp_server():
     while True:
         conn, _ = server.accept()
         threading.Thread(target=tcp_worker, args=(conn,), daemon=True).start()
-
-
-def tcp_fin_server():
-    server = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    server.bind(("0.0.0.0", TCP_FIN_PORT))
-    server.listen(8)
-    print(f"LISTENING TCP_FIN_PORT={TCP_FIN_PORT}", flush=True)
-    while True:
-        conn, _ = server.accept()
-        threading.Thread(target=tcp_fin_worker, args=(conn,), daemon=True).start()
 
 
 def tcp_soak_worker(conn):
@@ -122,6 +102,5 @@ def udp_server():
 
 
 threading.Thread(target=tcp_server, daemon=True).start()
-threading.Thread(target=tcp_fin_server, daemon=True).start()
 threading.Thread(target=tcp_soak_server, daemon=True).start()
 udp_server()

@@ -103,7 +103,7 @@ jobs:
           kill -0 "$(cat "$RUNNER_TEMP/live-tun-host.pid")"
           python3 - <<'PY'
           import socket, time
-          for port in (18888, 18890, 18891):
+          for port in (18888, 18890):
               deadline = time.time() + 10
               while time.time() < deadline:
                   probe = socket.socket()

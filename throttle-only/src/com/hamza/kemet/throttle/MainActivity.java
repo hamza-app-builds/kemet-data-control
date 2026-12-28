@@ -61,9 +61,9 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
     private static final int TAB_HOME = 0;
     private static final int TAB_APPS = 1;
     private static final int TAB_FREEZE = 2;
-    private static final int TAB_STATS = 3;
-    private static final int TAB_SETTINGS = 4;
-    private static final int TAB_BACKGROUND = 5;
+    private static final int TAB_BACKGROUND = 3;
+    private static final int TAB_STATS = 4;
+    private static final int TAB_SETTINGS = 5;
 
     private static final int[] READY_SPEEDS_KBPS = {
         16, 32, 64, 100, 128, 150, 200, 250, 300, 350, 400, 600, 800, 1024, 1536, 2048, 3072, 4096

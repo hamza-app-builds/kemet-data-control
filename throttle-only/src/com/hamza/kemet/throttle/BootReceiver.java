@@ -35,7 +35,7 @@ public final class BootReceiver extends BroadcastReceiver {
                 store.saveSettingsSync();
                 WakeArmer.armSleepWatchers(context);
             }
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(context, "BOOT_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
         }
     }

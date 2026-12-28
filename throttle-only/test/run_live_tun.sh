@@ -2,14 +2,36 @@
 set -euo pipefail
 set -x
 
-adb wait-for-device
-ROOT_OUTPUT="$(adb root 2>&1 || true)"
+wait_for_adb_online() {
+  for attempt in $(seq 1 180); do
+    local state boot
+    state="$(adb get-state 2>/dev/null || true)"
+    if [ "$state" = "device" ]; then
+      boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+      if [ "$boot" = "1" ]; then return 0; fi
+    fi
+    sleep 2
+  done
+  echo "Timed out waiting for an online, fully booted Android emulator."
+  adb devices -l || true
+  return 1
+}
+wait_for_adb_online
+ROOT_OUTPUT=""
+for attempt in $(seq 1 60); do
+  if [ "$(adb get-state 2>/dev/null || true)" = "device" ]; then
+    ROOT_OUTPUT="$(adb root 2>&1 || true)"
+    if echo "$ROOT_OUTPUT" | grep -Eiq 'restarting adbd as root|already running as root'; then break; fi
+  fi
+  sleep 2
+done
 echo "$ROOT_OUTPUT"
 if ! echo "$ROOT_OUTPUT" | grep -Eiq 'restarting adbd as root|already running as root'; then
   echo "The emulator must allow adb root for a real process-death test."
+  adb devices -l || true
   exit 1
 fi
-adb wait-for-device
+wait_for_adb_online
 timeout 300 bash -c 'until adb shell service check package | grep -q found; do sleep 2; done'
 timeout 300 bash -c 'until adb shell service check activity | grep -q found; do sleep 2; done'
 # Do not start the live TUN probe until the emulator can reach the host-side TCP endpoint.

@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
+import android.util.Log;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -101,7 +102,9 @@ public final class ShizukuHelper {
                     return b;
                 }
             }
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            Log.w("MahbasShizuku", "getBinder failed: " + t.getClass().getSimpleName(), t);
+        }
         return null;
     }
 
@@ -164,7 +167,8 @@ public final class ShizukuHelper {
             b.transact(TX_REQUEST_PERM, data, reply, 0);
             reply.readException();
             return true;
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w("MahbasShizuku", "requestPermission failed: " + t.getClass().getSimpleName(), t);
             return false;
         } finally {
             data.recycle();
@@ -205,6 +209,7 @@ public final class ShizukuHelper {
             reply.readException();
             proc = reply.readStrongBinder();
         } catch (Throwable t) {
+            Log.w("MahbasShizuku", "newProcess failed: " + t.getClass().getSimpleName(), t);
             return new ExecResult(false, -3, "", "فشل تشغيل الأمر: " + t.getMessage());
         } finally {
             data.recycle();
@@ -247,7 +252,8 @@ public final class ShizukuHelper {
                     return new String(baos.toByteArray(), StandardCharsets.UTF_8);
                 }
             }
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w("MahbasShizuku", "readRemoteFd failed: " + t.getClass().getSimpleName(), t);
         } finally {
             d.recycle();
             r.recycle();
@@ -263,7 +269,8 @@ public final class ShizukuHelper {
             proc.transact(PTX_WAIT_FOR, d, r, 0);
             r.readException();
             return r.readInt();
-        } catch (Throwable ignored) {
+        } catch (Throwable t) {
+            Log.w("MahbasShizuku", "waitRemoteProcess failed: " + t.getClass().getSimpleName(), t);
             return -1;
         } finally {
             d.recycle();

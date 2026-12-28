@@ -289,6 +289,30 @@ public final class ThrottleSelfTest {
         TokenBucket low = new TokenBucket(32);
         check(low.getLimitKBps() == 32, "Generic 32 KB/s low throttle floor remains supported");
 
+        TokenBucket cap300 = new TokenBucket(300);
+        check(cap300.getLimitKBps() == 300, "300 cap must be 300 KB/s not kbps");
+        check(cap300.availableForRead(1024 * 1024) <= 300 * 1024 / 10,
+                "300 KB/s burst must be smooth (~50ms), not flood-then-stall");
+        // Per-app cap: two apps each get full 300, neither eats the other.
+        TokenBucket appA = new TokenBucket(300);
+        TokenBucket appB = new TokenBucket(300);
+        appA.consume(300 * 1024);
+        check(appB.availableForRead(1024 * 1024) > 0,
+                "per-app 300: app B unaffected by app A consuming its cap");
+        check(appA.getLimitKBps() == 300 && appB.getLimitKBps() == 300,
+                "per-app 300: both apps capped at 300 each, not 300 shared");
+        // Background freeze: on-screen app keeps full cap, background cut,
+        // unattributed connection cut instead of sharing the foreground cap.
+        check(!TunProxyEngine.strictBackgroundBlocks(true, true, false, false),
+                "freeze: foreground app not blocked, keeps its full cap");
+        check(TunProxyEngine.strictBackgroundBlocks(true, true, true, false),
+                "freeze: background app internet cut");
+        check(TunProxyEngine.strictBackgroundBlocks(true, false, false, false),
+                "freeze: unattributed connection cut, never shares foreground cap");
+        check(!TunProxyEngine.strictBackgroundBlocks(true, true, true, true),
+                "freeze: user-exempt app stays allowed");
+        check(!TunProxyEngine.strictBackgroundBlocks(false, true, true, false),
+                "freeze off: background app not cut by freeze");
         TokenBucket fast = new TokenBucket(4096);
         check(fast.getLimitKBps() == 4096, "4M preset must be 4096 KB/s");
 

@@ -320,7 +320,7 @@ public final class TunProxyEngine {
         // 2b) WhatsApp full exemption from global tightening & background lock!
         //     Runs on its own dedicated independent speed (default 180 KB/s, or 0 = unlimited),
         //     isolated from globalDeviceBucket and unaffected by strictBackgroundLock or UDP/QUIC drops.
-        if (isWhatsAppExempt(pkg)) {
+        if (isWhatsAppExempt(pkg) && !(inBg && rule != null && rule.backgroundManaged)) {
             if (!store.waBgLiteMode) return 0;
             return Math.max(0, store.waBgSpeedKBps);
         }
@@ -351,14 +351,23 @@ public final class TunProxyEngine {
         boolean schedActive = store.isInsideScheduleWindow();
         boolean ssidStrictBg = "strict_bg".equals(ssidOverride);
         if (inBg) {
-            // The strict background policy always keeps WhatsApp reachable.
-            // A manual permanent block/freeze is still honored above.
-            if (store.strictBackgroundLock && RuleStore.isWhatsAppPkg(pkg)) {
+            // The strict background policy always keeps WhatsApp reachable unless
+            // the user explicitly added it to the independent background list.
+            if (store.strictBackgroundLock && RuleStore.isWhatsAppPkg(pkg)
+                    && (rule == null || !rule.backgroundManaged)) {
                 if (rule != null && RuleStore.MODE_THROTTLE.equals(rule.mode)) return Math.max(16, rule.limitKBps);
                 if (rule != null && RuleStore.MODE_VIDEO_180P.equals(rule.mode)) return RuleStore.VIDEO_180P_KBPS;
                 return Math.max(0, store.waBgSpeedKBps);
             }
-            boolean exempt = (rule != null && rule.exemptBgLock);
+            boolean explicitBgBlock = rule != null && rule.backgroundManaged
+                    && RuleStore.BG_POLICY_BLOCK.equals(rule.backgroundPolicy);
+            if (explicitBgBlock) {
+                store.incBlockedBg();
+                return -1;
+            }
+            boolean exempt = (rule != null && rule.exemptBgLock)
+                    || (rule != null && rule.backgroundManaged
+                        && RuleStore.BG_POLICY_EXEMPT.equals(rule.backgroundPolicy));
             if (!exempt && (store.strictBackgroundLock || ssidStrictBg || schedActive || (!host.isScreenOn() && store.screenOffBlock))) {
                 store.incBlockedBg();
                 return -1;
@@ -391,6 +400,11 @@ public final class TunProxyEngine {
         }
         if ("throttle_100".equals(ssidOverride)) {
             return TokenBucket.MIN_THROTTLE_KBPS;
+        }
+
+        // Independent background-list speed takes precedence over the app's foreground speed.
+        if (inBg && rule != null && rule.backgroundManaged && rule.backgroundLimitKBps > 0) {
+            return Math.max(16, rule.backgroundLimitKBps);
         }
 
         // 10) Explicit per-app speed rule (takes priority over global speed so each app can have its own cap)

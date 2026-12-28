@@ -2,7 +2,7 @@ name: Mahbas ElData 2.3 upgrade build and regression tests
 
 on:
   push:
-    branches: ["repair/**"]
+    branches: ["repair/**", "jaafar/**"]
   workflow_dispatch:
 
 permissions:

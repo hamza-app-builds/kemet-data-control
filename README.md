@@ -36,11 +36,12 @@ Actions secrets. Never commit keystores or passwords.
 
 ## Security boundaries
 
-- The VPN currently controls IPv4 only. Native IPv6 bypass is documented in
+- The VPN controls IPv4 and global IPv6 TCP/UDP (`2000::/3`). Fragmentation,
+  ICMPv6, and local-address boundaries are documented in
   [IPv6 support status](throttle-only/docs/IPV6_SUPPORT.md).
-- The hotspot HTTP Basic and SOCKS5 credential hop is not end-to-end encrypted.
-  The required certificate-pinned TLS design is documented in
-  [proxy credential transport](throttle-only/docs/PROXY_CREDENTIAL_TRANSPORT.md).
+- Hotspot proxy credentials use certificate-pinned TLS by default with no silent
+  cleartext downgrade. Explicit legacy compatibility and client limits are
+  documented in [proxy credential transport](throttle-only/docs/PROXY_CREDENTIAL_TRANSPORT.md).
 - At-rest token encryption does not imply transport encryption.
 
 ## Development discipline

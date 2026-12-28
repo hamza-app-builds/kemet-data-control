@@ -114,10 +114,7 @@ public final class ProxyTlsIdentity {
                 }
                 try {
                     chain[0].checkValidity();
-                    String actual = normalizeFingerprint(fingerprint(chain[0]));
-                    if (!MessageDigest.isEqual(
-                            actual.getBytes(java.nio.charset.StandardCharsets.US_ASCII),
-                            expected.getBytes(java.nio.charset.StandardCharsets.US_ASCII))) {
+                    if (!verifyFingerprint(expected, fingerprint(chain[0]))) {
                         throw new CertificateException("Proxy TLS certificate fingerprint mismatch");
                     }
                 } catch (CertificateException e) {
@@ -150,6 +147,16 @@ public final class ProxyTlsIdentity {
         }
         if (selected.isEmpty()) throw new IllegalStateException("TLS 1.2 or newer is unavailable");
         return selected.toArray(new String[0]);
+    }
+
+    /** Constant-time pin check shared by the TLS client and JVM tests. */
+    public static boolean verifyFingerprint(String expected, String actual) {
+        String e = normalizeFingerprint(expected);
+        String a = normalizeFingerprint(actual);
+        if (e.length() != 64 || a.length() != 64) return false;
+        return MessageDigest.isEqual(
+                a.getBytes(java.nio.charset.StandardCharsets.US_ASCII),
+                e.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
     }
 
     private static String normalizeFingerprint(String value) {

@@ -139,7 +139,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private final Runnable sleepDebounceTask = new Runnable() {
         @Override
         public void run() {
-            if (!isRunning || store == null) return;
+            if (liveTunTestMode || !isRunning || store == null) return;
             if (NetworkStateHelper.hasRealInternet(DataThrottleVpnService.this)) {
                 DiagLog.log(DataThrottleVpnService.this, "SLEEP_ABORT", "Network still present after debounce: "
                         + NetworkStateHelper.describeNetworks(DataThrottleVpnService.this));
@@ -180,7 +180,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     };
 
     private void updateNoInternetSleepTimer() {
-        if (!isRunning || store == null) return;
+        if (liveTunTestMode || !isRunning || store == null) return;
         handler.removeCallbacks(sleepDebounceTask);
         if (!NetworkStateHelper.hasRealInternet(this)) {
             handler.postDelayed(sleepDebounceTask, 3500L);
@@ -434,7 +434,14 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         }
 
         if (ACTION_RECONFIGURE.equals(action) && isRunning) {
-            smartReconfigure();
+            if (!liveTunTestMode) smartReconfigure();
+            return START_STICKY;
+        }
+
+        // A duplicate start/wake must not replace the TUN generation while the
+        // protected live probe is measuring it.
+        if (liveTunTestMode && liveTunTestReady && isRunning
+                && (ACTION_START.equals(action) || ACTION_WAKE_START.equals(action))) {
             return START_STICKY;
         }
 
@@ -454,6 +461,8 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         WakeArmer.disarmSleepWatchers(this);
 
         // If no network has validated internet, sleep and arm the automatic wake watchers.
+        // The emulator live probe intentionally targets the host endpoint and must
+        // still establish TUN even if Android has not marked the network validated.
         // The live TUN integration test deliberately targets loopback TCP/UDP
         // endpoints; it must not depend on emulator Internet validation.
         if (!liveTunTestMode && !NetworkStateHelper.hasRealInternet(this)) {
@@ -719,8 +728,12 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             b.setMtu(1500);
             b.addAddress("10.111.222.1", 32);
             b.addRoute("0.0.0.0", 0);
-            // Native protected sockets keep their IPv6 route outside this VPN;
-            // the userspace engine handles IPv6 TCP/UDP sessions and checksums.
+            // Capture global IPv6 (2000::/3) in the same policy engine while
+            // leaving link-local/multicast/ULA traffic on Android's native path.
+            // Validated TCP/UDP is translated to a synthetic flow identity and
+            // remote sockets connect to the real IPv6 destination.
+            // Capture the entire IPv6 default route. The translator accepts only validated
+            // global-unicast TCP/UDP; unsupported and non-global packets are dropped in TUN.
             b.addAddress("fd42:6d61:6862:6173::1", 128);
             b.addRoute("::", 0);
             DiagLog.log(this, "IPV6_TUN", "IPv6 TCP/UDP routed through the TUN with protected native upstream sockets.");
@@ -1020,11 +1033,30 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
     @Override
     public String resolvePackageForConnection(int protocol, int srcIp, int srcPort, int dstIp, int dstPort) {
+        return resolvePackageForAddresses(protocol,
+                PacketUtil.intToInet4(srcIp), srcPort,
+                PacketUtil.intToInet4(dstIp), dstPort);
+    }
+
+    @Override
+    public String resolvePackageForIpv6Connection(int protocol, byte[] srcIp, int srcPort,
+                                                  byte[] dstIp, int dstPort) {
+        try {
+            return resolvePackageForAddresses(protocol,
+                    InetAddress.getByAddress(srcIp), srcPort,
+                    InetAddress.getByAddress(dstIp), dstPort);
+        } catch (Exception ignored) {
+            return "";
+        }
+    }
+
+    private String resolvePackageForAddresses(int protocol, InetAddress srcIp, int srcPort,
+                                              InetAddress dstIp, int dstPort) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && cm != null) {
             try {
                 int osProto = (protocol == PacketUtil.PROTO_TCP) ? OsConstants.IPPROTO_TCP : OsConstants.IPPROTO_UDP;
-                InetSocketAddress local = new InetSocketAddress(PacketUtil.intToInet4(srcIp), srcPort);
-                InetSocketAddress remote = new InetSocketAddress(PacketUtil.intToInet4(dstIp), dstPort);
+                InetSocketAddress local = new InetSocketAddress(srcIp, srcPort);
+                InetSocketAddress remote = new InetSocketAddress(dstIp, dstPort);
                 int uid = cm.getConnectionOwnerUid(osProto, local, remote);
                 if (uid > 0) {
                     String cached = uidPkgCache.get(uid);

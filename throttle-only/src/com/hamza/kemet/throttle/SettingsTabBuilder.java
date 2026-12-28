@@ -5,7 +5,9 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.text.InputType;
@@ -19,13 +21,17 @@ import android.widget.ScrollView;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 
 /**
  * Builds the pure-native Settings tab with clear Arabic explanations under every option,
- * live Floating Speed Meter preview (5 approved shapes), full Hotspot Guard (Shizuku tc + Proxy :8899),
+ * live Floating Speed Meter preview (5 approved shapes), full Hotspot Guard (Shizuku tc + Proxy TLS :8890),
  * Multi-DNS/DoH, AdBlock/OEM AdBlock, Per-SSID, Nightly Schedule, Monthly Budget,
  * Biometric+PIN Lock, Backup/Import, and Diagnostics Log.
  */
@@ -80,7 +86,7 @@ public final class SettingsTabBuilder {
         card.addView(UiKit.cardTitle(act, pal, "⚠️ ملاحظات التوافق المهمة"));
         card.addView(UiKit.mutedText(act, pal,
                 "• تحديد التطبيق المالك لكل اتصال يعتمد على Android 10 أو أحدث ومعرّف UID غير مشترك. على Android 7–9 أو مع UID مشترك، تُطبّق السياسة العامة فقط؛ ولا يمكن ضمان قواعد التطبيق أو الحصة الفردية أو قفل الخلفية.\n"
-                + "• معالجة IPv6 الكاملة غير متاحة بعد. التطبيق لا يضيف مسار IPv6 إلى الـVPN؛ لذلك يظل IPv6 على مسار الشبكة الأصلي خارج تحكم التطبيق (لا تنطبق عليه قواعد السرعة أو الحظر أو الحصة). قد تستمر اتصالات IPv6 الأصلية، لكنها ليست محمية أو مُدارة بواسطة محبس الداتا.\n"
+                + "• كل IPv6 يدخل الـVPN عبر المسار الافتراضي ::/0؛ ويُسمح فقط بعناوين global-unicast (2000::/3) عبر TCP/UDP بعد التحقق. link-local وULA وICMPv6 والحزم المجزأة والبروتوكولات غير المدعومة تُسقط داخل TUN لمنع التسرب.\n"
                 + "• لا تعتبر هذه النسخة اجتازت اختبار تشغيل شاملًا قبل نجاح بناء CI واختبارها على أجهزة فعلية."));
         root.addView(card);
     }
@@ -399,13 +405,13 @@ public final class SettingsTabBuilder {
         root.addView(card);
     }
 
-    /* ==================== 4) HOTSPOT GUARD (BOTH PATHS: SHIZUKU TC + PROXY :8899) ==================== */
+    /* ==================== 4) HOTSPOT GUARD (BOTH PATHS: SHIZUKU TC + PROXY TLS :8890) ==================== */
     private static void addHotspotGuardCard(Activity act, LinearLayout root, RuleStore store,
                                             ThemePalette pal, ExecutorService bgExec, Actions actions) {
         LinearLayout card = UiKit.card(act, pal);
         card.addView(UiKit.cardTitle(act, pal, "📡 حارس الهوت سبوت (سقف سرعة + حصة جيجات)"));
         card.addView(UiKit.mutedText(act, pal,
-                "يتحكم فعليًا في سرعة المتصلين (مثل 200 KB/s) مع عدّاد استهلاك وحصة جيجات. يدعم الطريقين معًا: (أ) Shizuku tc على الهوت سبوت العادي، (ب) بروكسي البرنامج HTTP/SOCKS5 منفذ 8899."));
+                "يتحكم فعليًا في سرعة المتصلين (مثل 200 KB/s) مع عدّاد استهلاك وحصة جيجات. يدعم الطريقين معًا: (أ) Shizuku tc على الهوت سبوت العادي، (ب) بروكسي البرنامج المشفر TLS منفذ 8890."));
 
         // Usage counter + reset
         LinearLayout counterRow = new LinearLayout(act);
@@ -437,6 +443,13 @@ public final class SettingsTabBuilder {
         });
         counterRow.addView(btnResetHs);
         card.addView(counterRow, cLp);
+
+        EditText etDeviceCap = UiKit.styledInput(act, pal, "سقف لكل جهاز KB/s (0=مشترك فقط)",
+                InputType.TYPE_CLASS_NUMBER);
+        etDeviceCap.setText(String.valueOf(store.hotspotPerDeviceCapKBps));
+        EditText etDeviceQuota = UiKit.styledInput(act, pal, "حصة لكل جهاز MB (0=بدون)",
+                InputType.TYPE_CLASS_NUMBER);
+        etDeviceQuota.setText(String.valueOf(store.hotspotPerDeviceQuotaMB));
 
         // Speed cap + Quota inputs
         LinearLayout inpRow = new LinearLayout(act);

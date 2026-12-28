@@ -11,12 +11,25 @@ public final class Ipv6AddressMap {
     private final AtomicLong nextSynthetic = new AtomicLong(FIRST_SYNTHETIC);
     private final ConcurrentMap<String, Integer> ipv6ToSynthetic = new ConcurrentHashMap<>();
     private final ConcurrentMap<Integer, byte[]> syntheticToIpv6 = new ConcurrentHashMap<>();
+    private final int maxMappings;
+
+    public Ipv6AddressMap() {
+        this(8192);
+    }
+
+    public Ipv6AddressMap(int maxMappings) {
+        if (maxMappings <= 0) throw new IllegalArgumentException("IPv6 mapping limit must be positive");
+        this.maxMappings = maxMappings;
+    }
 
     public int toSyntheticIpv4(byte[] address) {
         requireIpv6(address);
         String key = key(address);
         Integer existing = ipv6ToSynthetic.get(key);
         if (existing != null) return existing;
+        if (ipv6ToSynthetic.size() >= maxMappings) {
+            throw new IllegalStateException("Synthetic IPv6 address map is full");
+        }
         long candidate = nextSynthetic.getAndIncrement();
         if (candidate > LAST_SYNTHETIC) throw new IllegalStateException("Synthetic IPv4 address pool exhausted");
         int synthetic = (int) candidate;

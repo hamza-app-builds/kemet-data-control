@@ -18,11 +18,23 @@ public final class Ipv6PacketTranslator {
         } catch (RuntimeException malformed) {
             return null;
         }
-        if (parsed == null || !Ipv6PacketUtil.isValidTransportChecksum(packet, parsed)) return null;
+        if (parsed == null
+                || !Ipv6PacketUtil.isGlobalUnicast(parsed.source)
+                || !Ipv6PacketUtil.isGlobalUnicast(parsed.destination)
+                || !Ipv6PacketUtil.isValidTransportChecksum(packet, parsed)) return null;
+        // Fail closed: only global destinations enter the policy engine, so a
+        // misrouted local/multicast packet can never leak through a native socket.
+        if (!Ipv6PacketUtil.isGlobalUnicast(parsed.destination)) return null;
         int offset = parsed.transportOffset;
         int length = parsed.packetLength - offset;
-        int source = addressMap.toSyntheticIpv4(parsed.source);
-        int destination = addressMap.toSyntheticIpv4(parsed.destination);
+        int source;
+        int destination;
+        try {
+            source = addressMap.toSyntheticIpv4(parsed.source);
+            destination = addressMap.toSyntheticIpv4(parsed.destination);
+        } catch (IllegalStateException addressMapFull) {
+            return null; // Fail closed for new flows instead of growing without bound.
+        }
 
         if (parsed.nextHeader == Ipv6PacketUtil.NEXT_TCP) {
             if (length < 20) return null;
@@ -67,7 +79,9 @@ public final class Ipv6PacketTranslator {
         int destination = (int) PacketUtil.readU32(packet, 16);
         byte[] source6 = addressMap.toIpv6(source);
         byte[] destination6 = addressMap.toIpv6(destination);
-        if (source6 == null || destination6 == null) return null;
+        if (source6 == null || destination6 == null
+                || !Ipv6PacketUtil.isGlobalUnicast(source6)
+                || !Ipv6PacketUtil.isGlobalUnicast(destination6)) return null;
         int transportLength = totalLength - ipHeaderLength;
         if (!PacketUtil.isValidTransportChecksum(packet, ipHeaderLength, transportLength,
                 source, destination, protocol)) return null;

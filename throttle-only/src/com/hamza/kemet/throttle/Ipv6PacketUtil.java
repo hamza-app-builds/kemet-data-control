@@ -19,6 +19,16 @@ public final class Ipv6PacketUtil {
 
     private Ipv6PacketUtil() {}
 
+    /** Only global-unicast 2000::/3 endpoints are eligible for protected upstream sockets. */
+    public static boolean isGlobalUnicast(byte[] address) {
+        return address != null && address.length == 16 && (address[0] & 0xE0) == 0x20;
+    }
+
+    /** Global unicast 2000::/3 only; link-local, ULA, multicast and loopback stay off the TUN engine. */
+    public static boolean isGlobalUnicast(byte[] address) {
+        return address != null && address.length == 16 && (address[0] & 0xE0) == 0x20;
+    }
+
     public static final class ParsedPacket {
         public final byte[] source;
         public final byte[] destination;

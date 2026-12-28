@@ -231,6 +231,11 @@ public final class RuleStore {
     public volatile String hotspotProxyToken = "";
     public volatile double hotspotQuotaGB = 0.0;         // 0 = unlimited
     public volatile String hotspotQuotaAction = HOTSPOT_ACTION_THROTTLE32; // block | throttle32
+    // TLS is the default credential transport. Plaintext is an explicit, persisted
+    // compatibility opt-in; a TLS startup failure must never silently enable it.
+    public volatile boolean hotspotLegacyCleartextEnabled = false;
+    public volatile int hotspotPerDeviceCapKBps = 0;   // 0 = shared hotspot cap only
+    public volatile int hotspotPerDeviceQuotaMB = 0;   // 0 = no per-client-IP session quota
 
     // App lock (Biometric + PIN fallback)
     public volatile String pinHash = "";
@@ -465,6 +470,98 @@ public final class RuleStore {
         return allowMB > 0 && getTotalTodayBytes() >= (long) allowMB * 1024L * 1024L;
     }
 
+    /** Deterministic smart-quota projection used by both policy and UI. */
+    public static final class SmartQuotaForecast {
+        public final long projectedCycleBytes;
+        public final int projectedExhaustionDay; // 1-based cycle day, or -1 when not projected
+        public final int riskPercent;
+        public final int gradualCapKBps; // 0 = no gradual ceiling yet
+
+        SmartQuotaForecast(long projectedCycleBytes, int projectedExhaustionDay,
+                           int riskPercent, int gradualCapKBps) {
+            this.projectedCycleBytes = projectedCycleBytes;
+            this.projectedExhaustionDay = projectedExhaustionDay;
+            this.riskPercent = riskPercent;
+            this.gradualCapKBps = gradualCapKBps;
+        }
+    }
+
+    public SmartQuotaForecast getSmartQuotaForecast() {
+        if (!monthlyBudgetEnabled || monthlyBudgetGB <= 0) {
+            return new SmartQuotaForecast(0L, -1, 0, 0);
+        }
+        checkMonthlyCycleReset();
+        int elapsedDays = Math.max(0, daysBetweenDateKeys(monthlyCycleStartDate, todayKey()));
+        long todayBytes = getTotalTodayBytes();
+        long consumedBeforeToday = Math.max(0L, monthlyCycleBytes.get() - todayBytes);
+        Calendar now = Calendar.getInstance();
+        int minuteOfDay = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE);
+        return calculateSmartQuotaForecast(monthlyBudgetGB, monthlyCycleDays, elapsedDays,
+                consumedBeforeToday, todayBytes, minuteOfDay);
+    }
+
+    public int getSmartQuotaGradualCapKBps() {
+        return getSmartQuotaForecast().gradualCapKBps;
+    }
+
+    /**
+     * Projects the whole cycle from completed-day pace plus today's pace so far.
+     * The ceiling tightens in stages before the daily allowance is exhausted;
+     * it is a ceiling only and must never raise a stricter user/app limit.
+     */
+    public static SmartQuotaForecast calculateSmartQuotaForecast(
+            int budgetGB, int cycleDays, int elapsedDays,
+            long consumedBeforeTodayBytes, long todayBytes, int minuteOfDay) {
+        if (budgetGB <= 0 || cycleDays <= 0) return new SmartQuotaForecast(0L, -1, 0, 0);
+        long budgetBytes = budgetGB > Long.MAX_VALUE / (1024L * 1024L * 1024L)
+                ? Long.MAX_VALUE : (long) budgetGB * 1024L * 1024L * 1024L;
+        int elapsed = Math.max(0, Math.min(cycleDays - 1, elapsedDays));
+        long consumedBefore = Math.max(0L, consumedBeforeTodayBytes);
+        long today = Math.max(0L, todayBytes);
+        int allowanceMB = calculateSmartDailyAllowanceMB(
+                budgetGB, cycleDays, elapsed, consumedBefore);
+        long allowanceBytes = (long) allowanceMB * 1024L * 1024L;
+        double averageCompletedDay = elapsed > 0
+                ? (double) consumedBefore / (double) elapsed
+                : (double) Math.max(allowanceBytes, 1L);
+        int minute = Math.max(0, Math.min(1440, minuteOfDay));
+        double projectedToday = minute <= 60
+                ? (double) today
+                : Math.max((double) today, (double) today * 1440.0 / (double) minute);
+        int daysAfterToday = Math.max(0, cycleDays - elapsed - 1);
+        double projected = (double) consumedBefore + projectedToday
+                + averageCompletedDay * (double) daysAfterToday;
+        long projectedBytes = projected >= (double) Long.MAX_VALUE
+                ? Long.MAX_VALUE : Math.max(0L, Math.round(projected));
+        int riskPercent = budgetBytes <= 0L ? 0
+                : (int) Math.min(999L, Math.round(projected * 100.0 / (double) budgetBytes));
+
+        int exhaustionDay = -1;
+        long consumedNow = consumedBefore > Long.MAX_VALUE - today
+                ? Long.MAX_VALUE : consumedBefore + today;
+        if (consumedNow >= budgetBytes) {
+            exhaustionDay = elapsed + 1;
+        } else {
+            double dailyPace = Math.max(averageCompletedDay, projectedToday);
+            if (dailyPace > 0.0) {
+                double daysUntil = Math.ceil(((double) budgetBytes - (double) consumedNow) / dailyPace);
+                long day = (long) elapsed + 1L + (long) daysUntil;
+                if (day <= cycleDays) exhaustionDay = (int) Math.max(1L, day);
+            }
+        }
+
+        double todayRatio = allowanceBytes > 0L
+                ? (double) today / (double) allowanceBytes
+                : (consumedNow >= budgetBytes ? 1.0 : 0.0);
+        int gradualCap;
+        if (todayRatio >= 1.0 || consumedNow >= budgetBytes) gradualCap = 100;
+        else if (todayRatio >= 0.90 || riskPercent >= 125) gradualCap = 250;
+        else if (todayRatio >= 0.80 || riskPercent >= 110) gradualCap = 600;
+        else if (todayRatio >= 0.65 && riskPercent >= 100) gradualCap = 1200;
+        else gradualCap = 0;
+        return new SmartQuotaForecast(projectedBytes, exhaustionDay, riskPercent, gradualCap);
+    }
+
     public boolean isInsideScheduleWindow() {
         if (!scheduleEnabled) return false;
         int hr = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
@@ -631,6 +728,28 @@ public final class RuleStore {
      * Missing dates are shown as zero; malformed dates and negative values are ignored.
      * The end date is injectable so the calculation is deterministic in JVM tests.
      */
+    /** Seven daily totals ending at endDate; invalid dates return an empty array. */
+    public static long[] weeklyUsageBytes(Map<String, Long> history, String endDate) {
+        SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        dateFormat.setLenient(false);
+        Calendar day = Calendar.getInstance(Locale.US);
+        try {
+            Date parsed = dateFormat.parse(endDate);
+            if (parsed == null) return new long[0];
+            day.setTime(parsed);
+        } catch (Exception e) {
+            return new long[0];
+        }
+        day.add(Calendar.DAY_OF_YEAR, -6);
+        long[] out = new long[7];
+        for (int i = 0; i < out.length; i++) {
+            Long raw = history != null ? history.get(dateFormat.format(day.getTime())) : null;
+            out[i] = raw != null ? Math.max(0L, raw) : 0L;
+            day.add(Calendar.DAY_OF_YEAR, 1);
+        }
+        return out;
+    }
+
     public static String formatWeeklyUsageReport(Map<String, Long> history, String endDate) {
         SimpleDateFormat dateFormat = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
         dateFormat.setLenient(false);
@@ -736,6 +855,9 @@ public final class RuleStore {
         hotspotCapKBps = Math.max(32, sp.getInt("hotspotCapKBps", 200));
         hotspotQuotaGB = Double.longBitsToDouble(sp.getLong("hotspotQuotaGB_bits", Double.doubleToLongBits(0.0)));
         hotspotQuotaAction = sp.getString("hotspotQuotaAction", HOTSPOT_ACTION_THROTTLE32);
+        hotspotLegacyCleartextEnabled = sp.getBoolean("hotspotLegacyCleartextEnabled", false);
+        hotspotPerDeviceCapKBps = Math.max(0, Math.min(20000, sp.getInt("hotspotPerDeviceCapKBps", 0)));
+        hotspotPerDeviceQuotaMB = Math.max(0, Math.min(102400, sp.getInt("hotspotPerDeviceQuotaMB", 0)));
         hotspotUsedBytes.set(Math.max(0L, sp.getLong("hotspotUsedBytes", 0L)));
         hotspotProxyToken = ProxyTokenVault.loadOrMigrate(sp);
 
@@ -867,6 +989,9 @@ public final class RuleStore {
             .putInt("hotspotCapKBps", Math.max(32, hotspotCapKBps))
             .putLong("hotspotQuotaGB_bits", Double.doubleToLongBits(Math.max(0.0, hotspotQuotaGB)))
             .putString("hotspotQuotaAction", hotspotQuotaAction != null ? hotspotQuotaAction : HOTSPOT_ACTION_THROTTLE32)
+            .putBoolean("hotspotLegacyCleartextEnabled", hotspotLegacyCleartextEnabled)
+            .putInt("hotspotPerDeviceCapKBps", Math.max(0, Math.min(20000, hotspotPerDeviceCapKBps)))
+            .putInt("hotspotPerDeviceQuotaMB", Math.max(0, Math.min(102400, hotspotPerDeviceQuotaMB)))
             .putLong("hotspotUsedBytes", hotspotUsedBytes.get())
             .putString("pinHash", pinHash != null ? pinHash : "")
             .putBoolean("biometricEnabled", biometricEnabled)
@@ -1011,6 +1136,9 @@ public final class RuleStore {
             g.put("hotspotCapKBps", hotspotCapKBps);
             g.put("hotspotQuotaGB", hotspotQuotaGB);
             g.put("hotspotQuotaAction", hotspotQuotaAction);
+            g.put("hotspotLegacyCleartextEnabled", hotspotLegacyCleartextEnabled);
+            g.put("hotspotPerDeviceCapKBps", hotspotPerDeviceCapKBps);
+            g.put("hotspotPerDeviceQuotaMB", hotspotPerDeviceQuotaMB);
             g.put("themeId", themeId);
             root.put("settings", g);
 
@@ -1079,6 +1207,9 @@ public final class RuleStore {
                 hotspotCapKBps = Math.max(32, g.optInt("hotspotCapKBps", hotspotCapKBps));
                 hotspotQuotaGB = Math.max(0.0, g.optDouble("hotspotQuotaGB", hotspotQuotaGB));
                 hotspotQuotaAction = g.optString("hotspotQuotaAction", hotspotQuotaAction);
+                hotspotLegacyCleartextEnabled = g.optBoolean("hotspotLegacyCleartextEnabled", hotspotLegacyCleartextEnabled);
+                hotspotPerDeviceCapKBps = Math.max(0, Math.min(20000, g.optInt("hotspotPerDeviceCapKBps", hotspotPerDeviceCapKBps)));
+                hotspotPerDeviceQuotaMB = Math.max(0, Math.min(102400, g.optInt("hotspotPerDeviceQuotaMB", hotspotPerDeviceQuotaMB)));
                 themeId = g.optString("themeId", themeId);
             }
             JSONArray da = root.optJSONArray("customDomains");

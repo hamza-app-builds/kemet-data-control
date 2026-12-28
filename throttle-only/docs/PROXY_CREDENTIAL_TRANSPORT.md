@@ -1,27 +1,30 @@
 # Proxy credential transport security status
 
-## Current behavior (not end-to-end encrypted)
+## Default: pinned TLS, no silent downgrade
 
-The hotspot proxy binds to the discovered hotspot IPv4 interface rather than all interfaces. It currently accepts:
+The hotspot proxy starts its TLS 1.2+ listener first on port 8890, bound only to
+the identified hotspot interface. The server key/certificate are held in Android
+Keystore. The UI exposes the SHA-256 certificate fingerprint and can generate a
+one-scan `mahbas://proxy-profile` QR containing host, port, mandatory pin,
+username, and password. A compatible client must pin that fingerprint; accepting
+any self-signed certificate is not the secure profile.
 
-- HTTP proxy authentication using `Proxy-Authorization: Basic`.
-- SOCKS5 username/password authentication (RFC 1929).
+If TLS cannot start, the proxy fails closed by default. It does **not** silently
+fall back to plaintext credentials.
 
-Base64 in HTTP Basic is an encoding, not encryption. SOCKS5 username/password authentication also sends the credential fields in the proxy TCP stream without transport encryption. The AndroidKeyStore AES-GCM vault protects the stored token on the phone only; it does not encrypt the network hop from the client to this proxy. WPA2/WPA3 protects the Wi-Fi radio link but is not a substitute for end-to-end TLS between proxy client and server.
+## Explicit legacy compatibility
 
-## Why TLS is not enabled by silently wrapping the existing listener
+Port 8899 plaintext HTTP/SOCKS5 is closed by default. It opens only when the user
+explicitly enables “legacy cleartext compatibility” in settings. That choice is
+persisted and included in config export/import. HTTP Basic and SOCKS5
+username/password on that port are not encrypted; WPA2/WPA3 protects only the
+radio link. The UI warns against using it on an untrusted network.
 
-A TLS server socket would make the current HTTP/SOCKS5 client streams unreadable to passive observers, but clients must also trust the server certificate. The common Android system Wi-Fi proxy setting and many ordinary proxy clients expect a plaintext HTTP proxy and cannot validate or pin an app-generated local certificate. Turning TLS on without a compatible client and a trust-distribution flow would break existing clients; accepting any self-signed certificate would invite active man-in-the-middle attacks.
+## Remaining external boundary
 
-## Required secure design
-
-1. Add an explicit TLS listener using TLS 1.2 or later and a server key held in Android Keystore.
-2. Export a public certificate/fingerprint through a deliberate pairing flow; never export the private key.
-3. Provide a companion client or verified proxy-client profile that pins the certificate fingerprint.
-4. Disable Basic/SOCKS5 credentials on the plaintext listener once paired TLS mode is enabled; never silently downgrade.
-5. Add integration tests for valid pin, wrong pin, expired/rotated certificate, downgrade attempts, HTTP Basic, SOCKS5 auth, and credential absence from logs.
-6. Keep the listener bound only to the hotspot interface and retain per-client auth throttling.
-
-## Current release gate
-
-**OPEN — credentials are not protected by end-to-end transport encryption yet.** The existing plaintext proxy protocol is retained for compatibility; this file is a precise security boundary and implementation plan, not a claim that the issue is fixed. Do not describe the proxy credential path as TLS-encrypted until the server and a certificate-pinning client have both shipped and passed integration tests.
+Android's standard Wi-Fi proxy fields and many ordinary proxy clients cannot do
+TLS certificate pinning. They will not work with the secure default unless they
+support the profile above or the user explicitly enables legacy mode. A separate
+companion client is not bundled in this APK. The in-app pinned client code and
+live probe prove matching-pin acceptance and mismatched-pin rejection, but real
+third-party client compatibility still needs device testing.

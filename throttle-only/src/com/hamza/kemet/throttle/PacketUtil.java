@@ -65,6 +65,28 @@ public final class PacketUtil {
         }
     }
 
+    /** Strict dotted-quad parser for test/configuration endpoints; never resolves DNS. */
+    public static int parseIpv4(String value) {
+        if (value == null) throw new IllegalArgumentException("IPv4 address is required");
+        String[] parts = value.trim().split("\\.", -1);
+        if (parts.length != 4) throw new IllegalArgumentException("Invalid IPv4 address: " + value);
+        int out = 0;
+        for (String part : parts) {
+            if (part.isEmpty() || part.length() > 3) {
+                throw new IllegalArgumentException("Invalid IPv4 address: " + value);
+            }
+            int octet = 0;
+            for (int i = 0; i < part.length(); i++) {
+                char c = part.charAt(i);
+                if (c < '0' || c > '9') throw new IllegalArgumentException("Invalid IPv4 address: " + value);
+                octet = octet * 10 + (c - '0');
+            }
+            if (octet > 255) throw new IllegalArgumentException("Invalid IPv4 address: " + value);
+            out = (out << 8) | octet;
+        }
+        return out;
+    }
+
     public static String ipToString(int ip) {
         return ((ip >>> 24) & 0xFF) + "." + ((ip >>> 16) & 0xFF) + "."
              + ((ip >>> 8) & 0xFF) + "." + (ip & 0xFF);

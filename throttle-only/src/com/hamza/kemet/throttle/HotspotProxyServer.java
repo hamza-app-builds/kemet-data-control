@@ -63,6 +63,7 @@ public final class HotspotProxyServer {
     // Per-hotspot-client live sessions and byte totals (IP address is the identifier exposed by Android).
     private final ConcurrentHashMap<String, Set<Socket>> clientSocketsByIp = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, AtomicLong> clientBytesByIp = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, TokenBucket> clientBucketsByIp = new ConcurrentHashMap<>();
     private final AtomicInteger clientCount = new AtomicInteger(0);
     private static final int MAX_AUTH_FAILURE_HOSTS = 256;
     private static final int MAX_AUTH_FAILURES = 5;
@@ -116,29 +117,58 @@ public final class HotspotProxyServer {
             return false;
         }
         try {
-            serverSocket = new ServerSocket();
-            serverSocket.setReuseAddress(true);
-            serverSocket.bind(new InetSocketAddress(hotspotAddress, PROXY_PORT));
-            isRunning = true;
-            refreshCap();
-            acceptThread = new Thread(this::acceptLoop, "3arabyHotspotProxy");
-            acceptThread.start();
+            // TLS first and fail closed. Cleartext credentials are opened only
+            // when the user explicitly enabled legacy compatibility in settings.
+            Exception tlsFailure = null;
             try {
                 tlsServerSocket = ProxyTlsIdentity.createServerSocket(ctx, hotspotAddress, PROXY_TLS_PORT);
+            } catch (Exception tlsError) {
+                tlsFailure = tlsError;
+                try { if (tlsServerSocket != null) tlsServerSocket.close(); } catch (Exception ignored) {}
+                tlsServerSocket = null;
+                DiagLog.log(ctx, "HOTSPOT_PROXY_TLS_ERR",
+                        "TLS listener unavailable; refusing silent cleartext downgrade: "
+                                + tlsError.getClass().getSimpleName());
+            }
+
+            if (store.hotspotLegacyCleartextEnabled) {
+                try {
+                    serverSocket = new ServerSocket();
+                    serverSocket.setReuseAddress(true);
+                    serverSocket.bind(new InetSocketAddress(hotspotAddress, PROXY_PORT));
+                    DiagLog.log(ctx, "HOTSPOT_PROXY_LEGACY",
+                            "Explicit legacy cleartext proxy enabled on port " + PROXY_PORT);
+                } catch (Exception legacyError) {
+                    try { if (serverSocket != null) serverSocket.close(); } catch (Exception ignored) {}
+                    serverSocket = null;
+                    DiagLog.log(ctx, "HOTSPOT_PROXY_LEGACY_ERR",
+                            legacyError.getClass().getSimpleName() + ": " + legacyError.getMessage());
+                    if (tlsServerSocket == null) throw legacyError;
+                }
+            }
+
+            if (tlsServerSocket == null && serverSocket == null) {
+                isRunning = false;
+                if (tlsFailure != null) throw tlsFailure;
+                return false;
+            }
+            isRunning = true;
+            refreshCap();
+            if (tlsServerSocket != null) {
                 tlsAcceptThread = new Thread(this::acceptTlsLoop, "3arabyHotspotProxyTLS");
                 tlsAcceptThread.start();
                 DiagLog.log(ctx, "HOTSPOT_PROXY_TLS", "Pinned TLS proxy available on "
                         + hotspotAddress.getHostAddress() + ":" + PROXY_TLS_PORT
                         + " SHA256=" + ProxyTlsIdentity.fingerprint(ctx));
-            } catch (Exception tlsError) {
-                try { if (tlsServerSocket != null) tlsServerSocket.close(); } catch (Exception ignored) {}
-                tlsServerSocket = null;
-                DiagLog.log(ctx, "HOTSPOT_PROXY_TLS_ERR",
-                        "TLS listener unavailable; legacy cleartext listener remains on port "
-                                + PROXY_PORT + ": " + tlsError.getClass().getSimpleName());
+            }
+            if (serverSocket != null) {
+                acceptThread = new Thread(this::acceptLoop, "3arabyHotspotProxy");
+                acceptThread.start();
             }
             DiagLog.log(ctx, "HOTSPOT_PROXY", "Started authenticated HTTP/SOCKS5 proxy on "
-                    + hotspotAddress.getHostAddress() + ":" + PROXY_PORT
+                    + hotspotAddress.getHostAddress()
+                    + " tlsPort=" + (tlsServerSocket != null ? PROXY_TLS_PORT : -1)
+                    + " legacyPort=" + (serverSocket != null ? PROXY_PORT : -1)
                     + " cap=" + store.hotspotCapKBps + " KB/s");
             return true;
         } catch (Exception t) {
@@ -164,6 +194,7 @@ public final class HotspotProxyServer {
         openSockets.clear();
         clientSocketsByIp.clear();
         clientBytesByIp.clear();
+        clientBucketsByIp.clear();
         clientCount.set(0);
         activeClients = 0;
         stopLocalHotspot();
@@ -180,6 +211,10 @@ public final class HotspotProxyServer {
             openSockets.clear();
         } else {
             sharedBucket.setLimitKBps(cap, true);
+            int perDeviceCap = normalizePerDeviceCapKBps(store.hotspotPerDeviceCapKBps);
+            for (TokenBucket bucket : clientBucketsByIp.values()) {
+                bucket.setLimitKBps(perDeviceCap, perDeviceCap > 0 && perDeviceCap < TokenBucket.MIN_THROTTLE_KBPS);
+            }
         }
     }
 
@@ -197,13 +232,47 @@ public final class HotspotProxyServer {
     private void registerClientSocket(String clientIp, Socket socket) {
         clientSocketsByIp.computeIfAbsent(clientIp, key -> ConcurrentHashMap.newKeySet()).add(socket);
         clientBytesByIp.computeIfAbsent(clientIp, key -> new AtomicLong(0L));
+        int perDeviceCap = normalizePerDeviceCapKBps(store.hotspotPerDeviceCapKBps);
+        if (perDeviceCap > 0) {
+            TokenBucket bucket = clientBucketsByIp.computeIfAbsent(
+                    clientIp, key -> new TokenBucket(perDeviceCap));
+            bucket.setLimitKBps(perDeviceCap, perDeviceCap < TokenBucket.MIN_THROTTLE_KBPS);
+        }
+        trimInactiveClientState();
+    }
+
+    private void trimInactiveClientState() {
+        if (clientBytesByIp.size() <= 256) return;
+        for (String ip : clientBytesByIp.keySet()) {
+            Set<Socket> sockets = clientSocketsByIp.get(ip);
+            if (sockets == null || sockets.isEmpty()) {
+                clientBytesByIp.remove(ip);
+                clientBucketsByIp.remove(ip);
+                if (clientBytesByIp.size() <= 256) return;
+            }
+        }
+    }
+
+    public static int normalizePerDeviceCapKBps(int capKBps) {
+        return capKBps <= 0 ? 0 : Math.max(16, Math.min(20000, capKBps));
+    }
+
+    public static boolean isPerDeviceQuotaExceeded(long clientBytes, int quotaMB) {
+        return quotaMB > 0 && clientBytes >= (long) quotaMB * 1024L * 1024L;
+    }
+
+    private boolean isClientQuotaExceeded(String clientIp) {
+        AtomicLong bytes = clientBytesByIp.get(clientIp);
+        return bytes != null && isPerDeviceQuotaExceeded(
+                bytes.get(), store.hotspotPerDeviceQuotaMB);
     }
 
     private void unregisterClientSocket(String clientIp, Socket socket) {
         clientSocketsByIp.computeIfPresent(clientIp, (key, sockets) -> {
             sockets.remove(socket);
             if (sockets.isEmpty()) {
-                clientBytesByIp.remove(key);
+                // Retain bytes/bucket while the proxy runs so a guest cannot
+                // reset a per-device quota merely by reconnecting.
                 return null;
             }
             return sockets;
@@ -312,7 +381,7 @@ public final class HotspotProxyServer {
         try {
             if (client instanceof SSLSocket) ((SSLSocket) client).startHandshake();
             int cap = effectiveHotspotCapKBps();
-            if (cap < 0) {
+            if (cap < 0 || isClientQuotaExceeded(clientIp)) {
                 sendHttpError(client.getOutputStream(), "403 Forbidden", "Hotspot quota exceeded");
                 return;
             }
@@ -590,10 +659,24 @@ public final class HotspotProxyServer {
                     sharedBucket.setLimitKBps(cap, true);
                 }
                 sharedBucket.acquireBlocking(n);
+                int perDeviceCap = normalizePerDeviceCapKBps(store.hotspotPerDeviceCapKBps);
+                if (perDeviceCap > 0) {
+                    TokenBucket deviceBucket = clientBucketsByIp.computeIfAbsent(
+                            clientIp, key -> new TokenBucket(perDeviceCap));
+                    deviceBucket.setLimitKBps(perDeviceCap,
+                            perDeviceCap < TokenBucket.MIN_THROTTLE_KBPS);
+                    deviceBucket.acquireBlocking(n);
+                }
                 store.addHotspotUsedBytes(n);
                 recordClientBytes(clientIp, n);
                 out.write(buf, 0, n);
                 out.flush();
+                if (isClientQuotaExceeded(clientIp)) {
+                    DiagLog.log(ctx, "HOTSPOT_DEVICE_QUOTA",
+                            "Per-device quota reached for " + clientIp);
+                    disconnectDevice(clientIp);
+                    break;
+                }
             }
         } catch (Exception t) {
             DiagLog.log(ctx, "HOTSPOT_RELAY_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());

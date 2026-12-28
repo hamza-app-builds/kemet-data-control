@@ -102,6 +102,12 @@
             android:name=".NetworkWakeReceiver"
             android:exported="false" />
 
+        <provider
+            android:name=".ReportFileProvider"
+            android:authorities="com.hamza.kemet.throttle.reportfile"
+            android:exported="false"
+            android:grantUriPermissions="true" />
+
         <receiver
             android:name=".DataWidgetProvider"
             android:label="محبس الداتا — ويدجت"

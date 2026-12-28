@@ -34,7 +34,6 @@ import java.util.concurrent.atomic.AtomicLong;
  *  - Clear Voice/Video Call Priority Mode
  *  - Auto-Freeze Background Burst Guard
  *  - Optional Floating Speed Pill Overlay
- *  - Hotspot Cap Guard & Kids Safe Mode
  *  - Per-Wi-Fi SSID Auto Rules
  *  - 14-Day Usage History + EGP Money-Saved Calculator
  */
@@ -186,8 +185,6 @@ public final class RuleStore {
     public volatile boolean autoFreezeBurstEnabled = false; // Auto-Freeze Background Burst Guard
     public volatile int burstLimitMB = 3;
     public volatile boolean floatingPillEnabled = false;    // Optional Floating Speed Pill Overlay
-    public volatile boolean hotspotGuardEnabled = false;    // Hotspot Cap Guard
-    public volatile int hotspotCapKBps = 150;
     public volatile boolean kidsSafeModeEnabled = false;    // Kids Safe Mode (Family DNS + 180p + AdBlock)
     public volatile boolean perSsidEnabled = false;         // Per-Wi-Fi SSID Auto Rules
     public volatile int egpPerGb = 15;                      // Egyptian Pound per GB for Savings Calculator
@@ -516,7 +513,6 @@ public final class RuleStore {
             clearCallModeEnabled = false;
             autoFreezeBurstEnabled = false;
             floatingPillEnabled = false;
-            hotspotGuardEnabled = false;
             kidsSafeModeEnabled = false;
             perSsidEnabled = false;
 
@@ -555,7 +551,6 @@ public final class RuleStore {
             clearCallModeEnabled = sp.getBoolean("clearCallModeEnabled", false);
             autoFreezeBurstEnabled = sp.getBoolean("autoFreezeBurstEnabled", false);
             floatingPillEnabled = sp.getBoolean("floatingPillEnabled", false);
-            hotspotGuardEnabled = sp.getBoolean("hotspotGuardEnabled", false);
             kidsSafeModeEnabled = sp.getBoolean("kidsSafeModeEnabled", false);
             perSsidEnabled = sp.getBoolean("perSsidEnabled", false);
 
@@ -566,7 +561,6 @@ public final class RuleStore {
         globalCustomSpeedKBps = Math.max(0, sp.getInt("globalCustomSpeedKBps", 0));
         thiefThresholdMB = Math.max(2, sp.getInt("thiefThresholdMB", 10));
         burstLimitMB = Math.max(1, sp.getInt("burstLimitMB", 3));
-        hotspotCapKBps = Math.max(32, sp.getInt("hotspotCapKBps", 150));
         egpPerGb = Math.max(1, sp.getInt("egpPerGb", 15));
         defaultThrottleKBps = Math.max(100, sp.getInt("defaultThrottleKBps", 100));
         activeProfile = sp.getString("activeProfile", "custom");
@@ -683,8 +677,6 @@ public final class RuleStore {
             .putBoolean("autoFreezeBurstEnabled", autoFreezeBurstEnabled)
             .putInt("burstLimitMB", Math.max(1, burstLimitMB))
             .putBoolean("floatingPillEnabled", floatingPillEnabled)
-            .putBoolean("hotspotGuardEnabled", hotspotGuardEnabled)
-            .putInt("hotspotCapKBps", Math.max(32, hotspotCapKBps))
             .putBoolean("kidsSafeModeEnabled", kidsSafeModeEnabled)
             .putBoolean("perSsidEnabled", perSsidEnabled)
             .putInt("egpPerGb", Math.max(1, egpPerGb))
@@ -786,8 +778,6 @@ public final class RuleStore {
             g.put("autoFreezeBurstEnabled", autoFreezeBurstEnabled);
             g.put("burstLimitMB", burstLimitMB);
             g.put("floatingPillEnabled", floatingPillEnabled);
-            g.put("hotspotGuardEnabled", hotspotGuardEnabled);
-            g.put("hotspotCapKBps", hotspotCapKBps);
             g.put("kidsSafeModeEnabled", kidsSafeModeEnabled);
             g.put("perSsidEnabled", perSsidEnabled);
             g.put("egpPerGb", egpPerGb);
@@ -851,8 +841,6 @@ public final class RuleStore {
                 autoFreezeBurstEnabled = g.optBoolean("autoFreezeBurstEnabled", autoFreezeBurstEnabled);
                 burstLimitMB = Math.max(1, g.optInt("burstLimitMB", burstLimitMB));
                 floatingPillEnabled = g.optBoolean("floatingPillEnabled", floatingPillEnabled);
-                hotspotGuardEnabled = g.optBoolean("hotspotGuardEnabled", hotspotGuardEnabled);
-                hotspotCapKBps = Math.max(32, g.optInt("hotspotCapKBps", hotspotCapKBps));
                 kidsSafeModeEnabled = g.optBoolean("kidsSafeModeEnabled", kidsSafeModeEnabled);
                 perSsidEnabled = g.optBoolean("perSsidEnabled", perSsidEnabled);
                 egpPerGb = Math.max(1, g.optInt("egpPerGb", egpPerGb));

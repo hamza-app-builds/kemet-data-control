@@ -312,6 +312,9 @@ echo "INDEPENDENT SETTINGS PROFILE QR GENERATION AND REGRESSION CHECKS PASSED"
 
 # The Android emulator job exercises the actual VpnService TUN descriptor with TCP, UDP and one injected loss.
 grep -Fq 'TunLiveProbeActivity' "$ROOT/AndroidManifest.xml"
+grep -Fq 'TCP_FIN_PORT = 18891' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'TCP_FIN_CLOSE=PASS' "$SRC/TunLiveProbeActivity.java"
+grep -Fq "This response is sent only after the server observes the client's FIN." "$ROOT/test/live_tun_host.py"
 grep -Fq 'android.permission.DUMP' "$ROOT/AndroidManifest.xml"
 grep -Fq 'ACTIVE_PROBE.compareAndSet(false, true)' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'DUPLICATE_PROBE_ACTIVITY_REJECTED' "$SRC/TunLiveProbeActivity.java"

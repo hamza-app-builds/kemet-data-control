@@ -80,3 +80,8 @@ Run #447 on the later foreground-notification commit failed earlier in the loss-
 ## Single-owner live-probe execution
 
 Run #448 showed two concurrent live probe activity instances arming the same loss injection 11 ms apart, creating two simultaneous TCP flows and aborting one socket. `TunLiveProbeActivity` now uses a process-wide atomic single-owner gate for live, recovery, and soak activities. CI also requires exactly one `LOSS_INJECTION_ARMED` event per initial probe; duplicate activity launches are rejected rather than racing counters or sockets.
+
+
+## TCP bulk-loss and FIN acceptance separation
+
+The bulk TCP loss/retransmission endpoint now begins its 256 KiB response after receiving the exact probe request, rather than waiting for client EOF. A separate live TCP FIN endpoint (`18891`) waits for the client's FIN before returning `FIN_OK`; the Android probe requires the acknowledgement and server EOF. This keeps the bulk loss test deterministic without removing or bypassing half-close coverage.

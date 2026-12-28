@@ -23,6 +23,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class TunLiveProbeActivity extends Activity {
     private static final String TAG = "TUN_LIVE_TEST";
     private static final int TCP_PORT = 18888;
+    private static final int TCP_FIN_PORT = 18891;
     private static final int UDP_PORT = 18889;
     private static final int TCP_SOAK_PORT = 18890;
     private static final long SOAK_DURATION_MS = 600_000L;
@@ -90,6 +91,7 @@ public final class TunLiveProbeActivity extends Activity {
             TunProxyEngine.armLiveTestLossInjection();
             tcpBytes = probeTcp();
             Log.i(TAG, "TCP_PROBE=PASS bytes=" + tcpBytes);
+            probeTcpFinClose();
             udpBytes = probeUdp();
             Log.i(TAG, "UDP_PROBE=PASS bytes=" + udpBytes);
             long fastDeadline = System.currentTimeMillis() + LIVE_TCP_RETRANSMIT_DEADLINE_MS;
@@ -581,6 +583,35 @@ public final class TunLiveProbeActivity extends Activity {
                 throw progress;
             }
             return total;
+        } finally {
+            try { socket.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** Verifies the remote TCP peer observes the client's FIN before replying. */
+    private void probeTcpFinClose() throws Exception {
+        android.net.Network vpnNetwork = requireActiveVpnNetwork();
+        Socket socket = vpnNetwork.getSocketFactory().createSocket();
+        try {
+            socket.connect(new InetSocketAddress("10.0.2.2", TCP_FIN_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
+            socket.setSoTimeout(25_000);
+            byte[] request = "live-tun-fin-probe".getBytes(StandardCharsets.US_ASCII);
+            OutputStream out = socket.getOutputStream();
+            out.write(request);
+            out.flush();
+            socket.shutdownOutput();
+            byte[] expected = "FIN_OK".getBytes(StandardCharsets.US_ASCII);
+            byte[] actual = new byte[expected.length];
+            InputStream in = socket.getInputStream();
+            int offset = 0;
+            while (offset < actual.length) {
+                int n = in.read(actual, offset, actual.length - offset);
+                if (n < 0) throw new java.io.EOFException("FIN peer closed before its acknowledgement");
+                offset += n;
+            }
+            if (!Arrays.equals(expected, actual)) throw new IllegalStateException("TCP FIN acknowledgement mismatch");
+            if (in.read() != -1) throw new IllegalStateException("TCP FIN peer sent unexpected trailing bytes");
+            Log.i(TAG, "TCP_FIN_CLOSE=PASS requestBytes=" + request.length + " responseBytes=" + actual.length);
         } finally {
             try { socket.close(); } catch (Exception ignored) {}
         }

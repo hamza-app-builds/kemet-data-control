@@ -57,6 +57,7 @@ for attempt in $(seq 1 60); do
 done
 
 RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_LIVE_TEST=' | tail -n 1 || true)"
+TCP_FIN_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TCP_FIN_CLOSE=' | tail -n 1 || true)"
 LOSS_ARM_COUNT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep -c 'LOSS_INJECTION_ARMED=true' || true)"
 if [ "$LOSS_ARM_COUNT" -ne 1 ]; then
   echo "Expected exactly one live TUN loss-injection arm event; observed $LOSS_ARM_COUNT."
@@ -80,6 +81,7 @@ IPV6_UDP_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV6_UDP_TUN_CAPTURE
 IPV6_UDP_FAIL_CLOSED_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV6_UDP_FAIL_CLOSED=' | tail -n 1 || true)"
 V6_ROUTES="$(adb shell ip -6 route show table all | tr -d '\r' || true)"
 printf '%s\n' "$RESULT"
+printf '%s\n' "$TCP_FIN_RESULT"
 printf '%s\n' "$APP_RATE_RESULT"
 printf '%s\n' "$IPV4_IPV6_ROUTE_RESULT"
 printf '%s\n' "$IPV6_RESULT"
@@ -87,6 +89,11 @@ printf '%s\n' "$IPV6_FAIL_CLOSED_RESULT"
 printf '%s\n' "$IPV6_UDP_RESULT"
 printf '%s\n' "$IPV6_UDP_FAIL_CLOSED_RESULT"
 printf 'IPv6 kernel routes (diagnostic): %s\n' "$V6_ROUTES"
+if ! echo "$TCP_FIN_RESULT" | grep -Fq 'TCP_FIN_CLOSE=PASS'; then
+  echo "The live TCP peer did not observe the client's FIN and complete the half-close handshake."
+  adb logcat -d -v threadtime -t 3000 || true
+  exit 1
+fi
 if ! echo "$IPV4_IPV6_ROUTE_RESULT" | grep -Fq 'IPV4_IPV6_ROUTE_ACTIVE=PASS'; then
   echo "Both IPv4 and IPv6 default routes were not confirmed on the active VPN TUN."
   adb logcat -d -v threadtime -t 3000 || true

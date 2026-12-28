@@ -16,7 +16,7 @@ public final class WidgetToggleReceiver extends BroadcastReceiver {
         if (DataThrottleVpnService.isRunning) {
             Intent stop = new Intent(context, DataThrottleVpnService.class)
                     .setAction(DataThrottleVpnService.ACTION_STOP);
-            try { context.startService(stop); } catch (Throwable ignored) {}
+            try { context.startService(stop); } catch (Exception ignored) {}
         } else {
             Intent prep = VpnService.prepare(context);
             if (prep == null) {
@@ -25,16 +25,16 @@ public final class WidgetToggleReceiver extends BroadcastReceiver {
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(start);
                     else context.startService(start);
-                } catch (Throwable t) {
+                } catch (Exception t) {
                     Intent trampoline = new Intent(context, WakeTrampolineActivity.class)
                             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    try { context.startActivity(trampoline); } catch (Throwable ignored) {}
+                    try { context.startActivity(trampoline); } catch (Exception ignored) {}
                 }
             } else {
                 Intent main = new Intent(context, MainActivity.class)
                         .putExtra("request_vpn_now", true)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                try { context.startActivity(main); } catch (Throwable ignored) {}
+                try { context.startActivity(main); } catch (Exception ignored) {}
             }
         }
         DataWidgetProvider.updateAllWidgets(context);

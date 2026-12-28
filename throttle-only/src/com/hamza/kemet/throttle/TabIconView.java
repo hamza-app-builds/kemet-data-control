@@ -16,6 +16,7 @@ public final class TabIconView extends View {
     public static final int ICON_FREEZE = 2;
     public static final int ICON_STATS = 3;
     public static final int ICON_SETTINGS = 4;
+    public static final int ICON_BACKGROUND = 5;
 
     private final int iconType;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -85,6 +86,19 @@ public final class TabIconView extends View {
                 c.drawCircle(cx, cy, rad, stroke);
                 float d = rad * 0.7f;
                 c.drawLine(cx - d, cy - d, cx + d, cy + d, stroke);
+                break;
+            }
+            case ICON_BACKGROUND: {
+                float left = cx - s * 0.34f;
+                float right = cx + s * 0.34f;
+                c.drawLine(left, cy - s * 0.20f, right, cy - s * 0.20f, stroke);
+                c.drawLine(left, cy + s * 0.22f, right, cy + s * 0.22f, stroke);
+                c.drawLine(cx, cy - s * 0.34f, cx, cy + s * 0.10f, stroke);
+                path.reset();
+                path.moveTo(cx - s * 0.16f, cy - s * 0.02f);
+                path.lineTo(cx, cy + s * 0.16f);
+                path.lineTo(cx + s * 0.16f, cy - s * 0.02f);
+                c.drawPath(path, stroke);
                 break;
             }
             case ICON_STATS: {

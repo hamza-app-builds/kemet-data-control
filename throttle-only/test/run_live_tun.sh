@@ -244,6 +244,13 @@ if ! echo "$AFTER_NETWORK_LOSS" | grep -Fq 'VPN_TUN_READY'; then
   adb shell svc data enable || true
   exit 1
 fi
+if ! echo "$AFTER_NETWORK_LOSS" | grep -Fq 'NETWORK_RETURN_REBUILD source='; then
+  echo "The VPN TUN became ready without the validated physical-network return rebuild callback."
+  adb logcat -d -v threadtime -t 3000 || true
+  adb shell dumpsys connectivity || true
+  adb shell svc data enable || true
+  exit 1
+fi
 
 adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity --ez recovery_only true --ez stop_after_recovery true
 for attempt in $(seq 1 30); do

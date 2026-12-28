@@ -75,6 +75,8 @@ public final class TunProxyEngine {
     private final SecureRandom rnd = new SecureRandom();
     // Test-only one-shot loss injection, armed exclusively by the protected emulator probe activity.
     private static final AtomicBoolean LIVE_TEST_DROP_NEXT_TCP_PAYLOAD = new AtomicBoolean(false);
+    private static final AtomicInteger LIVE_TEST_PAYLOADS_BEFORE_DROP = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_PAYLOADS_PASSED = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_DROPPED_TCP_PACKETS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_FAST_RETRANSMITS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_DUP_ACK_CANDIDATES = new AtomicInteger(0);
@@ -82,6 +84,8 @@ public final class TunProxyEngine {
     private static final AtomicInteger LIVE_TEST_WINDOW_CHANGED_DUP_ACKS = new AtomicInteger(0);
 
     public static void armLiveTestLossInjection() {
+        LIVE_TEST_PAYLOADS_BEFORE_DROP.set(8);
+        LIVE_TEST_PAYLOADS_PASSED.set(0);
         LIVE_TEST_DROPPED_TCP_PACKETS.set(0);
         LIVE_TEST_FAST_RETRANSMITS.set(0);
         LIVE_TEST_DUP_ACK_CANDIDATES.set(0);
@@ -90,6 +94,7 @@ public final class TunProxyEngine {
         LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.set(true);
     }
 
+    public static int getLiveTestPayloadsPassedBeforeDrop() { return LIVE_TEST_PAYLOADS_PASSED.get(); }
     public static int getLiveTestDroppedPacketCount() { return LIVE_TEST_DROPPED_TCP_PACKETS.get(); }
     public static int getLiveTestFastRetransmitCount() { return LIVE_TEST_FAST_RETRANSMITS.get(); }
     public static int getLiveTestDuplicateAckCandidateCount() { return LIVE_TEST_DUP_ACK_CANDIDATES.get(); }
@@ -301,13 +306,29 @@ public final class TunProxyEngine {
 
     private void writeTun(byte[] packet) {
         if (!running || packet == null) return;
-        if (isTcpPayloadPacket(packet) && LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.compareAndSet(true, false)) {
-            LIVE_TEST_DROPPED_TCP_PACKETS.incrementAndGet();
-            DiagLog.log(vpn, "LIVE_TUN_TEST_DROP", "Injected one TCP payload loss on the live TUN write path.");
-            return;
-        }
+        boolean droppedForLiveTest = false;
         synchronized (tunWriteLock) {
-            try { tunOut.write(packet); } catch (IOException e) { DiagLog.log(vpn, "TUN_WRITE_ERR", e.getClass().getSimpleName() + ": " + e.getMessage()); }
+            if (isTcpPayloadPacket(packet) && LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get()) {
+                int remaining = LIVE_TEST_PAYLOADS_BEFORE_DROP.get();
+                if (remaining > 0) {
+                    if (LIVE_TEST_PAYLOADS_BEFORE_DROP.compareAndSet(remaining, remaining - 1)) {
+                        LIVE_TEST_PAYLOADS_PASSED.incrementAndGet();
+                    }
+                } else if (LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.compareAndSet(true, false)) {
+                    LIVE_TEST_DROPPED_TCP_PACKETS.incrementAndGet();
+                    droppedForLiveTest = true;
+                }
+            }
+            if (!droppedForLiveTest) {
+                try { tunOut.write(packet); }
+                catch (IOException e) {
+                    DiagLog.log(vpn, "TUN_WRITE_ERR", e.getClass().getSimpleName() + ": " + e.getMessage());
+                }
+            }
+        }
+        if (droppedForLiveTest) {
+            DiagLog.log(vpn, "LIVE_TUN_TEST_DROP",
+                    "Injected one TCP payload loss after eight live TCP payload packets.");
         }
     }
 

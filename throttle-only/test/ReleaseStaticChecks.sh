@@ -413,3 +413,8 @@ grep -Fq 'isFastRetransmitDuplicateAck' "$SRC/TcpReliability.java"
 grep -Fq 'LIVE_TEST_SACK_DUP_ACKS.incrementAndGet()' "$SRC/TunProxyEngine.java"
 grep -Fq 'SACK duplicate ACK qualifies despite advertised window update' "$ROOT/test/ThrottleSelfTest.java"
 echo "SACK DUPLICATE ACK WINDOW-UPDATE REGRESSION CHECKS PASSED"
+
+grep -Fq 'LIVE_TEST_PAYLOADS_BEFORE_DROP.set(8)' "$SRC/TunProxyEngine.java"
+grep -Fq 'Injected one TCP payload loss after eight live TCP payload packets.' "$SRC/TunProxyEngine.java"
+grep -Fq 'getLiveTestPayloadsPassedBeforeDrop' "$SRC/TunProxyEngine.java"
+echo "LIVE TCP LOSS INJECTION WARMUP CHECKS PASSED"

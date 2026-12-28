@@ -82,6 +82,7 @@ public final class TunLiveProbeActivity extends Activity {
             Log.e(TAG, "Live TUN/TLS probe failed", error);
             result = "TUN_LIVE_TEST=FAIL " + error.getClass().getSimpleName() + ": " + error.getMessage()
                     + " TCP_BYTES=" + tcpBytes + " UDP_BYTES=" + udpBytes
+                    + " DROPPED_AFTER_PAYLOADS=" + TunProxyEngine.getLiveTestPayloadsPassedBeforeDrop()
                     + " DROPPED_TCP=" + TunProxyEngine.getLiveTestDroppedPacketCount()
                     + " FAST_RETRANSMITS=" + TunProxyEngine.getLiveTestFastRetransmitCount()
                     + " DUP_ACK_CANDIDATES=" + TunProxyEngine.getLiveTestDuplicateAckCandidateCount()

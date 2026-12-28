@@ -265,7 +265,7 @@ public final class TunProxyEngine {
     private void writeTun(byte[] packet) {
         if (!running || packet == null) return;
         synchronized (tunWriteLock) {
-            try { tunOut.write(packet); } catch (IOException ignored) {}
+            try { tunOut.write(packet); } catch (IOException e) { DiagLog.log(vpn, "TUN_WRITE_ERR", e.getClass().getSimpleName() + ": " + e.getMessage()); }
         }
     }
 
@@ -592,7 +592,9 @@ public final class TunProxyEngine {
             } catch (IOException ioe) {
                 if (!running) break;
                 try { Thread.sleep(15); } catch (InterruptedException ignored) { break; }
-            } catch (Throwable ignored) {}
+            } catch (Throwable t) {
+                DiagLog.log(vpn, "TUN_READER_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
+            }
         }
     }
 
@@ -988,7 +990,7 @@ public final class TunProxyEngine {
             try {
                 Runnable task;
                 while ((task = selectorTasks.poll()) != null) {
-                    try { task.run(); } catch (Throwable ignored) {}
+                    try { task.run(); } catch (Throwable t) { DiagLog.log(vpn, "SELECTOR_TASK_ERR", t.getClass().getSimpleName() + ": " + t.getMessage()); }
                 }
 
                 long now = System.currentTimeMillis();
@@ -1029,8 +1031,10 @@ public final class TunProxyEngine {
                     lastCleanupMs = now;
                     cleanupIdleSessions(now);
                 }
-            } catch (Throwable ignored) {
+            } catch (Throwable t) {
                 if (!running) break;
+                DiagLog.log(vpn, "SELECTOR_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
+                try { Thread.sleep(25L); } catch (InterruptedException ie) { break; }
             }
         }
     }
@@ -1260,7 +1264,9 @@ public final class TunProxyEngine {
                 return;
             }
             drainUdpUpload(us);
-        } catch (Throwable ignored) {}
+        } catch (Throwable t) {
+            DiagLog.log(vpn, "UDP_OPEN_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
+        }
     }
 
     private void handleUdpSelection(SelectionKey key, UdpSession us, ByteBuffer readBuf) {

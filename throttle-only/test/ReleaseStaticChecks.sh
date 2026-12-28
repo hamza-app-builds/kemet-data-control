@@ -396,3 +396,13 @@ grep -Fq 'Proxy TLS certificate fingerprint mismatch' "$SRC/ProxyTlsIdentity.jav
 grep -Fq 'TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'testProxyTlsPinning();' "$SRC/TunLiveProbeActivity.java"
 echo "PINNED HOTSPOT TLS ACCEPT/REJECT CHECKS PASSED"
+
+# IPv6 packet utility must parse bounded extension headers and validate TCP/UDP pseudo-header checksums.
+test -s "$SRC/Ipv6PacketUtil.java"
+grep -Fq 'NEXT_HOP_BY_HOP' "$SRC/Ipv6PacketUtil.java"
+grep -Fq 'IPv6 extension-header chain exceeds limit' "$SRC/Ipv6PacketUtil.java"
+grep -Fq 'IPv6 UDP pseudo-header checksum validates' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'IPv6 TCP pseudo-header checksum validates' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'IPv6 parser walks a bounded Hop-by-Hop extension header' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'IPv6 parser rejects fragmented datagrams until reassembly is implemented' "$ROOT/test/ThrottleSelfTest.java"
+echo "IPV6 HEADER AND TRANSPORT CHECKSUM FOUNDATION TESTS PASSED"

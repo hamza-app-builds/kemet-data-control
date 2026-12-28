@@ -63,7 +63,7 @@ public final class TunLiveProbeActivity extends Activity {
             if (fastRetransmits < 1) throw new IllegalStateException("No live TCP fast retransmit after injected loss");
             result = "TUN_LIVE_TEST=PASS TCP_BYTES=" + tcpBytes + " UDP_BYTES=" + udpBytes
                     + " DROPPED_TCP=" + dropped + " FAST_RETRANSMITS=" + fastRetransmits;
-        } catch (Throwable error) {
+        } catch (Exception error) {
             result = "TUN_LIVE_TEST=FAIL " + error.getClass().getSimpleName() + ": " + error.getMessage()
                     + " DROPPED_TCP=" + TunProxyEngine.getLiveTestDroppedPacketCount()
                     + " FAST_RETRANSMITS=" + TunProxyEngine.getLiveTestFastRetransmitCount();

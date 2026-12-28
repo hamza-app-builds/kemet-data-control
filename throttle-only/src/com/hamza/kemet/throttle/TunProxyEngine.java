@@ -89,6 +89,7 @@ public final class TunProxyEngine {
     private static final AtomicInteger LIVE_TEST_SACK_DUP_ACKS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_WINDOW_CHANGED_DUP_ACKS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_DEBUG_EVENTS = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_CLASSIFIER_EVENTS = new AtomicInteger(0);
 
     public static void armLiveTestLossInjection() {
         LIVE_TEST_PAYLOADS_BEFORE_DROP.set(8);
@@ -101,6 +102,7 @@ public final class TunProxyEngine {
         LIVE_TEST_SACK_DUP_ACKS.set(0);
         LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.set(0);
         LIVE_TEST_DEBUG_EVENTS.set(0);
+        LIVE_TEST_CLASSIFIER_EVENTS.set(0);
         LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.set(true);
     }
 
@@ -129,7 +131,9 @@ public final class TunProxyEngine {
         // Inject loss only into the dedicated host-side bulk-response flow. Counting
         // arbitrary device TCP traffic can drop a background packet instead of the
         // 256 KiB probe stream, making the retransmission assertion nondeterministic.
-        return PacketUtil.readU16(packet, ipHeaderLength) == 18888;
+        int sourcePort = PacketUtil.readU16(packet, ipHeaderLength);
+        int destinationPort = PacketUtil.readU16(packet, ipHeaderLength + 2);
+        return sourcePort == 18888 || destinationPort == 18888;
     }
 
     private final Object tunWriteLock = new Object();
@@ -330,6 +334,18 @@ public final class TunProxyEngine {
         if (!running || packet == null) return;
         boolean droppedForLiveTest = false;
         synchronized (tunWriteLock) {
+            if (LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get()
+                    && LIVE_TEST_CLASSIFIER_EVENTS.getAndIncrement() < 40
+                    && packet.length >= 40 && (packet[0] >>> 4 & 0x0F) == 4
+                    && (packet[9] & 0xFF) == 6) {
+                int ihl = (packet[0] & 0x0F) * 4;
+                if (ihl >= 20 && packet.length >= ihl + 4) {
+                    android.util.Log.i("TUN_LIVE_TEST", "LIVE_TCP_CLASSIFY srcPort="
+                            + PacketUtil.readU16(packet, ihl) + " dstPort="
+                            + PacketUtil.readU16(packet, ihl + 2) + " bytes=" + packet.length
+                            + " match=" + isTcpPayloadPacket(packet));
+                }
+            }
             if (isTcpPayloadPacket(packet) && LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get()) {
                 int remaining = LIVE_TEST_PAYLOADS_BEFORE_DROP.get();
                 if (remaining > 0) {

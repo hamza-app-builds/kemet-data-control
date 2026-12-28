@@ -60,6 +60,8 @@ public final class TunProxyEngine {
     private static final long UDP_IDLE_MS = 35_000L;
     private static final int MAX_UDP_QUEUE_PACKETS = 64;
     private static final int MAX_UDP_QUEUE_BYTES = 256 * 1024;
+    private static final int UDP_QUEUE_LOW_WATER_PACKETS = 32;
+    private static final int UDP_QUEUE_LOW_WATER_BYTES = 128 * 1024;
     // Bound per-flow TCP upload memory; a full queue leaves the TCP ACK point unchanged.
     private static final int MAX_TCP_UPLOAD_QUEUE_PACKETS = 128;
     private static final int MAX_TCP_UPLOAD_QUEUE_BYTES = 256 * 1024;
@@ -82,6 +84,7 @@ public final class TunProxyEngine {
 
     private final ConcurrentHashMap<String, TcpSession> tcpSessions = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, UdpSession> udpSessions = new ConcurrentHashMap<>();
+    private long udpDownloadQueueOverflows = 0L;
     private final ConcurrentHashMap<String, TokenBucket> bucketsByPkg = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, CachedDns> dnsCache = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<Integer, String> ipToDomainCache = new ConcurrentHashMap<>();
@@ -1176,7 +1179,14 @@ public final class TunProxyEngine {
             byte[] payload = new byte[n];
             System.arraycopy(readBuf.array(), 0, payload, 0, n);
             if (!us.pendingDownload.offer(payload)) {
-                // Keep memory bounded; do not grow queues indefinitely under a slow cap.
+                // Disable reads on either packet-count or byte-budget overflow.
+                if (us.selKey != null && us.selKey.isValid()) {
+                    us.selKey.interestOps(us.selKey.interestOps() & ~SelectionKey.OP_READ);
+                }
+                udpDownloadQueueOverflows++;
+                if ((udpDownloadQueueOverflows % 100L) == 1L) {
+                    DiagLog.log(vpn, "UDP_QUEUE", "download queue overflow count=" + udpDownloadQueueOverflows);
+                }
                 return;
             }
             if (us.pendingDownload.size() >= MAX_UDP_QUEUE_PACKETS
@@ -1248,8 +1258,8 @@ public final class TunProxyEngine {
             if (state < 0) { closeUdpSession(us); return; }
             if (state == 0) break;
             us.pendingDownload.pollFirst();
-            if (us.pendingDownload.size() < MAX_UDP_QUEUE_PACKETS
-                    && us.pendingDownload.bytes() < MAX_UDP_QUEUE_BYTES
+            if (us.pendingDownload.size() <= UDP_QUEUE_LOW_WATER_PACKETS
+                    && us.pendingDownload.bytes() <= UDP_QUEUE_LOW_WATER_BYTES
                     && us.selKey != null && us.selKey.isValid()) {
                 us.selKey.interestOps(us.selKey.interestOps() | SelectionKey.OP_READ);
             }

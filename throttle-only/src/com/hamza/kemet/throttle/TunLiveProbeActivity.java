@@ -84,7 +84,7 @@ public final class TunLiveProbeActivity extends Activity {
 
     private void testProxyTlsPinning() throws Exception {
         javax.net.ssl.SSLServerSocket server = ProxyTlsIdentity.createServerSocket(
-                this, InetAddress.getLoopbackAddress(), 0);
+                this, InetAddress.getByAddress(new byte[] { 127, 0, 0, 1 }), 0);
         String pin = ProxyTlsIdentity.fingerprint(this);
         java.util.concurrent.atomic.AtomicReference<Throwable> serverFailure =
                 new java.util.concurrent.atomic.AtomicReference<>();

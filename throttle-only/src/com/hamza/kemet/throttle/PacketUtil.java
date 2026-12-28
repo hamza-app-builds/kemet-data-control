@@ -113,6 +113,35 @@ public final class PacketUtil {
         return checksum(pkt, ipHdrLen, l4Len, pseudo);
     }
 
+    /** Validate an IPv4 header, including its complete checksum and IHL bounds. */
+    public static boolean isValidIpv4HeaderChecksum(byte[] pkt, int ihlBytes) {
+        return pkt != null && ihlBytes >= 20 && ihlBytes <= 60
+                && ihlBytes <= pkt.length
+                && ((pkt[0] & 0x0F) * 4) == ihlBytes
+                && checksum(pkt, 0, ihlBytes, 0) == 0;
+    }
+
+    /**
+     * Validate a TCP/UDP checksum over the exact IPv4 payload.
+     * A zero UDP checksum is valid for IPv4 (RFC 768); TCP checksums are mandatory.
+     */
+    public static boolean isValidTransportChecksum(byte[] pkt, int ipHdrLen, int l4Len,
+                                                   int srcIp, int dstIp, int proto) {
+        if (pkt == null || ipHdrLen < 20 || l4Len < 8
+                || ipHdrLen > pkt.length || l4Len > pkt.length - ipHdrLen) return false;
+        if (proto == PROTO_TCP) {
+            if (l4Len < 20) return false;
+            int tcpHeaderLen = ((pkt[ipHdrLen + 12] & 0xF0) >>> 4) * 4;
+            if (tcpHeaderLen < 20 || tcpHeaderLen > l4Len) return false;
+        } else if (proto == PROTO_UDP) {
+            if (l4Len < 8 || readU16(pkt, ipHdrLen + 4) != l4Len) return false;
+            if (readU16(pkt, ipHdrLen + 6) == 0) return true;
+        } else {
+            return false;
+        }
+        return transportChecksum(pkt, ipHdrLen, l4Len, srcIp, dstIp, proto) == 0;
+    }
+
     /**
      * Build a complete IPv4 + TCP packet ready to write directly to Android TUN fd.
      * Adds MSS=1360 TCP option automatically on SYN packets so segments fit cleanly inside MTU 1500.

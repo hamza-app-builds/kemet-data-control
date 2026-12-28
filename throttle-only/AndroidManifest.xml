@@ -31,7 +31,7 @@
 
     <application
         android:name=".ThrottleApp"
-        android:label="محبس الداتا"
+        android:label="3araby Data Saver"
         android:icon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:allowBackup="false"
@@ -40,7 +40,7 @@
 
         <activity
             android:name=".MainActivity"
-            android:label="محبس الداتا"
+            android:label="3araby Data Saver"
             android:icon="@mipmap/ic_launcher"
             android:exported="true"
             android:launchMode="singleTask"
@@ -89,7 +89,7 @@
 
         <service
             android:name=".DataTileService"
-            android:label="محبس الداتا"
+            android:label="3araby Data Saver"
             android:icon="@mipmap/ic_launcher"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
@@ -110,7 +110,7 @@
 
         <receiver
             android:name=".DataWidgetProvider"
-            android:label="محبس الداتا — ويدجت"
+            android:label="3araby Data Saver — Widget"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

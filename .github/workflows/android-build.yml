@@ -152,7 +152,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mahbas-eldata-v2.3-${{ steps.signing.outputs.release_signing == 'true' && 'upgrade' || 'ci-test' }}-apk
-          path: throttle-only/downloads/mahbas-eldata-v2.3.apk
+          name: 3araby-data-saver-v2.3-${{ steps.signing.outputs.release_signing == 'true' && 'upgrade' || 'ci-test' }}-apk
+          path: throttle-only/downloads/3araby-data-saver-v2.3.apk
           if-no-files-found: error
           retention-days: 14

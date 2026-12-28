@@ -164,7 +164,7 @@ public final class PermissionsWizardDialog {
     }
 
     public void dismiss() {
-        try { if (dialog != null && dialog.isShowing()) dialog.dismiss(); } catch (Throwable ignored) {}
+        try { if (dialog != null && dialog.isShowing()) dialog.dismiss(); } catch (Exception ignored) {}
     }
 
     public void refreshStepUi() {
@@ -229,7 +229,7 @@ public final class PermissionsWizardDialog {
             case 2: return hasUsageStatsPerm(act);
             case 3: return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(act);
             case 4:
-                try { return VpnService.prepare(act) == null; } catch (Throwable t) { return false; }
+                try { return VpnService.prepare(act) == null; } catch (Exception t) { return false; }
             default: return true;
         }
     }
@@ -248,7 +248,7 @@ public final class PermissionsWizardDialog {
                     Intent u = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
                     u.setData(Uri.parse("package:" + act.getPackageName()));
                     try { act.startActivity(u); }
-                    catch (Throwable t) { act.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
+                    catch (Exception t) { act.startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); }
                     break;
                 case 3:
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -263,7 +263,7 @@ public final class PermissionsWizardDialog {
                     openOemAutoStartSettings(act);
                     break;
             }
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(act, "WIZARD_ERR", "Step " + step + ": " + t.getMessage());
             Toast.makeText(act, "تعذّر فتح الإعداد مباشرة، افتح إعدادات التطبيق يدويًا", Toast.LENGTH_SHORT).show();
         }
@@ -279,7 +279,7 @@ public final class PermissionsWizardDialog {
             AppOpsManager appOps = (AppOpsManager) ctx.getSystemService(Context.APP_OPS_SERVICE);
             int mode = appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), ctx.getPackageName());
             return mode == AppOpsManager.MODE_ALLOWED;
-        } catch (Throwable ignored) {
+        } catch (Exception ignored) {
             return false;
         }
     }
@@ -296,7 +296,7 @@ public final class PermissionsWizardDialog {
                 act.startActivity(new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
                 return;
             }
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(act, "BATT_REQ_FALLBACK", t.getMessage());
         }
         openAppDetailsSettings(act);
@@ -329,7 +329,7 @@ public final class PermissionsWizardDialog {
                 Intent i = new Intent().setComponent(cn);
                 act.startActivity(i);
                 return;
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
         }
         openAppDetailsSettings(act);
     }
@@ -338,6 +338,6 @@ public final class PermissionsWizardDialog {
         try {
             act.startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                     Uri.parse("package:" + act.getPackageName())));
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 }

@@ -778,7 +778,15 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             boolean routeWholeDevice = liveTunTestMode || shouldRouteWholeDevice();
             currentWholeDevice = routeWholeDevice;
 
-            if (!routeWholeDevice) {
+            if (liveTunTestMode) {
+                // Android excludes the VPN app from its own VPN by default. Include only
+                // this app in the isolated probe so its sockets truly traverse TUN; all
+                // engine upstream sockets are explicitly protected before connecting.
+                try { b.addAllowedApplication(getPackageName()); }
+                catch (PackageManager.NameNotFoundException missingSelf) {
+                    throw new IllegalStateException("Cannot include live TUN probe app", missingSelf);
+                }
+            } else if (!routeWholeDevice) {
                 int added = 0;
                 for (String pkg : managed) {
                     if (pkg.equals(getPackageName())) continue;
@@ -789,7 +797,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                     try { b.addDisallowedApplication(getPackageName()); } catch (Exception ignored) {}
                     currentWholeDevice = true;
                 }
-            } else if (!liveTunTestMode) {
+            } else {
                 try { b.addDisallowedApplication(getPackageName()); } catch (Exception ignored) {}
             }
 

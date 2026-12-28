@@ -63,17 +63,17 @@ public final class WakeArmer {
                             .build();
                     try {
                         PendingIntent pi = buildNetCallbackPendingIntent(app, true);
-                        try { cm.unregisterNetworkCallback(pi); } catch (Throwable ignored) {}
+                        try { cm.unregisterNetworkCallback(pi); } catch (Exception ignored) {}
                         cm.registerNetworkCallback(req, pi);
                         DiagLog.log(app, "WAKE_ARM", "Layer1 ConnectivityManager PendingIntent (mutable) registered");
-                    } catch (Throwable first) {
+                    } catch (Exception first) {
                         PendingIntent pi = buildNetCallbackPendingIntent(app, false);
-                        try { cm.unregisterNetworkCallback(pi); } catch (Throwable ignored) {}
+                        try { cm.unregisterNetworkCallback(pi); } catch (Exception ignored) {}
                         cm.registerNetworkCallback(req, pi);
                         DiagLog.log(app, "WAKE_ARM", "Layer1 ConnectivityManager PendingIntent (immutable fallback) registered");
                     }
                 }
-            } catch (Throwable t) {
+            } catch (Exception t) {
                 DiagLog.log(app, "WAKE_ARM_ERR", "Layer1 PI failed: " + t.getClass().getSimpleName() + ": " + t.getMessage());
             }
         }
@@ -99,7 +99,7 @@ public final class WakeArmer {
             int res = js.schedule(b.build());
             DiagLog.log(app, "WAKE_ARM", "Layer2 JobScheduler id=" + jobId
                     + " delay=" + minLatencyMs + "ms res=" + (res == JobScheduler.RESULT_SUCCESS ? "OK" : "FAIL"));
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(app, "WAKE_ARM_ERR", "Layer2 Job failed: " + t.getClass().getSimpleName() + ": " + t.getMessage());
         }
     }
@@ -111,10 +111,10 @@ public final class WakeArmer {
             try {
                 ConnectivityManager cm = (ConnectivityManager) app.getSystemService(Context.CONNECTIVITY_SERVICE);
                 if (cm != null) {
-                    try { cm.unregisterNetworkCallback(buildNetCallbackPendingIntent(app, true)); } catch (Throwable ignored) {}
-                    try { cm.unregisterNetworkCallback(buildNetCallbackPendingIntent(app, false)); } catch (Throwable ignored) {}
+                    try { cm.unregisterNetworkCallback(buildNetCallbackPendingIntent(app, true)); } catch (Exception ignored) {}
+                    try { cm.unregisterNetworkCallback(buildNetCallbackPendingIntent(app, false)); } catch (Exception ignored) {}
                 }
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
         }
         try {
             JobScheduler js = (JobScheduler) app.getSystemService(Context.JOB_SCHEDULER_SERVICE);
@@ -122,7 +122,7 @@ public final class WakeArmer {
                 js.cancel(JOB_ID_NET_WAKE);
                 js.cancel(JOB_ID_RETRY_WAKE);
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         cancelFallbackWakeNotification(app);
     }
 
@@ -132,7 +132,7 @@ public final class WakeArmer {
             NotificationManager nm = (NotificationManager) ctx.getApplicationContext()
                     .getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm != null) nm.cancel(NOTIF_WAKE_FALLBACK);
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     /**
@@ -171,7 +171,7 @@ public final class WakeArmer {
         boolean hasConsent;
         try {
             hasConsent = (VpnService.prepare(app) == null);
-        } catch (Throwable t) {
+        } catch (Exception t) {
             hasConsent = false;
         }
         if (!hasConsent) {
@@ -194,7 +194,7 @@ public final class WakeArmer {
             }
             DiagLog.log(app, "WAKE_OK", source + ": startForegroundService dispatched cleanly");
             return true;
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(app, "WAKE_BLOCKED", source + ": " + t.getClass().getSimpleName()
                     + ": " + t.getMessage() + " | battExempt=" + battExempt);
             showFallbackWakeNotification(app,
@@ -235,6 +235,6 @@ public final class WakeArmer {
                       .addAction(0, "▶ تشغيل الآن", pi)
                       .setAutoCancel(true)
                       .build());
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 }

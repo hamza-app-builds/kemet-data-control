@@ -38,7 +38,7 @@ public final class DiagLog {
                     fos.write(line.getBytes(StandardCharsets.UTF_8));
                     fos.flush();
                 }
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
         }
     }
 
@@ -60,7 +60,7 @@ public final class DiagLog {
                     }
                 }
                 return sb.toString();
-            } catch (Throwable t) {
+            } catch (Exception t) {
                 return "خطأ قراءة السجل: " + t.getMessage();
             }
         }
@@ -73,7 +73,7 @@ public final class DiagLog {
                 File f = new File(ctx.getApplicationContext().getFilesDir(), FILE_NAME);
                 if (f.exists()) f.delete();
                 log(ctx, "DIAG", "Log cleared by user");
-            } catch (Throwable ignored) {}
+            } catch (Exception ignored) {}
         }
     }
 
@@ -100,6 +100,6 @@ public final class DiagLog {
                 fos.write(all, cut, all.length - cut);
                 fos.flush();
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 }

@@ -119,6 +119,14 @@ public final class ThrottleSelfTest {
         check(keyA != null && keyA.equals(PacketUtil.dnsQuestionCacheKey(dnsQuery(1), 0, dnsA.length)),
                 "Identical DNS questions must produce identical cache keys");
         check(!keyA.equals(keyAAAA), "DNS cache key must distinguish A and AAAA QTYPE");
+        check(PacketUtil.isDnsMessageContentType("application/dns-message"),
+                "DoH must accept the DNS message media type");
+        check(PacketUtil.isDnsMessageContentType(" Application/DNS-Message ; charset=binary "),
+                "DoH media type matching must be case-insensitive and allow parameters");
+        check(!PacketUtil.isDnsMessageContentType("application/json"),
+                "DoH must reject JSON response media types");
+        check(!PacketUtil.isDnsMessageContentType(null),
+                "DoH must reject a missing response media type");
         byte[] answer60 = dnsAResponse(dnsA, 60);
         check(PacketUtil.dnsResponseMatchesQuery(dnsA, 0, dnsA.length, answer60, 0, answer60.length),
                 "Matching DoH response must be accepted");

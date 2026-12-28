@@ -222,7 +222,7 @@ public final class FloatingSpeedView extends View {
 
         textPaint.setColor(Color.WHITE);
         textPaint.setTextSize(dp(12.5f));
-        String label = limitKBps > 0 ? (num + unit.charAt(0) + "/" + limitKBps + "K") : full;
+        String label = limitKBps > 0 ? (num + "/" + limitKBps + " KB/s") : full;
         float y = h / 2f - (textPaint.descent() + textPaint.ascent()) / 2f;
         canvas.drawText(label, w / 2f, y, textPaint);
     }

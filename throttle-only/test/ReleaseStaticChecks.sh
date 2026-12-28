@@ -320,7 +320,6 @@ grep -Fq 'TUN_LIVE_TEST=PASS' "$ROOT/src/com/hamza/kemet/throttle/TunLiveProbeAc
 grep -Fq 'reactivecircus/android-emulator-runner@v2' "$ROOT/../.github/workflows/android-build.yml"
 python3 -c "import ast, pathlib; ast.parse(pathlib.Path('$ROOT/test/live_tun_host.py').read_text(encoding='utf-8'))"
 bash -n "$ROOT/test/run_live_tun.sh"
-grep -Fq 'adb install -r throttle-only/downloads/3araby-data-saver-v2.3.apk' "$ROOT/test/run_live_tun.sh"
 echo "LIVE TUN TCP UDP AND LOSS INJECTION HARNESS CHECKS PASSED"
 
 # TCP retransmissions must consume aggregate/per-app quota and background accounting.
@@ -440,3 +439,9 @@ test ! -e "$SRC/HotspotProxyServer.java"
 test ! -e "$SRC/HotspotQrCode.java"
 test ! -e "$SRC/ProxyTlsIdentity.java"
 echo "HOTSPOT FEATURES EXCLUDED FROM PRODUCT AND CI PASSED"
+
+# CI must install the exact APK emitted by the canonical build and use TCG if KVM is absent.
+grep -Fq 'adb install -r throttle-only/downloads/3araby-data-saver-v2.3.apk' "$ROOT/test/run_live_tun.sh"
+grep -Fq 'disable-linux-hw-accel: ${{ steps.kvm.outputs.disable_hwa }}' "$ROOT/../.github/workflows/android-build.yml"
+grep -Fq 'echo "disable_hwa=true"' "$ROOT/../.github/workflows/android-build.yml"
+echo "APK PATH AND NO-KVM TCG FALLBACK GUARDS PASSED"

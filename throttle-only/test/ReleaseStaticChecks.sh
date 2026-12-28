@@ -123,6 +123,11 @@ grep -Fq 'IPv6 is not subject' "$SRC/DataThrottleVpnService.java"
 for source_file in TunProxyEngine.java HotspotProxyServer.java ShizukuHelper.java DataThrottleVpnService.java MainActivity.java; do
   ! grep -Eq 'catch[[:space:]]*\([[:space:]]*Throwable' "$SRC/$source_file"
 done
+# Repository-wide active-source guard: fatal JVM Errors must not be swallowed anywhere.
+if grep -R -n -E 'catch[[:space:]]*\([[:space:]]*Throwable' "$SRC"; then
+  echo "FATAL: catch(Throwable) remains in active source; handle expected exceptions explicitly." >&2
+  exit 1
+fi
 # Permission minimization: no unused coarse-location or process-kill capability.
 ! grep -Fq 'android.permission.ACCESS_COARSE_LOCATION' "$ROOT/AndroidManifest.xml"
 ! grep -Fq 'android.permission.KILL_BACKGROUND_PROCESSES' "$ROOT/AndroidManifest.xml"

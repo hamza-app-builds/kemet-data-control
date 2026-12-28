@@ -302,11 +302,8 @@ public final class TunLiveProbeActivity extends Activity {
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
                 getSystemService(CONNECTIVITY_SERVICE);
         if (cm == null) throw new IllegalStateException("ConnectivityManager unavailable");
-        // establish() returns the TUN descriptor before ConnectivityService necessarily
-        // publishes the VPN network as this application's active default. Wait for the
-        // app-scoped VPN network, but never accept the physical Wi-Fi/cellular route.
         long deadline = System.currentTimeMillis() + 15_000L;
-        String lastState = "no active network";
+        String last = "no active network";
         while (System.currentTimeMillis() < deadline) {
             android.net.Network active = cm.getActiveNetwork();
             android.net.NetworkCapabilities caps = active != null ? cm.getNetworkCapabilities(active) : null;
@@ -324,13 +321,13 @@ public final class TunLiveProbeActivity extends Activity {
                     }
                 }
             }
-            String iface = lp != null ? lp.getInterfaceName() : null;
-            lastState = "active=" + active + " caps=" + caps + " iface=" + iface
+            last = "active=" + active + " caps=" + caps + " iface="
+                    + (lp != null ? lp.getInterfaceName() : "null")
                     + " routes=" + (lp != null ? lp.getRoutes() : "null");
-            if (vpn && lp != null && defaultV6 && iface != null) {
-                // Emulator VPN interfaces may be dummy0 rather than tun0. The VPN
-                // transport plus the actual ::/0 route is the security property.
-                Log.i(TAG, "IPV6_ROUTE_ACTIVE=PASS iface=" + iface + " routes=" + lp.getRoutes());
+            if (vpn && lp != null && defaultV6 && lp.getInterfaceName() != null
+                    && lp.getInterfaceName().startsWith("tun")) {
+                Log.i(TAG, "IPV6_ROUTE_ACTIVE=PASS iface=" + lp.getInterfaceName()
+                        + " routes=" + lp.getRoutes());
                 return;
             }
             Thread.sleep(250L);
@@ -339,17 +336,12 @@ public final class TunLiveProbeActivity extends Activity {
         for (android.net.Network network : cm.getAllNetworks()) {
             android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(network);
             android.net.LinkProperties props = cm.getLinkProperties(network);
-            networks.append(" {network=").append(network).append(" caps=").append(nc)
+            networks.append(" [").append(network).append(" caps=").append(nc)
                     .append(" iface=").append(props != null ? props.getInterfaceName() : "null")
-                    .append(" routes=").append(props != null ? props.getRoutes() : "null").append("}");
+                    .append(" routes=").append(props != null ? props.getRoutes() : "null").append("]");
         }
-        Log.i(TAG, "VPN_STATE running=" + DataThrottleVpnService.isRunning
-                + " ready=" + DataThrottleVpnService.liveTunTestReady
-                + " generation=" + DataThrottleVpnService.vpnStartGeneration
-                + " liveMode=" + DataThrottleVpnService.liveTunTestMode
-                + " networks=" + networks);
-        throw new IllegalStateException("Active app network did not publish VPN IPv6 ::/0 within 15s: "
-                + lastState);
+        throw new IllegalStateException("Active app network lacks VPN IPv6 ::/0 route after wait: "
+                + last + " allNetworks=" + networks);
     }
 
     private int probeTcp() throws Exception {

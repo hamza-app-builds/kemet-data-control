@@ -42,10 +42,13 @@ def tcp_soak_worker(conn):
     try:
         conn.settimeout(20)
         while True:
-            data = conn.recv(4)
-            if not data:
-                break
-            if data != b"PING":
+            data = bytearray()
+            while len(data) < 4:
+                chunk = conn.recv(4 - len(data))
+                if not chunk:
+                    return
+                data.extend(chunk)
+            if bytes(data) != b"PING":
                 break
             conn.sendall(b"PONG")
     except OSError:

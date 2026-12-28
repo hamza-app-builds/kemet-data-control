@@ -56,6 +56,9 @@ public final class WakeArmer {
                 if (cm != null) {
                     NetworkRequest req = new NetworkRequest.Builder()
                             .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                            // Do not wake the VPN for captive portals or Wi-Fi with no upstream.
+                            // Match only after Android has validated actual internet access.
+                            .addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
                             .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
                             .build();
                     try {

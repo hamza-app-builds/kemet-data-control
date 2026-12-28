@@ -382,3 +382,8 @@ grep -Fq 'recordTraffic(s.pkg, wireBytes)' "$SRC/TunProxyEngine.java"
 grep -Fq 'accountTcpRetransmission(s, retry.payload.length)' "$SRC/TunProxyEngine.java"
 grep -Fq 'accountTcpRetransmission(s, fastRetry.payload.length)' "$SRC/TunProxyEngine.java"
 echo "TCP RETRANSMISSION QUOTA ACCOUNTING CHECKS PASSED"
+
+# Explicit Android hotspot device-enumeration boundary: only proxy sessions are controllable on stock Android.
+grep -Fq 'الأجهزة التي لديها جلسات بروكسي نشطة فقط' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'لا يتيح للتطبيق تعداد كل عملاء نقطة الاتصال' "$SRC/SettingsTabBuilder.java"
+echo "HOTSPOT DEVICE SCOPE LIMITATION CHECKS PASSED"

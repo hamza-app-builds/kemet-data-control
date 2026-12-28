@@ -611,6 +611,11 @@ public final class SettingsTabBuilder {
                     .show();
         });
         card.addView(btnManageHotspotClients);
+        TextView tvHotspotDeviceScope = UiKit.mutedText(act, pal,
+                "مهم: القائمة تعرض الأجهزة التي لديها جلسات بروكسي نشطة فقط، ويمكنها قطع هذه الجلسات. أندرويد العادي لا يتيح للتطبيق تعداد كل عملاء نقطة الاتصال أو قطع اتصال Wi-Fi عن جهاز يتجاوز البروكسي؛ لذلك قد يكون الجهاز متصلًا بالهوت سبوت ولا يظهر هنا.");
+        tvHotspotDeviceScope.setTextColor(pal.muted);
+        tvHotspotDeviceScope.setPadding(0, ThemePalette.dp(act, 4), 0, ThemePalette.dp(act, 8));
+        card.addView(tvHotspotDeviceScope);
 
         Button btnHotspotQr = UiKit.outlineBtn(act, pal, "▦ إنشاء QR لشبكة البرنامج",
                 pal.inputBg, pal.border, pal.primaryText);

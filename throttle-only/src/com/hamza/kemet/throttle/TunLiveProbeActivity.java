@@ -45,6 +45,7 @@ public final class TunLiveProbeActivity extends Activity {
             if (VpnService.prepare(this) != null) {
                 throw new IllegalStateException("VPN consent not granted by emulator app-op setup");
             }
+            long previousTunGeneration = DataThrottleVpnService.vpnStartGeneration;
             Intent start = new Intent(this, DataThrottleVpnService.class)
                     .setAction(DataThrottleVpnService.ACTION_START)
                     .putExtra(DataThrottleVpnService.EXTRA_TEST_INCLUDE_SELF, true);
@@ -52,10 +53,16 @@ public final class TunLiveProbeActivity extends Activity {
             else startService(start);
 
             long startDeadline = System.currentTimeMillis() + 20_000L;
-            while (!DataThrottleVpnService.isRunning && System.currentTimeMillis() < startDeadline) {
+            while ((!DataThrottleVpnService.isRunning
+                    || !DataThrottleVpnService.liveTunTestReady
+                    || DataThrottleVpnService.vpnStartGeneration <= previousTunGeneration)
+                    && System.currentTimeMillis() < startDeadline) {
                 Thread.sleep(200L);
             }
-            if (!DataThrottleVpnService.isRunning) throw new IllegalStateException("VPN TUN did not establish");
+            if (!DataThrottleVpnService.isRunning || !DataThrottleVpnService.liveTunTestReady
+                    || DataThrottleVpnService.vpnStartGeneration <= previousTunGeneration) {
+                throw new IllegalStateException("A fresh live-test VPN TUN generation did not become ready");
+            }
 
             TunProxyEngine.armLiveTestLossInjection();
             tcpBytes = probeTcp();

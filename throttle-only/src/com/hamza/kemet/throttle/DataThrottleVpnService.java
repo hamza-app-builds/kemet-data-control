@@ -79,6 +79,8 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private static final int NOTIF_ID = 7701;
 
     public static volatile boolean isRunning = false;
+    public static volatile long vpnStartGeneration = 0L;
+    public static volatile boolean liveTunTestReady = false;
     public static volatile boolean isPausedOnWifi = false;
     public static volatile boolean isPausedOnMobile = false;
     public static volatile int activeManagedCount = 0;
@@ -308,7 +310,10 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = (intent != null && intent.getAction() != null) ? intent.getAction() : ACTION_START;
-        if (intent != null && intent.getBooleanExtra(EXTRA_TEST_INCLUDE_SELF, false)) liveTunTestMode = true;
+        if (intent != null && intent.getBooleanExtra(EXTRA_TEST_INCLUDE_SELF, false)) {
+            liveTunTestMode = true;
+            liveTunTestReady = false;
+        }
 
         // CRITICAL ANDROID 12-15 RULE: ALWAYS promote immediately on any start/wake action
         // so startForegroundService() NEVER times out and crashes the app!
@@ -329,6 +334,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
         if (ACTION_STOP.equals(action) || ACTION_CLOSE_ALL.equals(action)) {
             liveTunTestMode = false;
+            liveTunTestReady = false;
             DiagLog.log(this, "SVC", "Manual stop/close action=" + action);
             handler.removeCallbacks(sleepDebounceTask);
             store.userWantedVpn = false;
@@ -754,6 +760,11 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             engine = new TunProxyEngine(this, tunFd, store, this);
             engine.start();
             isRunning = true;
+            vpnStartGeneration++;
+            liveTunTestReady = liveTunTestMode;
+            if (liveTunTestReady) {
+                DiagLog.log(this, "TUN_TEST_READY", "Live test TUN generation=" + vpnStartGeneration);
+            }
             prevTrafficBytes = -1L;
             prevMobileBytes = -1L;
             handler.removeCallbacks(statsTicker);
@@ -778,6 +789,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
     private void stopVpnInternal() {
         isRunning = false;
+        liveTunTestReady = false;
         deviceLiveBytesPerSec = 0L;
         mobileHardwareBytesPerSec = 0L;
         handler.removeCallbacks(statsTicker);

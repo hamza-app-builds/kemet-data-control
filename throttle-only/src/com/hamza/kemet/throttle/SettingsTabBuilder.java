@@ -38,6 +38,7 @@ public final class SettingsTabBuilder {
         void onHotspotChanged();
         void onOpenWizard();
         void onRequestOverlayPerm();
+        void onRequestWifiSsidPermission();
         void onStartLocalHotspot(HotspotProxyServer.LocalHotspotCallback cb);
         void onStopLocalHotspot();
         void onResetAllRules();
@@ -857,7 +858,18 @@ public final class SettingsTabBuilder {
                 store.getLastKnownSsid().isEmpty()
                         ? "طبّق قاعدة مختلفة تلقائيًا لكل اسم شبكة واي فاي (مثل واي فاي البيت مفتوح وباقي الشبكات 100K)."
                         : ("الشبكة الحالية: " + store.getLastKnownSsid()),
-                store.perSsidEnabled, (b, c) -> { store.perSsidEnabled = c; store.saveSettings(); });
+                store.perSsidEnabled, (b, c) -> {
+                    if (c) {
+                        // Request the narrow Wi-Fi-nearby permission only when the
+                        // user enables SSID-specific rules; do not request it at install.
+                        actions.onRequestWifiSsidPermission();
+                    } else {
+                        store.perSsidEnabled = false;
+                        store.saveSettings();
+                        actions.onSettingsChanged(false);
+                        actions.onRefreshUi();
+                    }
+                });
 
         LinearLayout ssidRow = new LinearLayout(act);
         ssidRow.setOrientation(LinearLayout.HORIZONTAL);

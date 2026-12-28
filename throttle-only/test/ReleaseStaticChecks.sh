@@ -298,9 +298,23 @@ grep -Fq 'Smart quota reaches zero after monthly budget is exhausted' "$ROOT/tes
 grep -Fq 'Smart quota does not allocate days beyond the cycle boundary' "$ROOT/test/ThrottleSelfTest.java"
 echo "ADAPTIVE MONTHLY SMART QUOTA REGRESSION CHECKS PASSED"
 
+# Smart-quota gradual ceiling must actually be applied by the engine after the
+# base policy (cap only), and the forecast must be visible in settings.
+grep -Fq 'store.getSmartQuotaGradualCapKBps()' "$SRC/TunProxyEngine.java"
+grep -Fq 'return base == 0 ? smartCap : Math.min(base, smartCap);' "$SRC/TunProxyEngine.java"
+grep -Fq 'store.getSmartQuotaForecast()' "$SRC/SettingsTabBuilder.java"
+echo "SMART QUOTA CEILING ENGINE APPLICATION CHECKS PASSED"
+
+# Weekly report must render/share a PNG through the read-only provider, not text only.
+grep -Fq 'Bitmap.createBitmap(1080, 1350' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'ReportFileProvider.reportUri()' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'Intent.FLAG_GRANT_READ_URI_PERMISSION' "$SRC/SettingsTabBuilder.java"
+echo "WEEKLY REPORT PNG SHARE CHECKS PASSED"
+
 # Independent settings-profile QR is generated offline and is not a Wi-Fi/hotspot payload.
 grep -Fq 'SettingsProfileQrCode.render(store.exportConfigJson(), 720)' "$SRC/SettingsTabBuilder.java"
-grep -Fq 'store.importConfigJson(etImport.getText().toString().trim())' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'store.previewImportConfigJson(importText)' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'store.importConfigJson(importText)' "$SRC/SettingsTabBuilder.java"
 grep -Fq 'new JSONObject(SettingsProfileQrCode.decode(jsonStr))' "$SRC/RuleStore.java"
 grep -Fq 'Settings profile QR payload round-trips without hotspot/Wi-Fi fields' "$ROOT/test/ThrottleSelfTest.java"
 test -s "$SRC/SettingsProfileQrCode.java"
@@ -319,6 +333,11 @@ grep -Fq 'FIN_REQUEST = b"FIN"' "$ROOT/test/live_tun_host.py"
 grep -Fq 'vpnNetwork.getSocketFactory().createSocket()' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'vpnNetwork.bindSocket(socket)' "$SRC/TunLiveProbeActivity.java"
 ! grep -Fq 'bindProcessToNetwork(vpnNetwork)' "$SRC/TunLiveProbeActivity.java"
+# Probe sockets must bind individually; an empty underlay set must never be published.
+grep -Fq 'vpnNetwork.getSocketFactory().createSocket()' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'vpnNetwork.bindSocket(socket)' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'if (underlying == null || underlying.length == 0)' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'signatureCleared=true' "$SRC/DataThrottleVpnService.java"
 grep -Fq 'elif first == b"F":' "$ROOT/test/live_tun_host.py"
 grep -Fq 'while conn.recv(4096):' "$ROOT/test/live_tun_host.py"
 grep -Fq 'conn.sendall(FIN_RESPONSE)' "$ROOT/test/live_tun_host.py"
@@ -502,3 +521,53 @@ grep -Fq 'cm.getAllNetworks()' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'No registered VPN Network with live IPv4/IPv6 and host routes' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get() || LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0' "$SRC/TunProxyEngine.java"
 echo "LIVE TUN HOST ROUTE AND TCP FLOW DIAGNOSTICS GUARDED"
+
+# K1: blocked apps get no DNS/DoH/cache answer; policy precedes every DNS path.
+grep -Fq 'K1: a blocked app gets no DNS at all' "$SRC/TunProxyEngine.java"
+grep -Fq 'resolveEffectiveLimitKBps(dnsPkg, true) < 0' "$SRC/TunProxyEngine.java"
+echo "K1 BLOCKED-APP DNS DENIAL CHECKS PASSED"
+
+# K2: VPN revoke must alert the user, never stop protection silently.
+grep -Fq 'notifyProtectionRevoked();' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'حماية محبس الداتا وقفت' "$SRC/DataThrottleVpnService.java"
+echo "K2 REVOKE ALERT CHECKS PASSED"
+
+# K3: no literal signing password in build scripts or CI workflow.
+! grep -E -- '-storepass [^$]|--ks-pass [^e]|ci-temporary-password' "$ROOT/build_apk.sh" "$ROOT/../.github/workflows/android-build.yml"
+grep -Fq 'openssl rand -hex 24' "$ROOT/../.github/workflows/android-build.yml"
+echo "K3 NO LITERAL SIGNING PASSWORD CHECKS PASSED"
+
+# K4: import previews counts, confirms, snapshots and can roll back.
+grep -Fq 'previewImportConfigJson' "$SRC/RuleStore.java"
+grep -Fq 'KEY_PRE_IMPORT_BACKUP' "$SRC/RuleStore.java"
+grep -Fq 'restorePreImportBackup' "$SRC/SettingsTabBuilder.java"
+echo "K4 IMPORT CONFIRM AND ROLLBACK CHECKS PASSED"
+
+# K5/K6: capacity is measured (peaks, evictions, bounded DoH queue) before limits change.
+grep -Fq 'capacityMetricsSnapshot()' "$SRC/TunProxyEngine.java"
+grep -Fq 'new ArrayBlockingQueue<>(DOH_QUEUE_CAPACITY)' "$SRC/TunProxyEngine.java"
+grep -Fq 'CAPACITY_METRICS' "$SRC/TunProxyEngine.java"
+echo "K5 K6 CAPACITY MEASUREMENT CHECKS PASSED"
+
+# K7: live probe ships only in explicit test builds.
+grep -Fq 'KEMET_INCLUDE_LIVE_PROBE' "$ROOT/build_apk.sh"
+grep -Fq 'KEMET_INCLUDE_LIVE_PROBE: "1"' "$ROOT/../.github/workflows/android-build.yml"
+grep -Fq 'KEMET_INCLUDE_LIVE_PROBE: "0"' "$ROOT/../.github/workflows/android-build.yml"
+echo "K7 PROBE TEST-BUILD ONLY CHECKS PASSED"
+
+# K8: real-device IPv4/IPv6 test plan exists.
+test -s "$ROOT/docs/DEVICE_TEST_PLAN_IPV4_IPV6.md"
+echo "K8 DEVICE TEST PLAN CHECKS PASSED"
+
+# Per-app global cap: 300 means 300 per app by default, not 300 shared.
+grep -Fq 'globalSpeedPerApp = true' "$SRC/RuleStore.java"
+grep -Fq 'if (store.globalSpeedPerApp) return null;' "$SRC/TunProxyEngine.java"
+grep -Fq 'لكل تطبيق' "$SRC/MainActivity.java"
+grep -Fq 'topAppBytesPerSec' "$SRC/TunProxyEngine.java"
+echo "PER-APP GLOBAL CAP CHECKS PASSED"
+
+# Background freeze: foreground keeps full cap, background + unattributed cut, UDP killed too.
+grep -Fq 'strictBackgroundBlocks' "$SRC/TunProxyEngine.java"
+grep -Fq 'UDP background sessions must die too' "$SRC/TunProxyEngine.java"
+grep -Fq 'freeze: background app internet cut' "$ROOT/test/ThrottleSelfTest.java"
+echo "BACKGROUND FREEZE CHECKS PASSED"

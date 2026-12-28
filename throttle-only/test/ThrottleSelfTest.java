@@ -79,6 +79,16 @@ public final class ThrottleSelfTest {
                         .contains("التاريخ غير صالح"),
                 "Weekly usage report rejects invalid end dates");
 
+        long oneGb = 1024L * 1024L * 1024L;
+        check(RuleStore.calculateSmartDailyAllowanceMB(30, 30, 10, 10L * oneGb) == 1024,
+                "Smart quota allocates remaining 20 GB across 20 remaining days");
+        check(RuleStore.calculateSmartDailyAllowanceMB(30, 30, 10, 25L * oneGb) == 256,
+                "Smart quota lowers daily allowance after accelerated early-cycle usage");
+        check(RuleStore.calculateSmartDailyAllowanceMB(30, 30, 10, 30L * oneGb) == 0,
+                "Smart quota reaches zero after monthly budget is exhausted");
+        check(RuleStore.calculateSmartDailyAllowanceMB(30, 30, 30, 0L) == 0,
+                "Smart quota does not allocate days beyond the cycle boundary");
+
         check(HotspotProxyServer.formatConnectedDeviceLabel("192.168.43.2", 1024L)
                         .equals("192.168.43.2 — 1.00 KB"),
                 "Hotspot device manager formats connected client IP and byte usage");

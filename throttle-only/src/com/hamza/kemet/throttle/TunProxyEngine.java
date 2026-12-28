@@ -127,6 +127,7 @@ public final class TunProxyEngine {
         boolean closed = false;
         boolean finFromClient = false;
         boolean finFromServer = false;
+        boolean finFromServerAcked = false;
         boolean readPaused = false;
         long lastActivityMs = System.currentTimeMillis();
         final ConcurrentLinkedQueue<ByteBuffer> pendingUpload = new ConcurrentLinkedQueue<>();
@@ -651,6 +652,19 @@ public final class TunProxyEngine {
         s.lastActivityMs = System.currentTimeMillis();
         if (window > 0) s.clientWindow = window;
 
+        // Retain the flow after the remote half-close until the client ACKs
+        // the synthetic FIN. This prevents dropping the final ACK/close handshake.
+        if ((flags & PacketUtil.TCP_ACK) != 0 && s.finFromServer) {
+            long clientAck = PacketUtil.readU32(pkt, ipHdrLen + 8);
+            if (clientAck == s.serverSeq) {
+                s.finFromServerAcked = true;
+                if (s.finFromClient) {
+                    postToSelector(() -> closeTcpSession(s, false));
+                    return;
+                }
+            }
+        }
+
         if (dataLen > 0) {
             long diff = (seq - s.clientNextSeq) & 0xFFFFFFFFL;
             if (diff == 0) {
@@ -1043,7 +1057,7 @@ public final class TunProxyEngine {
         if (s.pendingUpload.isEmpty() && s.channel != null && s.connected) {
             try { s.channel.shutdownOutput(); } catch (Exception ignored) {}
         }
-        if (s.finFromServer) closeTcpSession(s, false);
+        if (s.finFromServer && s.finFromServerAcked) closeTcpSession(s, false);
     }
 
     private void readTcpDownloadThrottled(TcpSession s, ByteBuffer readBuf) throws IOException {
@@ -1097,7 +1111,8 @@ public final class TunProxyEngine {
                 s.serverSeq = (s.serverSeq + 1) & 0xFFFFFFFFL;
                 writeTun(finPkt);
             }
-            closeTcpSession(s, false);
+            // Keep the TCP session alive until the peer ACKs this FIN and
+            // completes its own half-close; closing here loses the handshake.
             return;
         }
         if (n == 0) return;

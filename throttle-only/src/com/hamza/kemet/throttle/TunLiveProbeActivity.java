@@ -5,6 +5,7 @@ import android.content.Intent;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Process;
 import android.util.Log;
 import java.io.FileOutputStream;
 import java.io.InputStream;
@@ -23,14 +24,19 @@ public final class TunLiveProbeActivity extends Activity {
     private static final int TCP_PORT = 18888;
     private static final int UDP_PORT = 18889;
     private static final int EXPECTED_TCP_BYTES = 256 * 1024;
+    private static final String EXTRA_RECOVERY_ONLY = "recovery_only";
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        new Thread(this::runLiveProbe, "LiveTunProbe").start();
+        boolean recoveryOnly = getIntent() != null
+                && getIntent().getBooleanExtra(EXTRA_RECOVERY_ONLY, false);
+        new Thread(recoveryOnly ? this::runProcessRecoveryProbe : this::runLiveProbe,
+                recoveryOnly ? "LiveTunRecoveryProbe" : "LiveTunProbe").start();
     }
 
     private void runLiveProbe() {
+        boolean leaveVpnRunningForProcessRestart = false;
         String result;
         int tcpBytes = -1;
         int udpBytes = -1;
@@ -88,6 +94,7 @@ public final class TunLiveProbeActivity extends Activity {
             result = "TUN_LIVE_TEST=PASS TCP_BYTES=" + tcpBytes + " UDP_BYTES=" + udpBytes
                     + " DROPPED_TCP=" + dropped + " FAST_RETRANSMITS=" + fastRetransmits
                     + " RTO_RETRANSMITS=" + rtoRetransmits;
+            leaveVpnRunningForProcessRestart = true;
         } catch (Exception error) {
             Log.e(TAG, "Live TUN/TLS probe failed", error);
             result = "TUN_LIVE_TEST=FAIL " + error.getClass().getSimpleName() + ": " + error.getMessage()
@@ -100,6 +107,52 @@ public final class TunLiveProbeActivity extends Activity {
                     + " SACK_DUP_ACKS=" + TunProxyEngine.getLiveTestSackDuplicateAckCount()
                     + " WINDOW_CHANGED_DUP_ACKS=" + TunProxyEngine.getLiveTestWindowChangedDuplicateAckCount();
         } finally {
+            if (!leaveVpnRunningForProcessRestart) {
+                try {
+                    Intent stop = new Intent(this, DataThrottleVpnService.class)
+                            .setAction(DataThrottleVpnService.ACTION_STOP);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stop);
+                    else startService(stop);
+                } catch (Exception ignored) {}
+            }
+        }
+
+        writeResult(result);
+        Log.i(TAG, result);
+        if (leaveVpnRunningForProcessRestart) {
+            Log.i(TAG, "PROCESS_RECOVERY_ARMED pid=" + Process.myPid());
+            Process.killProcess(Process.myPid());
+            return;
+        }
+        runOnUiThread(this::finish);
+    }
+
+    /** Re-checks real TCP/UDP traffic after Android restarts the sticky VPN service process. */
+    private void runProcessRecoveryProbe() {
+        String result;
+        try {
+            long deadline = System.currentTimeMillis() + 25_000L;
+            while ((!DataThrottleVpnService.isRunning || !DataThrottleVpnService.liveTunTestReady
+                    || DataThrottleVpnService.vpnStartGeneration <= 0L)
+                    && System.currentTimeMillis() < deadline) {
+                Thread.sleep(200L);
+            }
+            if (!DataThrottleVpnService.isRunning || !DataThrottleVpnService.liveTunTestReady
+                    || DataThrottleVpnService.vpnStartGeneration <= 0L) {
+                throw new IllegalStateException("Sticky VPN service did not recover a fresh TUN after process death");
+            }
+            int tcp = probeTcp();
+            int udp = probeUdp();
+            if (tcp != EXPECTED_TCP_BYTES || udp <= 0) {
+                throw new IllegalStateException("Recovered TUN traffic mismatch TCP=" + tcp + " UDP=" + udp);
+            }
+            result = "TUN_PROCESS_RECOVERY=PASS TCP_BYTES=" + tcp + " UDP_BYTES=" + udp
+                    + " GENERATION=" + DataThrottleVpnService.vpnStartGeneration;
+        } catch (Exception error) {
+            Log.e(TAG, "VPN process recovery probe failed", error);
+            result = "TUN_PROCESS_RECOVERY=FAIL " + error.getClass().getSimpleName()
+                    + ": " + error.getMessage();
+        } finally {
             try {
                 Intent stop = new Intent(this, DataThrottleVpnService.class)
                         .setAction(DataThrottleVpnService.ACTION_STOP);
@@ -107,7 +160,6 @@ public final class TunLiveProbeActivity extends Activity {
                 else startService(stop);
             } catch (Exception ignored) {}
         }
-
         writeResult(result);
         Log.i(TAG, result);
         runOnUiThread(this::finish);

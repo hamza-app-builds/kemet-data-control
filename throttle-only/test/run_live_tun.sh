@@ -49,3 +49,45 @@ if ! echo "$RESULT" | grep -Fq 'TUN_LIVE_TEST=PASS'; then
   adb shell dumpsys connectivity || true
   exit 1
 fi
+
+# The foreground service must be restarted by Android after its hosting app process dies.
+# The activity deliberately kills its own process only after recording a successful live probe.
+for attempt in $(seq 1 60); do
+  LIVE_LOG="$(adb logcat -d -s TUN_LIVE_TEST:I)"
+  if echo "$LIVE_LOG" | grep -Fq 'PROCESS_RECOVERY_ARMED'; then
+    ARM_LINE="$(echo "$LIVE_LOG" | grep -n 'PROCESS_RECOVERY_ARMED' | tail -n 1 | cut -d: -f1)"
+    AFTER_ARM="$(echo "$LIVE_LOG" | tail -n +"$((ARM_LINE + 1))")"
+    if echo "$AFTER_ARM" | grep -Fq 'VPN_TUN_READY'; then
+      break
+    fi
+  fi
+  sleep 2
+done
+LIVE_LOG="$(adb logcat -d -s TUN_LIVE_TEST:I)"
+ARM_LINE="$(echo "$LIVE_LOG" | grep -n 'PROCESS_RECOVERY_ARMED' | tail -n 1 | cut -d: -f1 || true)"
+if [ -z "$ARM_LINE" ]; then
+  echo "The live probe did not reach the deliberate app-process death checkpoint."
+  adb logcat -d -v threadtime -t 3000 || true
+  exit 1
+fi
+AFTER_ARM="$(echo "$LIVE_LOG" | tail -n +"$((ARM_LINE + 1))")"
+if ! echo "$AFTER_ARM" | grep -Fq 'VPN_TUN_READY'; then
+  echo "Android did not restart the sticky VPN service with a fresh TUN after process death."
+  adb logcat -d -v threadtime -t 3000 || true
+  adb shell dumpsys activity services com.hamza.kemet.throttle || true
+  exit 1
+fi
+
+adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity --ez recovery_only true
+for attempt in $(seq 1 30); do
+  RECOVERY_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_PROCESS_RECOVERY=' | tail -n 1 || true)"
+  if [ -n "$RECOVERY_RESULT" ]; then break; fi
+  sleep 2
+done
+echo "$RECOVERY_RESULT"
+if ! echo "$RECOVERY_RESULT" | grep -Fq 'TUN_PROCESS_RECOVERY=PASS'; then
+  echo "Live TCP/UDP did not recover after Android restarted the VPN process."
+  adb logcat -d -v threadtime -t 3000 || true
+  adb shell dumpsys vpn || true
+  exit 1
+fi

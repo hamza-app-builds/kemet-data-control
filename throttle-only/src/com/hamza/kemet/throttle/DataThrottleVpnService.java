@@ -73,6 +73,8 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     public static final String ACTION_STOP_LOCAL_HOTSPOT = "com.hamza.kemet.throttle.STOP_LOCAL_HOTSPOT";
     public static final String EXTRA_PKG = "pkg";
     public static final String EXTRA_TEST_INCLUDE_SELF = "test_include_self";
+    private static final String LIVE_TUN_TEST_PREFS = "live_tun_test_state";
+    private static final String LIVE_TUN_TEST_STARTED_AT = "started_at";
 
     private static final String CH_SERVICE = "mahbas_vpn_service_ch";
     private static final String CH_SERVICE_SILENT = "mahbas_vpn_silent_ch";
@@ -270,6 +272,13 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     public void onCreate() {
         super.onCreate();
         store = RuleStore.get(this);
+        long liveTestStartedAt = getSharedPreferences(LIVE_TUN_TEST_PREFS, MODE_PRIVATE)
+                .getLong(LIVE_TUN_TEST_STARTED_AT, 0L);
+        long liveTestAge = System.currentTimeMillis() - liveTestStartedAt;
+        liveTunTestMode = liveTestStartedAt > 0L && liveTestAge >= 0L && liveTestAge < 300_000L;
+        if (liveTestStartedAt > 0L && !liveTunTestMode) {
+            getSharedPreferences(LIVE_TUN_TEST_PREFS, MODE_PRIVATE).edit().clear().apply();
+        }
         cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
         pm = getPackageManager();
         powerManager = (PowerManager) getSystemService(Context.POWER_SERVICE);
@@ -314,6 +323,8 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         if (intent != null && intent.getBooleanExtra(EXTRA_TEST_INCLUDE_SELF, false)) {
             liveTunTestMode = true;
             liveTunTestReady = false;
+            getSharedPreferences(LIVE_TUN_TEST_PREFS, MODE_PRIVATE).edit()
+                    .putLong(LIVE_TUN_TEST_STARTED_AT, System.currentTimeMillis()).commit();
             android.util.Log.i("TUN_LIVE_TEST", "VPN_SERVICE_START liveTestMode=true action=" + action);
         }
 
@@ -337,6 +348,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         if (ACTION_STOP.equals(action) || ACTION_CLOSE_ALL.equals(action)) {
             liveTunTestMode = false;
             liveTunTestReady = false;
+            getSharedPreferences(LIVE_TUN_TEST_PREFS, MODE_PRIVATE).edit().clear().commit();
             DiagLog.log(this, "SVC", "Manual stop/close action=" + action);
             handler.removeCallbacks(sleepDebounceTask);
             store.userWantedVpn = false;

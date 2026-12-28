@@ -71,6 +71,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     public static final String ACTION_START_LOCAL_HOTSPOT = "com.hamza.kemet.throttle.START_LOCAL_HOTSPOT";
     public static final String ACTION_STOP_LOCAL_HOTSPOT = "com.hamza.kemet.throttle.STOP_LOCAL_HOTSPOT";
     public static final String EXTRA_PKG = "pkg";
+    public static final String EXTRA_TEST_INCLUDE_SELF = "test_include_self";
 
     private static final String CH_SERVICE = "mahbas_vpn_service_ch";
     private static final String CH_SERVICE_SILENT = "mahbas_vpn_silent_ch";
@@ -99,6 +100,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private final ConcurrentHashMap<String, Long> recentFgExpiryMs = new ConcurrentHashMap<>();
     private final Handler handler = new Handler(Looper.getMainLooper());
 
+    private volatile boolean liveTunTestMode = false;
     private volatile boolean screenOn = true;
     private volatile long lastScreenCheckMs = 0L;
     private volatile long unlockGraceUntilMs = 0L;
@@ -306,6 +308,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = (intent != null && intent.getAction() != null) ? intent.getAction() : ACTION_START;
+        if (intent != null && intent.getBooleanExtra(EXTRA_TEST_INCLUDE_SELF, false)) liveTunTestMode = true;
 
         // CRITICAL ANDROID 12-15 RULE: ALWAYS promote immediately on any start/wake action
         // so startForegroundService() NEVER times out and crashes the app!
@@ -325,6 +328,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         }
 
         if (ACTION_STOP.equals(action) || ACTION_CLOSE_ALL.equals(action)) {
+            liveTunTestMode = false;
             DiagLog.log(this, "SVC", "Manual stop/close action=" + action);
             handler.removeCallbacks(sleepDebounceTask);
             store.userWantedVpn = false;
@@ -707,7 +711,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
 
             Set<String> managed = store.getManagedPackages();
             activeManagedCount = managed.size();
-            boolean routeWholeDevice = shouldRouteWholeDevice();
+            boolean routeWholeDevice = liveTunTestMode || shouldRouteWholeDevice();
             currentWholeDevice = routeWholeDevice;
 
             if (!routeWholeDevice) {
@@ -721,7 +725,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                     try { b.addDisallowedApplication(getPackageName()); } catch (Exception ignored) {}
                     currentWholeDevice = true;
                 }
-            } else {
+            } else if (!liveTunTestMode) {
                 try { b.addDisallowedApplication(getPackageName()); } catch (Exception ignored) {}
             }
 

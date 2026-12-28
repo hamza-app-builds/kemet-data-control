@@ -86,6 +86,8 @@ grep -Fq 'updateNoInternetSleepTimer' "$SRC/DataThrottleVpnService.java"
 grep -Fq 'b.addRoute("::", 0)' "$SRC/DataThrottleVpnService.java"
 grep -Fq 'if (((buf[0] >>> 4) & 0x0F) != 4) continue;' "$SRC/TunProxyEngine.java"
 grep -Fq 'Current engine is IPv4-only, so IPv6 traffic is intentionally fail-closed.' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'IPv6 fail-closed route could not be installed' "$SRC/DataThrottleVpnService.java"
+! grep -Fq 'catch (Throwable ignored) {}' "$SRC/DataThrottleVpnService.java"
 
 # Network loss must be confirmed after the debounce, not inferred from onLost alone.
 grep -Fq 'if (NetworkStateHelper.hasRealInternet(DataThrottleVpnService.this))' "$SRC/DataThrottleVpnService.java"

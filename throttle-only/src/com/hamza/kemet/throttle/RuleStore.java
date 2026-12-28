@@ -603,18 +603,15 @@ public final class RuleStore {
             day.add(Calendar.DAY_OF_YEAR, 1);
         }
         long average = total / 7L;
+        String startDate = days.firstKey();
         return "تقرير استهلاك آخر 7 أيام\\n"
-                + "من " + dateFormat.format(days.firstKey() == null ? end.getTime() : parseDateQuietly(dateFormat, days.firstKey()))
-                + " إلى " + endDate + "\\n"
+                + "من " + startDate + " إلى " + endDate + "\\n"
                 + "الإجمالي: " + formatUsageBytes(total) + "\\n"
                 + "المتوسط اليومي: " + formatUsageBytes(average) + "\\n"
                 + "أعلى استهلاك: " + peakDate + " — " + formatUsageBytes(Math.max(0L, peak)) + "\\n\\n"
                 + detail;
     }
 
-    private static Date parseDateQuietly(SimpleDateFormat format, String value) {
-        try { return format.parse(value); } catch (Exception ignored) { return new Date(0L); }
-    }
 
     private static String formatUsageBytes(long bytes) {
         if (bytes >= 1024L * 1024L * 1024L) return String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0));

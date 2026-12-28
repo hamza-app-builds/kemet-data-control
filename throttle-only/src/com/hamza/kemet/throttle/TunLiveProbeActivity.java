@@ -144,6 +144,19 @@ public final class TunLiveProbeActivity extends Activity {
                     || DataThrottleVpnService.vpnStartGeneration <= 0L) {
                 throw new IllegalStateException("Sticky VPN service did not recover a fresh TUN after process death");
             }
+            if (stopAfterRecovery) {
+                long upstreamDeadline = System.currentTimeMillis() + 30_000L;
+                while (!NetworkStateHelper.hasRealInternet(this)
+                        && System.currentTimeMillis() < upstreamDeadline) {
+                    Thread.sleep(250L);
+                }
+                if (!NetworkStateHelper.hasRealInternet(this)) {
+                    throw new IllegalStateException("Restored physical network is not validated: "
+                            + NetworkStateHelper.describeNetworks(this));
+                }
+                // TUN readiness can precede Wi-Fi validation during airplane-mode exit.
+                Thread.sleep(750L);
+            }
             int tcp = probeTcp();
             int udp = probeUdp();
             if (tcp != EXPECTED_TCP_BYTES || udp <= 0) {

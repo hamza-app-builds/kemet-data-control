@@ -117,12 +117,12 @@ adb shell svc wifi enable || true
 adb shell svc data enable || true
 # Wait for a validated non-VPN physical network before expecting the auto-wake receiver to run.
 for attempt in $(seq 1 60); do
-  REAL_NETWORKS="$(adb shell dumpsys connectivity | grep 'NetworkAgentInfo' | grep -E 'Transports:.*(WIFI|CELLULAR|ETHERNET)' | grep -v 'ni{VPN' | grep 'VALIDATED' || true)"
-  if [ -n "$REAL_NETWORKS" ]; then break; fi
+  RESTORED_WIFI="$(adb shell dumpsys connectivity | grep 'NetworkAgentInfo' | grep 'ni{WIFI CONNECTED' | grep 'VALIDATED' || true)"
+  if [ -n "$RESTORED_WIFI" ]; then break; fi
   sleep 2
 done
-if [ -z "$REAL_NETWORKS" ]; then
-  echo "No validated physical network returned after airplane mode was disabled."
+if [ -z "$RESTORED_WIFI" ]; then
+  echo "No validated Wi-Fi network returned after airplane mode was disabled."
   adb shell dumpsys connectivity || true
   exit 1
 fi

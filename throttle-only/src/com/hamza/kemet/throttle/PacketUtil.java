@@ -259,6 +259,15 @@ public final class PacketUtil {
         return domain + "|" + qtype + "|" + qclass;
     }
 
+    /** Accept only the RFC 8484 DNS message media type (optional parameters are allowed). */
+    public static boolean isDnsMessageContentType(String contentType) {
+        if (contentType == null) return false;
+        String value = contentType.trim();
+        int separator = value.indexOf(';');
+        if (separator >= 0) value = value.substring(0, separator).trim();
+        return "application/dns-message".equalsIgnoreCase(value);
+    }
+
     /** Validates that a DoH response is a response to the exact single-question DNS query. */
     public static boolean dnsResponseMatchesQuery(byte[] query, int queryOff, int queryLen,
                                                   byte[] response, int responseOff, int responseLen) {

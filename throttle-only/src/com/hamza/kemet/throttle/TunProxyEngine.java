@@ -134,6 +134,7 @@ public final class TunProxyEngine {
         long lastActivityMs = System.currentTimeMillis();
         final ConcurrentLinkedQueue<ByteBuffer> pendingUpload = new ConcurrentLinkedQueue<>();
         int pendingUploadBytes = 0;
+        final TcpReliability.Sender downloadSender = new TcpReliability.Sender(TCP_MSS);
 
         TcpSession(String key, int cIp, int cPort, int rIp, int rPort, String pkg, long initServerSeq) {
             this.key = key;
@@ -700,6 +701,7 @@ public final class TunProxyEngine {
                 && PacketUtil.isTcpAckInRange(PacketUtil.readU32(pkt, ipHdrLen + 8),
                         s.clientAckedServerSeq, s.serverSeq)) {
             long ackNumber = PacketUtil.readU32(pkt, ipHdrLen + 8);
+            s.downloadSender.acknowledge(ackNumber, System.currentTimeMillis());
             if (ackNumber != s.clientAckedServerSeq || window != s.clientWindow) {
                 s.clientAckedServerSeq = ackNumber;
                 s.clientWindow = window;
@@ -1009,6 +1011,7 @@ public final class TunProxyEngine {
                     long delta = pausedReads.peek().resumeAtMs - now;
                     selectTimeout = Math.max(5L, Math.min(80L, delta));
                 }
+                retransmitExpiredTcp(now);
                 drainAllUdpQueues();
                 if (hasPendingUdpQueues()) selectTimeout = Math.min(selectTimeout, 100L);
 
@@ -1037,6 +1040,24 @@ public final class TunProxyEngine {
                 DiagLog.log(vpn, "SELECTOR_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
                 try { Thread.sleep(25L); } catch (InterruptedException ie) { break; }
             }
+        }
+    }
+
+    /** Retransmit the oldest unacknowledged download segment when its RTO expires. */
+    private void retransmitExpiredTcp(long nowMs) {
+        for (TcpSession s : new ArrayList<>(tcpSessions.values())) {
+            if (s.closed || !s.handshakeComplete) continue;
+            TcpReliability.Sender.Transmission retry = s.downloadSender.pollExpired(nowMs);
+            if (retry == null) continue;
+            int eff = resolveEffectiveLimitKBps(s.pkg, false);
+            int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);
+            byte[] packet = PacketUtil.buildTcpPacket(
+                    s.remoteIp, s.remotePort, s.clientIp, s.clientPort,
+                    retry.sequence, s.clientNextSeq, PacketUtil.TCP_PSH | PacketUtil.TCP_ACK,
+                    advWin, retry.payload, 0, retry.payload.length);
+            writeTun(packet);
+            DiagLog.log(vpn, "TCP_RETRANSMIT", "flow=" + s.key
+                    + " bytes=" + retry.payload.length + " attempt=" + retry.retransmissions);
         }
     }
 
@@ -1153,8 +1174,14 @@ public final class TunProxyEngine {
             return;
         }
 
-        int windowAvailable = PacketUtil.tcpWindowAvailable(
+        int peerWindowAvailable = PacketUtil.tcpWindowAvailable(
                 s.clientAckedServerSeq, s.serverSeq, s.clientWindow);
+        long congestionAvailable = s.downloadSender.congestionWindowBytes()
+                - s.downloadSender.inFlightBytes();
+        int senderBufferAvailable = (int) Math.max(0L,
+                TcpReliability.Sender.MAX_OUTSTANDING_BYTES - s.downloadSender.inFlightBytes());
+        int windowAvailable = (int) Math.max(0L, Math.min((long) peerWindowAvailable,
+                Math.min(congestionAvailable, senderBufferAvailable)));
         if (windowAvailable <= 0) {
             if (s.selKey != null && s.selKey.isValid()) {
                 s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_READ);
@@ -1236,6 +1263,12 @@ public final class TunProxyEngine {
                 s.serverSeq, s.clientNextSeq,
                 PacketUtil.TCP_PSH | PacketUtil.TCP_ACK, advWin,
                 readBuf.array(), 0, n);
+        byte[] retained = new byte[n];
+        System.arraycopy(readBuf.array(), 0, retained, 0, n);
+        if (!s.downloadSender.track(s.serverSeq, retained, System.currentTimeMillis())) {
+            closeTcpSession(s, true);
+            return;
+        }
         s.serverSeq = (s.serverSeq + n) & 0xFFFFFFFFL;
         writeTun(dataPkt);
     }

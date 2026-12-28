@@ -324,6 +324,7 @@ grep -Fq 'try (DatagramSocket socket = new DatagramSocket())' "$SRC/TunLiveProbe
 ! grep -Fq 'vpnNetwork.bindSocket(socket)' "$SRC/TunLiveProbeActivity.java"
 ! grep -Fq 'bindProcessToNetwork' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'b.addAllowedApplication(getPackageName())' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'if (!vpn.protect(ch.socket()))' "$SRC/TunProxyEngine.java"
 grep -Fq 'if (underlying == null || underlying.length == 0)' "$SRC/DataThrottleVpnService.java"
 grep -Fq 'elif first == b"F":' "$ROOT/test/live_tun_host.py"
 grep -Fq 'while conn.recv(4096):' "$ROOT/test/live_tun_host.py"

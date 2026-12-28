@@ -184,7 +184,7 @@ public final class TunLiveProbeActivity extends Activity {
             }
             generation = DataThrottleVpnService.vpnStartGeneration;
             assertActiveVpnIpv6DefaultRoute();
-            android.net.Network vpnNetwork = requireActiveVpnNetwork();
+            requireActiveVpnNetwork();
             try (Socket socket = new Socket()) {
                 socket.connect(new InetSocketAddress("10.0.2.2", TCP_SOAK_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
                 socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
@@ -484,7 +484,7 @@ public final class TunLiveProbeActivity extends Activity {
     }
 
     private void assertActiveVpnIpv6DefaultRoute() throws Exception {
-        android.net.Network vpnNetwork = requireActiveVpnNetwork();
+        requireActiveVpnNetwork();
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
                 getSystemService(CONNECTIVITY_SERVICE);
         android.net.LinkProperties lp = cm != null ? cm.getLinkProperties(vpnNetwork) : null;
@@ -563,6 +563,8 @@ public final class TunLiveProbeActivity extends Activity {
         }
     }
 
+    // The probe app is explicitly allowlisted into the VPN. Ordinary app sockets follow
+    // the default route into TUN; binding them to the VPN Network itself can fail with EPERM.
     private int probeTcp() throws Exception {
         requireActiveVpnNetwork();
         Socket socket = new Socket();
@@ -622,7 +624,7 @@ public final class TunLiveProbeActivity extends Activity {
     }
 
     private int probeUdp() throws Exception {
-        android.net.Network vpnNetwork = requireActiveVpnNetwork();
+        requireActiveVpnNetwork();
         byte[] payload = "live-tun-udp-echo".getBytes(StandardCharsets.US_ASCII);
         InetAddress host = InetAddress.getByName("10.0.2.2");
         try (DatagramSocket socket = new DatagramSocket()) {

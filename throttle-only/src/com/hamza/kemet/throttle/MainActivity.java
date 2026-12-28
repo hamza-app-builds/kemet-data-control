@@ -57,6 +57,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
     private static final int REQ_VPN = 4101;
     private static final int REQ_NOTIF = 4102;
     private static final int REQ_SHIZUKU = 4103;
+    private static final int REQ_WIFI_SSID = 4104;
 
     private static final int TAB_HOME = 0;
     private static final int TAB_APPS = 1;
@@ -220,6 +221,15 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_WIFI_SSID) {
+            boolean granted = grantResults.length > 0
+                    && grantResults[0] == PackageManager.PERMISSION_GRANTED;
+            setPerSsidEnabled(granted);
+            Toast.makeText(this, granted
+                    ? "تم تفعيل قواعد شبكات الواي فاي"
+                    : "لم يتم منح إذن اسم الشبكة؛ قواعد Per-SSID متوقفة",
+                    Toast.LENGTH_LONG).show();
+        }
         if (wizard != null && wizard.isShowing()) wizard.refreshStepUi();
     }
 
@@ -2074,6 +2084,27 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                         Uri.parse("package:" + getPackageName())));
             } catch (Exception ignored) {}
         }
+    }
+
+    @Override
+    public void onRequestWifiSsidPermission() {
+        String permission = Build.VERSION.SDK_INT >= 33
+                ? Manifest.permission.NEARBY_WIFI_DEVICES
+                : Manifest.permission.ACCESS_FINE_LOCATION;
+        if (checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) {
+            setPerSsidEnabled(true);
+            return;
+        }
+        requestPermissions(new String[] { permission }, REQ_WIFI_SSID);
+    }
+
+    private void setPerSsidEnabled(boolean enabled) {
+        store.perSsidEnabled = enabled;
+        store.saveSettings();
+        if (DataThrottleVpnService.isRunning) {
+            launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
+        }
+        renderActiveTab();
     }
 
     @Override

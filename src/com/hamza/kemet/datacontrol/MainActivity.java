@@ -353,8 +353,6 @@ public final class MainActivity extends Activity {
                 j.put("burstLimitMB", store.burstLimitMB);
                 j.put("floatingPillEnabled", store.floatingPillEnabled);
                 j.put("hasOverlayPerm", Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(MainActivity.this));
-                j.put("hotspotGuardEnabled", store.hotspotGuardEnabled);
-                j.put("hotspotCapKBps", store.hotspotCapKBps);
                 j.put("kidsSafeModeEnabled", store.kidsSafeModeEnabled);
                 j.put("perSsidEnabled", store.perSsidEnabled);
                 j.put("currentSsid", store.getLastKnownSsid());
@@ -615,8 +613,6 @@ public final class MainActivity extends Activity {
                 if (j.has("autoFreezeBurstEnabled")) store.autoFreezeBurstEnabled = j.optBoolean("autoFreezeBurstEnabled", false);
                 if (j.has("burstLimitMB")) store.burstLimitMB = Math.max(1, j.optInt("burstLimitMB", 3));
                 if (j.has("floatingPillEnabled")) store.floatingPillEnabled = j.optBoolean("floatingPillEnabled", false);
-                if (j.has("hotspotGuardEnabled")) store.hotspotGuardEnabled = j.optBoolean("hotspotGuardEnabled", false);
-                if (j.has("hotspotCapKBps")) store.hotspotCapKBps = Math.max(32, j.optInt("hotspotCapKBps", 150));
                 if (j.has("kidsSafeModeEnabled")) store.kidsSafeModeEnabled = j.optBoolean("kidsSafeModeEnabled", false);
                 if (j.has("perSsidEnabled")) store.perSsidEnabled = j.optBoolean("perSsidEnabled", false);
                 if (j.has("egpPerGb")) store.egpPerGb = Math.max(1, j.optInt("egpPerGb", 15));

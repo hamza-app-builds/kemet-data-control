@@ -120,6 +120,25 @@ public final class ThrottleSelfTest {
                 "Identical DNS questions must produce identical cache keys");
         check(!keyA.equals(keyAAAA), "DNS cache key must distinguish A and AAAA QTYPE");
         byte[] answer60 = dnsAResponse(dnsA, 60);
+        check(PacketUtil.dnsResponseMatchesQuery(dnsA, 0, dnsA.length, answer60, 0, answer60.length),
+                "Matching DoH response must be accepted");
+        byte[] wrongDnsId = answer60.clone();
+        wrongDnsId[1] ^= 0x01;
+        check(!PacketUtil.dnsResponseMatchesQuery(dnsA, 0, dnsA.length, wrongDnsId, 0, wrongDnsId.length),
+                "DoH response with mismatched transaction ID must be rejected");
+        byte[] wrongDnsQuestion = answer60.clone();
+        wrongDnsQuestion[13] = 'z';
+        check(!PacketUtil.dnsResponseMatchesQuery(dnsA, 0, dnsA.length, wrongDnsQuestion, 0, wrongDnsQuestion.length),
+                "DoH response with mismatched QNAME must be rejected");
+        byte[] wrongDnsType = answer60.clone();
+        wrongDnsType[dnsA.length - 4] = 0;
+        wrongDnsType[dnsA.length - 3] = 28;
+        check(!PacketUtil.dnsResponseMatchesQuery(dnsA, 0, dnsA.length, wrongDnsType, 0, wrongDnsType.length),
+                "DoH response with mismatched QTYPE must be rejected");
+        byte[] notDnsResponse = answer60.clone();
+        notDnsResponse[2] = (byte) (notDnsResponse[2] & 0x7F);
+        check(!PacketUtil.dnsResponseMatchesQuery(dnsA, 0, dnsA.length, notDnsResponse, 0, notDnsResponse.length),
+                "DoH payload without QR response flag must be rejected");
         check(PacketUtil.dnsAnswerTtlMillis(answer60, 0, answer60.length) == 60000L,
                 "DNS cache expiry must honor the answer TTL");
         byte[] answer0 = dnsAResponse(dnsA, 0);

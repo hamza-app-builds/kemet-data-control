@@ -125,3 +125,8 @@ Run #462 compiled successfully but failed at the live UDP echo. The trace confir
 ## Wi-Fi permission minimization
 
 Removed the unused `CHANGE_WIFI_STATE` permission; the opt-in Per-SSID feature retains only its read-side Wi-Fi and nearby-device permission path. The static release guard now rejects reintroduction of `CHANGE_WIFI_STATE`. An obsolete TokenBucket comment referring to hotspot throttling was also removed; no hotspot code or manifest component is present in active source.
+
+
+## Run #463: update static routing expectation to the verified Android API path
+
+The first #463 attempt stopped in the static guard before emulator execution because the guard still required process-default `new Socket()` routing and explicitly prohibited the VPN `Network` socket factory. This contradicted the known-green #446 implementation restored in `40f3eeb`. The static check now requires the VPN network socket factory for TCP and `Network.bindSocket` for UDP, and rejects process-wide network binding. This changes no runtime assertion or test threshold.

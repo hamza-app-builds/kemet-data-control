@@ -83,7 +83,7 @@
 
         <service
             android:name=".DataTileService"
-            android:label="3araby Saver Data"
+            android:label="محبس الداتا"
             android:icon="@mipmap/ic_launcher"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">

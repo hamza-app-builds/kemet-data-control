@@ -242,16 +242,16 @@ public final class TunLiveProbeActivity extends Activity {
     private String sendPinnedProxyConnect(int port, String pin, String authorization) throws Exception {
         try (javax.net.ssl.SSLSocket client = ProxyTlsIdentity.connectPinned("127.0.0.1", port, pin)) {
             client.setSoTimeout(5000);
-            String request = "CONNECT 127.0.0.1:1 HTTP/1.1\\r\\n"
-                    + "Host: 127.0.0.1:1\\r\\n"
-                    + "Proxy-Authorization: Basic " + authorization + "\\r\\n\\r\\n";
+            String request = "CONNECT 127.0.0.1:1 HTTP/1.1\r\n"
+                    + "Host: 127.0.0.1:1\r\n"
+                    + "Proxy-Authorization: Basic " + authorization + "\r\n\r\n";
             client.getOutputStream().write(request.getBytes(StandardCharsets.US_ASCII));
             client.getOutputStream().flush();
             ByteArrayOutputStream line = new ByteArrayOutputStream();
             int value;
             while ((value = client.getInputStream().read()) != -1) {
-                if (value == '\\n') break;
-                if (value != '\\r') line.write(value);
+                if (value == '\n') break;
+                if (value != '\r') line.write(value);
                 if (line.size() > 512) throw new IllegalStateException("Oversized proxy status line");
             }
             return line.toString("US-ASCII");

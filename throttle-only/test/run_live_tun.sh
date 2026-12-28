@@ -5,6 +5,12 @@ set -x
 adb wait-for-device
 timeout 300 bash -c 'until adb shell service check package | grep -q found; do sleep 2; done'
 timeout 300 bash -c 'until adb shell service check activity | grep -q found; do sleep 2; done'
+echo "=== Hosted runner IPv6 interfaces and routes ==="
+ip -6 addr show || true
+ip -6 route show || true
+echo "=== Android emulator IPv6 interfaces and routes ==="
+adb shell ip -6 addr show || true
+adb shell ip -6 route show || true
 adb install -r throttle-only/downloads/mahbas-eldata-v2.3.apk
 adb shell appops set com.hamza.kemet.throttle ACTIVATE_VPN allow
 adb logcat -c

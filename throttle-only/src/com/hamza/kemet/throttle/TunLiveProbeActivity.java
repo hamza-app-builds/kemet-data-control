@@ -276,6 +276,7 @@ public final class TunLiveProbeActivity extends Activity {
     }
 
     private void probeIpv6FailClosed() throws Exception {
+        assertActiveVpnIpv6DefaultRoute();
         TunProxyEngine.armLiveTestIpv6FailClosedProbe();
         Socket socket = new Socket();
         try {
@@ -295,6 +296,35 @@ public final class TunLiveProbeActivity extends Activity {
             TunProxyEngine.disarmLiveTestIpv6FailClosedProbe();
             try { socket.close(); } catch (Exception ignored) {}
         }
+    }
+
+    private void assertActiveVpnIpv6DefaultRoute() throws Exception {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                getSystemService(CONNECTIVITY_SERVICE);
+        android.net.Network active = cm != null ? cm.getActiveNetwork() : null;
+        android.net.NetworkCapabilities caps = active != null ? cm.getNetworkCapabilities(active) : null;
+        android.net.LinkProperties lp = active != null ? cm.getLinkProperties(active) : null;
+        boolean vpn = caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+        boolean defaultV6 = false;
+        if (lp != null) {
+            for (android.net.RouteInfo route : lp.getRoutes()) {
+                android.net.IpPrefix dst = route.getDestination();
+                if (dst != null && dst.getPrefixLength() == 0
+                        && dst.getAddress() instanceof java.net.Inet6Address
+                        && dst.getAddress().isAnyLocalAddress()) {
+                    defaultV6 = true;
+                    break;
+                }
+            }
+        }
+        if (!vpn || lp == null || !defaultV6 || lp.getInterfaceName() == null
+                || !lp.getInterfaceName().startsWith("tun")) {
+            throw new IllegalStateException("Active app network lacks VPN IPv6 ::/0 route: active="
+                    + active + " caps=" + caps + " iface=" + (lp != null ? lp.getInterfaceName() : "null")
+                    + " routes=" + (lp != null ? lp.getRoutes() : "null"));
+        }
+        Log.i(TAG, "IPV6_ROUTE_ACTIVE=PASS iface=" + lp.getInterfaceName()
+                + " routes=" + lp.getRoutes());
     }
 
     private int probeTcp() throws Exception {

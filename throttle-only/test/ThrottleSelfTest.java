@@ -396,6 +396,9 @@ public final class ThrottleSelfTest {
         check(!TcpReliability.isFastRetransmitDuplicateAck(
                         1001L, 1000L, 0, 32768, 65535, receivedOutOfOrder),
                 "Forward cumulative ACK is never classified as duplicate");
+        check(!TcpReliability.isFastRetransmitDuplicateAck(
+                        1000L, 1000L, 1, 65535, 65535, receivedOutOfOrder),
+                "ACK carrying payload is never classified as duplicate");
         TcpReliability.Sender renoSender = new TcpReliability.Sender(1000);
         check(renoSender.track(9000L, new byte[100], 1000L), "Reno test tracks first flight segment");
         check(renoSender.track(9100L, new byte[100], 1000L), "Reno test tracks second flight segment");

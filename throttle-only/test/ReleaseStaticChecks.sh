@@ -255,12 +255,24 @@ PY
 
 
 grep -Fq -- '--rename-manifest-package "$APP_ID"' "$ROOT/build_apk.sh"
-grep -Fq 'APP_ID="${APP_ID:-com.hamza.kemet.throttle}"' "$ROOT/build_apk.sh"
-grep -Fq 'EXPECTED_APP_ID="com.hamza.kemet.throttle"' "$ROOT/build_apk.sh"
-grep -Fq 'EXPECTED_VERSION_NAME="2.3"' "$ROOT/build_apk.sh"
-grep -Fq 'EXPECTED_VERSION_CODE="23"' "$ROOT/build_apk.sh"
+grep -Fq 'python3 - "$ROOT/AndroidManifest.xml"' "$ROOT/build_apk.sh"
+grep -Fq 'MANIFEST_APP_ID EXPECTED_VERSION_NAME EXPECTED_VERSION_CODE' "$ROOT/build_apk.sh"
+grep -Fq 'REQUIRED_APP_ID="com.hamza.kemet.throttle"' "$ROOT/build_apk.sh"
+grep -Fq 'APP_ID="${APP_ID:-$MANIFEST_APP_ID}"' "$ROOT/build_apk.sh"
+grep -Fq 'OUT_APK="$ROOT/downloads/mahbas-eldata-v${EXPECTED_VERSION_NAME}.apk"' "$ROOT/build_apk.sh"
 grep -Fq 'if [ "$APP_ID" != "$EXPECTED_APP_ID" ]; then' "$ROOT/build_apk.sh"
-grep -Fq 'versionName=' "$ROOT/build_apk.sh"
+! grep -Fq 'EXPECTED_VERSION_NAME="2.3"' "$ROOT/build_apk.sh"
+! grep -Fq 'EXPECTED_VERSION_CODE="23"' "$ROOT/build_apk.sh"
+python3 - "$MANIFEST" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+ns = "{http://schemas.android.com/apk/res/android}"
+assert root.get("package") == "com.hamza.kemet.throttle"
+assert root.get(ns + "versionName") == "2.3"
+assert root.get(ns + "versionCode") == "23"
+print("CANONICAL PACKAGE/VERSION SOURCE CHECKS PASSED")
+PY
 grep -Fq 'BG_POLICY_INHERIT' "$SRC/RuleStore.java"
 grep -Fq 'BG_POLICY_EXEMPT' "$SRC/RuleStore.java"
 grep -Fq 'BG_POLICY_BLOCK' "$SRC/RuleStore.java"

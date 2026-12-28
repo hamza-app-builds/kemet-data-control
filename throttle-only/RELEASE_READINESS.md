@@ -61,3 +61,17 @@ A running VPN remains promoted as a foreground service for the lifetime of its a
 ## Loss-injection diagnostics
 
 The live loss test now records whether the armed engine actually writes packets to TUN, sees IPv4/TCP packets, and classifies payloads for the dedicated host flow. A failed run retains these counters so a missing drop can be distinguished from a bypassed test socket or a host-flow classifier mismatch. The one-packet drop and retransmission assertions remain mandatory.
+
+
+## Verified live acceptance run #446
+
+On commit `d4b100ac711044fa9ba85861d28a37af295b33df`, GitHub Actions [run #446](https://github.com/hamza-app-builds/kemet-data-control/actions/runs/52323043366) completed successfully. The live emulator log proves:
+
+- `TUN_LIVE_TEST=PASS TCP_BYTES=262144 UDP_BYTES=17 DROPPED_TCP=1 FAST_RETRANSMITS=0 RTO_RETRANSMITS=1`.
+- `APP_RATE_CAP_TEST=PASS UID_ATTRIBUTED bytes=262144 limitKBps=100 measuredKBps=89.5`.
+- IPv6 TCP/UDP capture and ULA TCP/UDP fail-closed checks passed; see [IPv6 support status](docs/IPV6_SUPPORT.md).
+- `TUN_PROCESS_RECOVERY=PASS TCP_BYTES=262144 UDP_BYTES=17 GENERATION=1` after process death.
+- `TUN_NETWORK_RECOVERY=PASS TCP_BYTES=262144 UDP_BYTES=17 GENERATION=2` after underlying network loss and return.
+- `TUN_STABILITY_SOAK=PASS durationMs=601650 exchanges=60 generation=3`.
+
+Run #447 on the later foreground-notification commit failed earlier in the loss-injection phase (`DROPPED_TCP=0`), before process/IPv6 recovery checks. The packet-path counters added in commit `1f895db` retain evidence needed to distinguish a missing TUN write from a host-flow classifier mismatch. No test was removed or relaxed. These emulator results still do not prove global IPv6 Internet reachability or physical-device no-leak behavior.

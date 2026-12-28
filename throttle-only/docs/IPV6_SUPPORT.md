@@ -46,3 +46,8 @@ This is emulator capture/fail-closed evidence only. Real global IPv6 TCP/UDP rea
 
 
 The successful run #444 (commit `baf45cf`) confirms TCP-only IPv6 checks: one global IPv6 TCP packet entered the translator, and three ULA TCP packets were dropped inside TUN. It did not exercise live IPv6 UDP. A subsequent emulator run must pass the explicit `IPV6_UDP_TUN_CAPTURE` and `IPV6_UDP_FAIL_CLOSED` assertions added to the probe before IPv6 UDP TUN capture/fail-closed behavior can be marked verified. Neither TCP nor UDP capture alone proves a successful public IPv6 upstream session or a no-leak test on a physical dual-stack/IPv6-only network.
+
+
+## Verified live IPv6 TCP and UDP evidence (2026-12-28)
+
+GitHub Actions [run #446](https://github.com/hamza-app-builds/kemet-data-control/actions/runs/52323043366) passed on commit `d4b100ac711044fa9ba85861d28a37af295b33df`. The live Android emulator log recorded `IPV6_TUN_CAPTURE=PASS translatedPackets=1`, `IPV6_UDP_TUN_CAPTURE=PASS translatedPackets=1`, `IPV6_FAIL_CLOSED=PASS ulaPacketsDropped=3`, and `IPV6_UDP_FAIL_CLOSED=PASS ulaPacketsDropped=1 upstreamSocketCreated=false`. This proves live TCP/UDP packet capture and tested ULA fail-closed behavior in the emulator's `::/0` TUN route. The public IPv6 upstream remains unavailable in this CI environment, so successful global IPv6 Internet reachability and physical dual-stack/IPv6-only no-leak verification remain open release gates.

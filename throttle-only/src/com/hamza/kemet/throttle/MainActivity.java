@@ -1281,6 +1281,204 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                 .show();
     }
 
+
+    /* ==================== TAB 3: BACKGROUND APP POLICIES ==================== */
+    private View buildBackgroundTab() {
+        ScrollView sv = new ScrollView(this);
+        sv.setFillViewport(true);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        int pad = ThemePalette.dp(this, 12);
+        root.setPadding(pad, pad, pad, ThemePalette.dp(this, 24));
+        sv.addView(root);
+
+        root.addView(UiKit.cardTitle(this, pal, "🌙 إدارة تطبيقات الخلفية"));
+        root.addView(UiKit.mutedText(this, pal,
+                "قائمة مستقلة عن التطبيقات الرئيسية. لكل تطبيق سرعة خلفية وسياسة مستقلة، مع بقاء الحظر اليدوي الصريح أعلى أولوية."));
+
+        if (!PermissionsWizardDialog.hasUsageStatsPerm(this)) {
+            TextView warning = UiKit.mutedText(this, pal,
+                    "⚠️ دقة معرفة التطبيق الموجود بالخلفية تحتاج إذن بيانات الاستخدام. على بعض إصدارات Android قد تكون نسبة الإسناد أقل دقة.");
+            warning.setTextColor(pal.amber);
+            root.addView(warning);
+            Button grant = UiKit.outlineBtn(this, pal, "تفعيل إذن بيانات الاستخدام", pal.surface2, pal.amber, pal.text);
+            grant.setOnClickListener(v -> {
+                try { startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)); } catch (Throwable ignored) {}
+            });
+            root.addView(grant);
+        }
+
+        Button add = UiKit.solidBtn(this, pal, "＋ إضافة تطبيقات إلى قائمة الخلفية", pal.primary, 0xFFFFFFFF);
+        LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, ThemePalette.dp(this, 44));
+        addLp.topMargin = ThemePalette.dp(this, 10);
+        addLp.bottomMargin = ThemePalette.dp(this, 12);
+        root.addView(add, addLp);
+        add.setOnClickListener(v -> showBackgroundAppPicker());
+
+        Set<String> selected = store.getBackgroundManagedPackages();
+        root.addView(UiKit.mutedText(this, pal, "التطبيقات المحددة: " + selected.size()));
+
+        List<AppEntry> rows = new ArrayList<>();
+        for (AppEntry app : allApps) if (selected.contains(app.pkg)) rows.add(app);
+        Collections.sort(rows, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        for (String pkg : selected) {
+            boolean found = false;
+            for (AppEntry a : rows) if (a.pkg.equals(pkg)) { found = true; break; }
+            if (!found) rows.add(new AppEntry(pkg, resolveLabel(pkg), false, false));
+        }
+
+        if (rows.isEmpty()) {
+            root.addView(UiKit.mutedText(this, pal,
+                    "لم تضف تطبيقات بعد. اضغط «إضافة تطبيقات» لاختيار التطبيقات التي تريد التحكم في اتصالها بالخلفية."));
+        } else {
+            for (AppEntry app : rows) {
+                RuleStore.AppRule rule = store.getRule(app.pkg);
+                if (rule == null || !rule.backgroundManaged) continue;
+                LinearLayout card = UiKit.card(this, pal);
+                LinearLayout line = new LinearLayout(this);
+                line.setOrientation(LinearLayout.HORIZONTAL);
+                line.setGravity(Gravity.CENTER_VERTICAL);
+
+                ImageView icon = new ImageView(this);
+                Drawable drawable = iconCache.get(app.pkg);
+                if (drawable != null) icon.setImageDrawable(drawable);
+                else { icon.setImageResource(R.mipmap.ic_launcher); loadIconAsync(app.pkg, icon); }
+                LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(
+                        ThemePalette.dp(this, 38), ThemePalette.dp(this, 38));
+                iconLp.setMarginEnd(ThemePalette.dp(this, 8));
+                line.addView(icon, iconLp);
+
+                LinearLayout info = new LinearLayout(this);
+                info.setOrientation(LinearLayout.VERTICAL);
+                TextView name = new TextView(this);
+                name.setText(app.name);
+                name.setTextColor(pal.text);
+                name.setTypeface(Typeface.DEFAULT_BOLD);
+                name.setTextSize(13f);
+                TextView detail = UiKit.mutedText(this, pal,
+                        "سرعة الخلفية: " + (rule.backgroundLimitKBps <= 0 ? "بدون حد إضافي" : UiKit.fmtSpeedPreset(rule.backgroundLimitKBps))
+                        + " · " + backgroundPolicyLabel(rule.backgroundPolicy));
+                info.addView(name);
+                info.addView(detail);
+                line.addView(info, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+                card.addView(line);
+
+                LinearLayout actions = new LinearLayout(this);
+                actions.setOrientation(LinearLayout.HORIZONTAL);
+                Button edit = UiKit.outlineBtn(this, pal, "تعديل السياسة والسرعة", pal.surface2, pal.primary, pal.primaryText);
+                edit.setOnClickListener(v -> showBackgroundRuleDialog(app));
+                Button remove = UiKit.outlineBtn(this, pal, "إزالة", pal.surface2, pal.red, pal.red);
+                remove.setOnClickListener(v -> {
+                    store.setBackgroundRule(app.pkg, false, 0, RuleStore.BG_POLICY_INHERIT);
+                    if (DataThrottleVpnService.isRunning) launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
+                    renderActiveTab();
+                });
+                LinearLayout.LayoutParams editLp = new LinearLayout.LayoutParams(0, ThemePalette.dp(this, 36), 1f);
+                editLp.setMarginEnd(ThemePalette.dp(this, 6));
+                actions.addView(edit, editLp);
+                actions.addView(remove, new LinearLayout.LayoutParams(ThemePalette.dp(this, 74), ThemePalette.dp(this, 36)));
+                LinearLayout.LayoutParams actionsLp = new LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                actionsLp.topMargin = ThemePalette.dp(this, 8);
+                card.addView(actions, actionsLp);
+                root.addView(card);
+            }
+        }
+        return sv;
+    }
+
+    private String backgroundPolicyLabel(String policy) {
+        if (RuleStore.BG_POLICY_EXEMPT.equals(policy)) return "استثناء من المنع العام";
+        if (RuleStore.BG_POLICY_BLOCK.equals(policy)) return "منع دائم بالخلفية";
+        return "يتبع المنع العام";
+    }
+
+    private void showBackgroundAppPicker() {
+        if (allApps == null || allApps.isEmpty()) {
+            Toast.makeText(this, "قائمة التطبيقات ما زالت تُحمّل، حاول بعد لحظات.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        List<AppEntry> sorted = new ArrayList<>(allApps);
+        Collections.sort(sorted, (a, b) -> a.name.compareToIgnoreCase(b.name));
+        String[] labels = new String[sorted.size()];
+        boolean[] checked = new boolean[sorted.size()];
+        Set<String> existing = store.getBackgroundManagedPackages();
+        for (int i = 0; i < sorted.size(); i++) {
+            AppEntry a = sorted.get(i);
+            labels[i] = a.name + " · " + a.pkg;
+            checked[i] = existing.contains(a.pkg);
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("اختيار تطبيقات الخلفية")
+                .setMultiChoiceItems(labels, checked, (dialog, which, isChecked) -> checked[which] = isChecked)
+                .setPositiveButton("حفظ القائمة", (dialog, which) -> {
+                    for (int i = 0; i < sorted.size(); i++) {
+                        AppEntry a = sorted.get(i);
+                        RuleStore.AppRule previous = store.getRule(a.pkg);
+                        int speed = previous != null && previous.backgroundManaged ? previous.backgroundLimitKBps : 64;
+                        String policy = previous != null && previous.backgroundManaged
+                                ? previous.backgroundPolicy : RuleStore.BG_POLICY_INHERIT;
+                        store.setBackgroundRule(a.pkg, checked[i], speed, policy);
+                    }
+                    if (DataThrottleVpnService.isRunning) launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
+                    renderActiveTab();
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void showBackgroundRuleDialog(AppEntry app) {
+        RuleStore.AppRule current = store.getRule(app.pkg);
+        int currentSpeed = current != null ? current.backgroundLimitKBps : 64;
+        String currentPolicy = current != null ? current.backgroundPolicy : RuleStore.BG_POLICY_INHERIT;
+        EditText speed = UiKit.styledInput(this, pal, "السرعة بـ KB/s (0 = بدون حد إضافي)", InputType.TYPE_CLASS_NUMBER);
+        speed.setGravity(Gravity.CENTER);
+        speed.setText(String.valueOf(currentSpeed));
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(ThemePalette.dp(this, 16), ThemePalette.dp(this, 12),
+                ThemePalette.dp(this, 16), ThemePalette.dp(this, 8));
+        box.addView(UiKit.mutedText(this, pal, "حدد سرعة هذا التطبيق عندما يكون في الخلفية:"));
+        box.addView(speed);
+        box.addView(UiKit.mutedText(this, pal, "سياسة المنع:"));
+        final String[] policy = { currentPolicy };
+        String[] options = { "يتبع المنع العام", "استثناء من المنع العام", "منع دائم بالخلفية" };
+        String[] values = { RuleStore.BG_POLICY_INHERIT, RuleStore.BG_POLICY_EXEMPT, RuleStore.BG_POLICY_BLOCK };
+        TextView[] choices = new TextView[options.length];
+        for (int i = 0; i < options.length; i++) {
+            final String value = values[i];
+            TextView choice = UiKit.chip(this, pal, options[i], value.equals(policy[0]), pal.primary, 0xFFFFFFFF);
+            choices[i] = choice;
+            LinearLayout.LayoutParams choiceLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            choiceLp.topMargin = ThemePalette.dp(this, 5);
+            box.addView(choice, choiceLp);
+            choice.setOnClickListener(v -> {
+                policy[0] = value;
+                for (int j = 0; j < choices.length; j++) choices[j].setAlpha(values[j].equals(value) ? 1f : 0.65f);
+            });
+            choice.setAlpha(value.equals(policy[0]) ? 1f : 0.65f);
+        }
+
+        new AlertDialog.Builder(this)
+                .setTitle("إعداد خلفية " + app.name)
+                .setView(box)
+                .setPositiveButton("حفظ", (dialog, which) -> {
+                    int kbps;
+                    try { kbps = Integer.parseInt(speed.getText().toString().trim()); }
+                    catch (Exception ignored) { kbps = 64; }
+                    kbps = Math.max(0, Math.min(20000, kbps));
+                    store.setBackgroundRule(app.pkg, true, kbps, policy[0]);
+                    if (DataThrottleVpnService.isRunning) launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
+                    renderActiveTab();
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
     /* ==================== TAB 2: CUT & FREEZE (القطع والتجميد) ==================== */
     private View buildFreezeTab() {
         ScrollView sv = new ScrollView(this);

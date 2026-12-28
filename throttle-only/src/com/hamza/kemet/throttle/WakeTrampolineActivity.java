@@ -36,7 +36,7 @@ public final class WakeTrampolineActivity extends Activity {
                 main.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
                 startActivity(main);
             }
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(this, "WAKE_TAP_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
         }
         finish();

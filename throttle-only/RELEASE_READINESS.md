@@ -75,3 +75,8 @@ On commit `d4b100ac711044fa9ba85861d28a37af295b33df`, GitHub Actions [run #446](
 - `TUN_STABILITY_SOAK=PASS durationMs=601650 exchanges=60 generation=3`.
 
 Run #447 on the later foreground-notification commit failed earlier in the loss-injection phase (`DROPPED_TCP=0`), before process/IPv6 recovery checks. The packet-path counters added in commit `1f895db` retain evidence needed to distinguish a missing TUN write from a host-flow classifier mismatch. No test was removed or relaxed. These emulator results still do not prove global IPv6 Internet reachability or physical-device no-leak behavior.
+
+
+## Single-owner live-probe execution
+
+Run #448 showed two concurrent live probe activity instances arming the same loss injection 11 ms apart, creating two simultaneous TCP flows and aborting one socket. `TunLiveProbeActivity` now uses a process-wide atomic single-owner gate for live, recovery, and soak activities. CI also requires exactly one `LOSS_INJECTION_ARMED` event per initial probe; duplicate activity launches are rejected rather than racing counters or sockets.

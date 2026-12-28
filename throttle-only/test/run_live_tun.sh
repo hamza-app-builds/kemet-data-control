@@ -57,6 +57,12 @@ for attempt in $(seq 1 60); do
 done
 
 RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_LIVE_TEST=' | tail -n 1 || true)"
+LOSS_ARM_COUNT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep -c 'LOSS_INJECTION_ARMED=true' || true)"
+if [ "$LOSS_ARM_COUNT" -ne 1 ]; then
+  echo "Expected exactly one live TUN loss-injection arm event; observed $LOSS_ARM_COUNT."
+  adb logcat -d -v threadtime -t 3000 || true
+  exit 1
+fi
 if [ -z "$RESULT" ]; then
   echo "No TUN_LIVE_TEST result was emitted by the probe activity."
   adb devices -l || true

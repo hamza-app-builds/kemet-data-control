@@ -17,6 +17,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** CI-only live TUN probe. The manifest protects this activity with android.permission.DUMP. */
 public final class TunLiveProbeActivity extends Activity {
@@ -31,6 +32,8 @@ public final class TunLiveProbeActivity extends Activity {
     private static final int LIVE_UDP_READ_TIMEOUT_MS = 20_000;
     private static final long LIVE_TCP_RETRANSMIT_DEADLINE_MS = 20_000L;
     private static final String EXTRA_RECOVERY_ONLY = "recovery_only";
+    private static final AtomicBoolean ACTIVE_PROBE = new AtomicBoolean(false);
+    private AtomicBoolean ownedProbeGate;
     private volatile boolean stopAfterRecovery = false;
 
     @Override
@@ -42,6 +45,12 @@ public final class TunLiveProbeActivity extends Activity {
                 && getIntent().getBooleanExtra("soak_only", false);
         stopAfterRecovery = getIntent() != null
                 && getIntent().getBooleanExtra("stop_after_recovery", false);
+        if (!ACTIVE_PROBE.compareAndSet(false, true)) {
+            Log.w(TAG, "DUPLICATE_PROBE_ACTIVITY_REJECTED recovery=" + recoveryOnly + " soak=" + soakOnly);
+            finish();
+            return;
+        }
+        ownedProbeGate = ACTIVE_PROBE;
         Runnable task = soakOnly ? this::runStabilitySoak
                 : (recoveryOnly ? this::runProcessRecoveryProbe : this::runLiveProbe);
         new Thread(task, soakOnly ? "LiveTunStabilitySoak"
@@ -133,6 +142,7 @@ public final class TunLiveProbeActivity extends Activity {
         }
 
         writeResult(result);
+        releaseProbeGate();
         Log.i(TAG, result);
         if (leaveVpnRunningForProcessRestart) {
             // The CI host terminates this app process via ActivityManager's crash command.
@@ -216,6 +226,7 @@ public final class TunLiveProbeActivity extends Activity {
             } catch (Exception ignored) {}
         }
         writeResult(result);
+        releaseProbeGate();
         Log.i(TAG, result);
         runOnUiThread(this::finish);
     }
@@ -270,8 +281,15 @@ public final class TunLiveProbeActivity extends Activity {
             }
         }
         writeResult(result);
+        releaseProbeGate();
         Log.i(TAG, result);
         runOnUiThread(this::finish);
+    }
+
+    private void releaseProbeGate() {
+        AtomicBoolean gate = ownedProbeGate;
+        ownedProbeGate = null;
+        if (gate != null) gate.set(false);
     }
 
     private void probeIpv6TunCapture() throws Exception {

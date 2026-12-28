@@ -118,6 +118,15 @@ public final class TunProxyEngine {
         LIVE_TEST_IPV6_FAIL_CLOSED_ARMED.set(true);
     }
     public static int getLiveTestIpv6FailClosedDropCount() { return LIVE_TEST_IPV6_FAIL_CLOSED_DROPS.get(); }
+    private static boolean isLiveTestIpv6ProbeDestination(byte[] address) {
+        if (address == null || address.length != 16) return false;
+        int[] expected = {0xFD, 0x42, 0x6D, 0x61, 0x68, 0x62, 0x61, 0x73,
+                0, 0, 0, 0, 0, 0, 0, 2};
+        for (int i = 0; i < expected.length; i++) {
+            if ((address[i] & 0xFF) != expected[i]) return false;
+        }
+        return true;
+    }
     public static void disarmLiveTestIpv6FailClosedProbe() { LIVE_TEST_IPV6_FAIL_CLOSED_ARMED.set(false); }
 
     private static boolean isTcpPayloadPacket(byte[] packet) {
@@ -678,8 +687,8 @@ public final class TunProxyEngine {
                     packet = ipv6Translator.toIpv4(buf, len);
                     if (packet == null) {
                         if (LIVE_TEST_IPV6_FAIL_CLOSED_ARMED.get() && parsedIpv6 != null
-                                && (!Ipv6PacketUtil.isGlobalUnicast(parsedIpv6.source)
-                                    || !Ipv6PacketUtil.isGlobalUnicast(parsedIpv6.destination))) {
+                                && parsedIpv6.nextHeader == Ipv6PacketUtil.NEXT_TCP
+                                && isLiveTestIpv6ProbeDestination(parsedIpv6.destination)) {
                             LIVE_TEST_IPV6_FAIL_CLOSED_DROPS.incrementAndGet();
                         }
                         continue;

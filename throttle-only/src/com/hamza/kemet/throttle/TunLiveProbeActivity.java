@@ -72,6 +72,7 @@ public final class TunLiveProbeActivity extends Activity {
                 throw new IllegalStateException("A fresh live-test VPN TUN generation did not become ready");
             }
 
+            waitForActiveVpnIpv4DefaultRoute();
             TunProxyEngine.armLiveTestLossInjection();
             tcpBytes = probeTcp();
             Log.i(TAG, "TCP_PROBE=PASS bytes=" + tcpBytes);
@@ -272,6 +273,52 @@ public final class TunLiveProbeActivity extends Activity {
         if (rejectAccept.isAlive()) throw new IllegalStateException("TLS rejection test timed out");
         if (rejectServerFailure.get() != null) throw new IllegalStateException("TLS rejection server test failed", rejectServerFailure.get());
         Log.i(TAG, "TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN");
+    }
+
+    private void waitForActiveVpnIpv4DefaultRoute() throws Exception {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                getSystemService(CONNECTIVITY_SERVICE);
+        if (cm == null) throw new IllegalStateException("ConnectivityManager unavailable");
+        long deadline = System.currentTimeMillis() + 15_000L;
+        String last = "no active network";
+        while (System.currentTimeMillis() < deadline) {
+            android.net.Network active = cm.getActiveNetwork();
+            android.net.NetworkCapabilities caps = active != null ? cm.getNetworkCapabilities(active) : null;
+            android.net.LinkProperties lp = active != null ? cm.getLinkProperties(active) : null;
+            boolean vpn = caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+            boolean defaultV4 = false;
+            if (lp != null) {
+                for (android.net.RouteInfo route : lp.getRoutes()) {
+                    android.net.IpPrefix dst = route.getDestination();
+                    if (dst != null && dst.getPrefixLength() == 0
+                            && dst.getAddress() instanceof java.net.Inet4Address
+                            && dst.getAddress().isAnyLocalAddress()) {
+                        defaultV4 = true;
+                        break;
+                    }
+                }
+            }
+            last = "active=" + active + " caps=" + caps + " iface="
+                    + (lp != null ? lp.getInterfaceName() : "null")
+                    + " routes=" + (lp != null ? lp.getRoutes() : "null");
+            if (vpn && lp != null && defaultV4 && lp.getInterfaceName() != null
+                    && lp.getInterfaceName().startsWith("tun")) {
+                Log.i(TAG, "VPN_ACTIVE=PASS iface=" + lp.getInterfaceName()
+                        + " routes=" + lp.getRoutes());
+                return;
+            }
+            Thread.sleep(250L);
+        }
+        StringBuilder networks = new StringBuilder();
+        for (android.net.Network network : cm.getAllNetworks()) {
+            android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(network);
+            android.net.LinkProperties props = cm.getLinkProperties(network);
+            networks.append(" [").append(network).append(" caps=").append(nc)
+                    .append(" iface=").append(props != null ? props.getInterfaceName() : "null")
+                    .append(" routes=").append(props != null ? props.getRoutes() : "null").append("]");
+        }
+        throw new IllegalStateException("Active app network lacks VPN IPv4 default route after wait: "
+                + last + " allNetworks=" + networks);
     }
 
     private int probeTcp() throws Exception {

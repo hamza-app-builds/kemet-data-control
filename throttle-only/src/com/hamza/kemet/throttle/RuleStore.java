@@ -423,7 +423,7 @@ public final class RuleStore {
     public synchronized void setMonthlyBudgetEnabled(boolean enabled) {
         if (enabled && !monthlyBudgetEnabled) {
             monthlyCycleStartDate = todayKey();
-            monthlyCycleBytes.set(0L);
+            monthlyCycleBytes.set(getTotalTodayBytes());
         }
         monthlyBudgetEnabled = enabled;
         saveSettings();
@@ -584,7 +584,6 @@ public final class RuleStore {
     }
 
     private synchronized void checkMidnightReset() {
-        checkMonthlyCycleReset();
         String today = todayKey();
         if (!today.equals(statsDate)) {
             if (totalTodayBytes.get() > 0) {
@@ -606,6 +605,8 @@ public final class RuleStore {
             dohQueriesCount.set(0);
             saveStats();
         }
+        // Run after the daily rollover so the first day of a new quota cycle starts at zero.
+        checkMonthlyCycleReset();
     }
 
     private void trimDailyHistory() {

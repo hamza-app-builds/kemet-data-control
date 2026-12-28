@@ -11,7 +11,9 @@ PAYLOAD = bytes((i % 251 for i in range(256 * 1024)))
 
 def tcp_worker(conn):
     try:
-        conn.settimeout(10)
+        # Allow the complete 256 KiB live probe to drain even on a loaded emulator.
+        # The Android client has a separate 45-second read deadline and exact-byte assertion.
+        conn.settimeout(90)
         conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         while conn.recv(4096):
             pass

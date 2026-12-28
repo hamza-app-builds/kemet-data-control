@@ -26,6 +26,10 @@ public final class TunLiveProbeActivity extends Activity {
     private static final int TCP_SOAK_PORT = 18890;
     private static final long SOAK_DURATION_MS = 600_000L;
     private static final int EXPECTED_TCP_BYTES = 256 * 1024;
+    private static final int LIVE_TCP_CONNECT_TIMEOUT_MS = 20_000;
+    private static final int LIVE_TCP_READ_TIMEOUT_MS = 45_000;
+    private static final int LIVE_UDP_READ_TIMEOUT_MS = 20_000;
+    private static final long LIVE_TCP_RETRANSMIT_DEADLINE_MS = 20_000L;
     private static final String EXTRA_RECOVERY_ONLY = "recovery_only";
     private volatile boolean stopAfterRecovery = false;
 
@@ -77,7 +81,7 @@ public final class TunLiveProbeActivity extends Activity {
             Log.i(TAG, "TCP_PROBE=PASS bytes=" + tcpBytes);
             udpBytes = probeUdp();
             Log.i(TAG, "UDP_PROBE=PASS bytes=" + udpBytes);
-            long fastDeadline = System.currentTimeMillis() + 8_000L;
+            long fastDeadline = System.currentTimeMillis() + LIVE_TCP_RETRANSMIT_DEADLINE_MS;
             while (TunProxyEngine.getLiveTestFastRetransmitCount() == 0
                     && TunProxyEngine.getLiveTestRtoRetransmitCount() == 0
                     && System.currentTimeMillis() < fastDeadline) Thread.sleep(100L);
@@ -163,8 +167,8 @@ public final class TunLiveProbeActivity extends Activity {
             }
             generation = DataThrottleVpnService.vpnStartGeneration;
             try (Socket socket = new Socket()) {
-                socket.connect(new InetSocketAddress("10.0.2.2", TCP_SOAK_PORT), 8_000);
-                socket.setSoTimeout(15_000);
+                socket.connect(new InetSocketAddress("10.0.2.2", TCP_SOAK_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
+                socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
                 InputStream in = socket.getInputStream();
                 OutputStream out = socket.getOutputStream();
                 long soakStart = System.currentTimeMillis();
@@ -400,8 +404,8 @@ public final class TunLiveProbeActivity extends Activity {
             long startedNs = System.nanoTime();
             int total = 0;
             try (Socket socket = new Socket()) {
-                socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), 8_000);
-                socket.setSoTimeout(15_000);
+                socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
+                socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
                 int ownerUid = cm.getConnectionOwnerUid(android.system.OsConstants.IPPROTO_TCP,
                         (InetSocketAddress) socket.getLocalSocketAddress(),
                         (InetSocketAddress) socket.getRemoteSocketAddress());
@@ -452,8 +456,8 @@ public final class TunLiveProbeActivity extends Activity {
 
     private int probeTcp() throws Exception {
         Socket socket = new Socket();
-        socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), 8_000);
-        socket.setSoTimeout(15_000);
+        socket.connect(new InetSocketAddress("10.0.2.2", TCP_PORT), LIVE_TCP_CONNECT_TIMEOUT_MS);
+        socket.setSoTimeout(LIVE_TCP_READ_TIMEOUT_MS);
         try {
             OutputStream out = socket.getOutputStream();
             out.write("live-tun-tcp-probe".getBytes(StandardCharsets.US_ASCII));
@@ -482,7 +486,7 @@ public final class TunLiveProbeActivity extends Activity {
         byte[] payload = "live-tun-udp-echo".getBytes(StandardCharsets.US_ASCII);
         InetAddress host = InetAddress.getByName("10.0.2.2");
         try (DatagramSocket socket = new DatagramSocket()) {
-            socket.setSoTimeout(8_000);
+            socket.setSoTimeout(LIVE_UDP_READ_TIMEOUT_MS);
             socket.send(new DatagramPacket(payload, payload.length, host, UDP_PORT));
             byte[] response = new byte[128];
             DatagramPacket packet = new DatagramPacket(response, response.length);

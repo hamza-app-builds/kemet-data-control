@@ -5,7 +5,7 @@ import threading
 
 TCP_PORT = 18888
 UDP_PORT = 18889
-PAYLOAD = bytes((i % 251 for i in range(256 * 1024))
+PAYLOAD = bytes((i % 251 for i in range(256 * 1024)))
 
 
 def tcp_worker(conn):

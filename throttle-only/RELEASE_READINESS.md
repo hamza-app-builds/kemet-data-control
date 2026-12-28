@@ -46,3 +46,8 @@ Commit `baf45cf7356b96d5455829ecb1e6770b9b93f7c5` completed GitHub Actions [run 
 - IPv6 route/capture and ULA fail-closed results are detailed in [IPv6 support status](docs/IPV6_SUPPORT.md); the public IPv6 upstream was unavailable, so global IPv6 Internet reachability and physical-device leak tests are still open.
 
 These results close the named emulator scenarios only; they do not certify a complete userspace TCP stack, OEM behavior, or physical-device release readiness. The run used a temporary CI-only signing key because the original upgrade signer was not provisioned; its APK artifact is not an installable in-place update. Hotspot/proxy/TLS/QR-to-hotspot/per-device shaping remain excluded product scope, and the static source/manifest guard is required to keep those paths absent.
+
+
+## Additional IPv6 UDP acceptance work
+
+The next live emulator acceptance sends a global-unicast IPv6 UDP datagram and a ULA IPv6 UDP datagram through the app's default VPN route. It requires the global datagram to be observed after translation in the real TUN reader and the ULA datagram to be observed as dropped before upstream socket creation. These assertions are deliberately distinct from remote IPv6 Internet reachability; a successful run cannot close the physical dual-stack/IPv6-only no-leak release gate.

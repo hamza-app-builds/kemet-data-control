@@ -93,6 +93,8 @@ public final class TunProxyEngine {
     private static final AtomicBoolean LIVE_TEST_IPV6_CAPTURE_ARMED = new AtomicBoolean(false);
     private static final AtomicInteger LIVE_TEST_IPV6_CAPTURED_PACKETS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_IPV6_FAIL_CLOSED_PACKETS = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_IPV6_UDP_CAPTURED_PACKETS = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_IPV6_UDP_FAIL_CLOSED_PACKETS = new AtomicInteger(0);
 
     public static void armLiveTestLossInjection() {
         LIVE_TEST_PAYLOADS_BEFORE_DROP.set(8);
@@ -126,11 +128,19 @@ public final class TunProxyEngine {
     public static void armLiveTestIpv6CaptureProbe() {
         LIVE_TEST_IPV6_CAPTURED_PACKETS.set(0);
         LIVE_TEST_IPV6_FAIL_CLOSED_PACKETS.set(0);
+        LIVE_TEST_IPV6_UDP_CAPTURED_PACKETS.set(0);
+        LIVE_TEST_IPV6_UDP_FAIL_CLOSED_PACKETS.set(0);
         LIVE_TEST_IPV6_CAPTURE_ARMED.set(true);
     }
     public static int getLiveTestIpv6CapturedPacketCount() { return LIVE_TEST_IPV6_CAPTURED_PACKETS.get(); }
     public static int getLiveTestIpv6FailClosedPacketCount() {
         return LIVE_TEST_IPV6_FAIL_CLOSED_PACKETS.get();
+    }
+    public static int getLiveTestIpv6UdpCapturedPacketCount() {
+        return LIVE_TEST_IPV6_UDP_CAPTURED_PACKETS.get();
+    }
+    public static int getLiveTestIpv6UdpFailClosedPacketCount() {
+        return LIVE_TEST_IPV6_UDP_FAIL_CLOSED_PACKETS.get();
     }
     private static boolean isLiveTestIpv6BlockedDestination(byte[] address) {
         if (address == null || address.length != 16) return false;
@@ -709,14 +719,23 @@ public final class TunProxyEngine {
                     catch (RuntimeException malformedIpv6) { /* malformed packets fail closed */ }
                     packet = ipv6Translator.toIpv4(buf, len);
                     if (LIVE_TEST_IPV6_CAPTURE_ARMED.get() && parsedIpv6 != null
-                            && parsedIpv6.nextHeader == Ipv6PacketUtil.NEXT_TCP
                             && Ipv6PacketUtil.isTunAddress(parsedIpv6.source)) {
-                        if (packet == null
-                                && isLiveTestIpv6BlockedDestination(parsedIpv6.destination)) {
-                            LIVE_TEST_IPV6_FAIL_CLOSED_PACKETS.incrementAndGet();
-                        } else if (packet != null
-                                && isLiveTestIpv6ProbeDestination(parsedIpv6.destination)) {
-                            LIVE_TEST_IPV6_CAPTURED_PACKETS.incrementAndGet();
+                        if (parsedIpv6.nextHeader == Ipv6PacketUtil.NEXT_TCP) {
+                            if (packet == null
+                                    && isLiveTestIpv6BlockedDestination(parsedIpv6.destination)) {
+                                LIVE_TEST_IPV6_FAIL_CLOSED_PACKETS.incrementAndGet();
+                            } else if (packet != null
+                                    && isLiveTestIpv6ProbeDestination(parsedIpv6.destination)) {
+                                LIVE_TEST_IPV6_CAPTURED_PACKETS.incrementAndGet();
+                            }
+                        } else if (parsedIpv6.nextHeader == Ipv6PacketUtil.NEXT_UDP) {
+                            if (packet == null
+                                    && isLiveTestIpv6BlockedDestination(parsedIpv6.destination)) {
+                                LIVE_TEST_IPV6_UDP_FAIL_CLOSED_PACKETS.incrementAndGet();
+                            } else if (packet != null
+                                    && isLiveTestIpv6ProbeDestination(parsedIpv6.destination)) {
+                                LIVE_TEST_IPV6_UDP_CAPTURED_PACKETS.incrementAndGet();
+                            }
                         }
                     }
                     if (packet == null) continue;

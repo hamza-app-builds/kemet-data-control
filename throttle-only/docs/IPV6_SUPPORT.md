@@ -43,3 +43,6 @@ On commit `baf45cf7356b96d5455829ecb1e6770b9b93f7c5`, GitHub Actions run [#444](
 - `IPV6_FAIL_CLOSED=PASS ulaPacketsDropped=3`, proving the tested ULA packets were rejected inside TUN without creating an upstream socket.
 
 This is emulator capture/fail-closed evidence only. Real global IPv6 TCP/UDP reachability and no-leak verification on a dual-stack and IPv6-only physical network remain open release gates.
+
+
+The successful run #444 (commit `baf45cf`) confirms TCP-only IPv6 checks: one global IPv6 TCP packet entered the translator, and three ULA TCP packets were dropped inside TUN. It did not exercise live IPv6 UDP. A subsequent emulator run must pass the explicit `IPV6_UDP_TUN_CAPTURE` and `IPV6_UDP_FAIL_CLOSED` assertions added to the probe before IPv6 UDP TUN capture/fail-closed behavior can be marked verified. Neither TCP nor UDP capture alone proves a successful public IPv6 upstream session or a no-leak test on a physical dual-stack/IPv6-only network.

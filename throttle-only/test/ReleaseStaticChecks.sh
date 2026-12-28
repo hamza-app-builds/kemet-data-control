@@ -371,7 +371,12 @@ grep -Fq 'private void observePhysicalNetworkState()' "$SRC/DataThrottleVpnServi
 grep -Fq 'if (!liveTunTestMode && isRunning) physicalNetworkWasLost = true;' "$SRC/DataThrottleVpnService.java"
 grep -Fq 'NETWORK_RETURN_REBUILD source=' "$ROOT/test/run_live_tun.sh"
 grep -Fq 'getLiveTestIpv6FailClosedPacketCount()' "$SRC/TunProxyEngine.java"
-echo "LIVE IPV6 TUN CAPTURE AND FAIL-CLOSED CHECKS PASSED"
+grep -Fq 'IPV6_UDP_TUN_CAPTURE=PASS' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'IPV6_UDP_FAIL_CLOSED=PASS ulaPacketsDropped=' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'getLiveTestIpv6UdpCapturedPacketCount()' "$SRC/TunProxyEngine.java"
+grep -Fq 'getLiveTestIpv6UdpFailClosedPacketCount()' "$SRC/TunProxyEngine.java"
+grep -Fq 'IPV6_UDP_TUN_CAPTURE=' "$ROOT/test/run_live_tun.sh"
+echo "LIVE IPV6 TCP/UDP TUN CAPTURE AND FAIL-CLOSED CHECKS PASSED"
 echo "IPV6 HEADER AND TRANSPORT CHECKSUM FOUNDATION TESTS PASSED"
 
 # Live TCP fast-retransmit accounting must retain SACK duplicate ACKs across receive-window updates.

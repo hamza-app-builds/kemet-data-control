@@ -70,12 +70,16 @@ APP_RATE_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'APP_RATE_CAP_TEST=' 
 IPV4_IPV6_ROUTE_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV4_IPV6_ROUTE_ACTIVE=' | tail -n 1 || true)"
 IPV6_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV6_TUN_CAPTURE=' | tail -n 1 || true)"
 IPV6_FAIL_CLOSED_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV6_FAIL_CLOSED=' | tail -n 1 || true)"
+IPV6_UDP_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV6_UDP_TUN_CAPTURE=' | tail -n 1 || true)"
+IPV6_UDP_FAIL_CLOSED_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV6_UDP_FAIL_CLOSED=' | tail -n 1 || true)"
 V6_ROUTES="$(adb shell ip -6 route show table all | tr -d '\r' || true)"
 printf '%s\n' "$RESULT"
 printf '%s\n' "$APP_RATE_RESULT"
 printf '%s\n' "$IPV4_IPV6_ROUTE_RESULT"
 printf '%s\n' "$IPV6_RESULT"
 printf '%s\n' "$IPV6_FAIL_CLOSED_RESULT"
+printf '%s\n' "$IPV6_UDP_RESULT"
+printf '%s\n' "$IPV6_UDP_FAIL_CLOSED_RESULT"
 printf 'IPv6 kernel routes (diagnostic): %s\n' "$V6_ROUTES"
 if ! echo "$IPV4_IPV6_ROUTE_RESULT" | grep -Fq 'IPV4_IPV6_ROUTE_ACTIVE=PASS'; then
   echo "Both IPv4 and IPv6 default routes were not confirmed on the active VPN TUN."
@@ -94,6 +98,18 @@ if ! echo "$IPV6_RESULT" | grep -Fq 'IPV6_TUN_CAPTURE=PASS'; then
 fi
 if ! echo "$IPV6_FAIL_CLOSED_RESULT" | grep -Fq 'IPV6_FAIL_CLOSED=PASS ulaPacketsDropped='; then
   echo "Non-global IPv6 traffic was not observed and rejected inside the live TUN."
+  adb logcat -d -v threadtime -t 3000 || true
+  adb shell dumpsys vpn || true
+  exit 1
+fi
+if ! echo "$IPV6_UDP_RESULT" | grep -Fq 'IPV6_UDP_TUN_CAPTURE=PASS'; then
+  echo "Global IPv6 UDP datagram was not observed entering the live TUN translator."
+  adb logcat -d -v threadtime -t 3000 || true
+  adb shell dumpsys vpn || true
+  exit 1
+fi
+if ! echo "$IPV6_UDP_FAIL_CLOSED_RESULT" | grep -Fq 'IPV6_UDP_FAIL_CLOSED=PASS ulaPacketsDropped='; then
+  echo "Non-global IPv6 UDP traffic was not observed and rejected inside the live TUN."
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys vpn || true
   exit 1

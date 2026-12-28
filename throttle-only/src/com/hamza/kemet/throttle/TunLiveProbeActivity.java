@@ -310,6 +310,8 @@ public final class TunLiveProbeActivity extends Activity {
             if (socket != null) try { socket.close(); } catch (Exception ignored) {}
         }
         probeIpv6FailClosed();
+        probeIpv6UdpTunCapture();
+        probeIpv6UdpFailClosed();
     }
 
     /** A ULA TCP packet must enter the real TUN and be dropped before upstream socket creation. */
@@ -341,6 +343,63 @@ public final class TunLiveProbeActivity extends Activity {
         } finally {
             TunProxyEngine.disarmLiveTestIpv6CaptureProbe();
             if (socket != null) try { socket.close(); } catch (Exception ignored) {}
+        }
+    }
+
+    /** A global IPv6 UDP datagram must be translated from the live TUN reader. */
+    private void probeIpv6UdpTunCapture() throws Exception {
+        assertActiveVpnIpv6DefaultRoute();
+        TunProxyEngine.armLiveTestIpv6CaptureProbe();
+        DatagramSocket socket = new DatagramSocket();
+        try {
+            byte[] payload = "3araby-ipv6-udp".getBytes(StandardCharsets.US_ASCII);
+            DatagramPacket datagram = new DatagramPacket(payload, payload.length,
+                    InetAddress.getByName("2606:4700:4700::1111"), 53);
+            try {
+                socket.send(datagram);
+            } catch (java.io.IOException expectedUpstreamUnavailable) {
+                Log.i(TAG, "IPV6_UDP_PROBE_SEND=EXPECTED_UPSTREAM_UNAVAILABLE "
+                        + expectedUpstreamUnavailable.getClass().getSimpleName());
+            }
+            long deadline = System.currentTimeMillis() + 5_000L;
+            while (TunProxyEngine.getLiveTestIpv6UdpCapturedPacketCount() < 1
+                    && System.currentTimeMillis() < deadline) Thread.sleep(50L);
+            int captured = TunProxyEngine.getLiveTestIpv6UdpCapturedPacketCount();
+            if (captured < 1) {
+                throw new IllegalStateException("Global IPv6 UDP datagram did not enter the live TUN translator");
+            }
+            Log.i(TAG, "IPV6_UDP_TUN_CAPTURE=PASS translatedPackets=" + captured + " route=::/0");
+        } finally {
+            TunProxyEngine.disarmLiveTestIpv6CaptureProbe();
+            socket.close();
+        }
+    }
+
+    /** A ULA IPv6 UDP datagram must be rejected inside TUN before upstream socket creation. */
+    private void probeIpv6UdpFailClosed() throws Exception {
+        TunProxyEngine.armLiveTestIpv6CaptureProbe();
+        DatagramSocket socket = new DatagramSocket();
+        try {
+            byte[] payload = "blocked-ula".getBytes(StandardCharsets.US_ASCII);
+            DatagramPacket datagram = new DatagramPacket(payload, payload.length,
+                    InetAddress.getByName("fd42:6d61:6862:6173::2"), 53);
+            try {
+                socket.send(datagram);
+            } catch (java.io.IOException expectedUlaDrop) {
+                // The packet must still be observed by TUN and rejected before upstream egress.
+            }
+            long deadline = System.currentTimeMillis() + 5_000L;
+            while (TunProxyEngine.getLiveTestIpv6UdpFailClosedPacketCount() < 1
+                    && System.currentTimeMillis() < deadline) Thread.sleep(50L);
+            int dropped = TunProxyEngine.getLiveTestIpv6UdpFailClosedPacketCount();
+            if (dropped < 1) {
+                throw new IllegalStateException("ULA IPv6 UDP datagram was not observed and dropped in live TUN");
+            }
+            Log.i(TAG, "IPV6_UDP_FAIL_CLOSED=PASS ulaPacketsDropped=" + dropped
+                    + " upstreamSocketCreated=false route=::/0");
+        } finally {
+            TunProxyEngine.disarmLiveTestIpv6CaptureProbe();
+            socket.close();
         }
     }
 

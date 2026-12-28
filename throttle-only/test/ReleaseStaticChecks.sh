@@ -307,7 +307,7 @@ grep -Fq 'Weekly usage report rejects invalid end dates' "$ROOT/test/ThrottleSel
 python3 - "$SRC" <<'PY'
 import pathlib, re, sys
 source_root = pathlib.Path(sys.argv[1])
-pattern = re.compile(r'(?<![\\w.])(?:5\\.1\\.0|51\\.0)(?![\\w.])')
+pattern = re.compile(r'(?<![\w.])(?:5\.1\.0|51\.0)(?![\w.])')
 hits = []
 for path in source_root.rglob("*"):
     if path.is_file() and path.suffix in {".java", ".xml"}:

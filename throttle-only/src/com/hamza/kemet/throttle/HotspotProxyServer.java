@@ -304,10 +304,11 @@ public final class HotspotProxyServer {
             openSockets.add(remote);
             try {
                 remote.connect(new InetSocketAddress(host, port), 10_000);
-                remote.setSoTimeout(30_000);
+                // Remote relay timeout is disabled after connect; keep idle tunnels alive.
                 remote.setTcpNoDelay(true);
                 out.write(new byte[] { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 });
                 out.flush();
+                prepareEstablishedRelay(client, remote);
                 relayBidirectional(in, out, remote);
             } finally {
                 openSockets.remove(remote);
@@ -366,11 +367,12 @@ public final class HotspotProxyServer {
                 openSockets.add(remote);
                 try {
                     remote.connect(new InetSocketAddress(host, port), 10_000);
-                    remote.setSoTimeout(30_000);
+                    // Remote relay timeout is disabled after connect; keep idle tunnels alive.
                     remote.setTcpNoDelay(true);
                     out.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
                     out.flush();
-                    relayBidirectional(in, out, remote);
+                    prepareEstablishedRelay(client, remote);
+                relayBidirectional(in, out, remote);
                 } finally {
                     openSockets.remove(remote);
                 }
@@ -404,7 +406,7 @@ public final class HotspotProxyServer {
             openSockets.add(remote);
             try {
                 remote.connect(new InetSocketAddress(host, port), 10_000);
-                remote.setSoTimeout(30_000);
+                // Remote relay timeout is disabled after connect; keep idle tunnels alive.
                 remote.setTcpNoDelay(true);
                 OutputStream rOut = remote.getOutputStream();
                 String firstOut = method + " " + path + " " + version + "\r\n";
@@ -412,6 +414,7 @@ public final class HotspotProxyServer {
                 rOut.write(headerBuf.toByteArray());
                 rOut.write("\r\n".getBytes(StandardCharsets.ISO_8859_1));
                 rOut.flush();
+                prepareEstablishedRelay(client, remote);
                 relayBidirectional(in, out, remote);
             } finally {
                 openSockets.remove(remote);
@@ -419,6 +422,17 @@ public final class HotspotProxyServer {
         } catch (IOException e) {
             sendHttpError(out, "502 Bad Gateway", "Upstream error");
         }
+    }
+
+    private static void prepareEstablishedRelay(Socket client, Socket remote) throws IOException {
+        // The 30-second timeout is only for proxy handshake/header parsing.
+        // Established CONNECT/SOCKS tunnels may legitimately remain idle much longer.
+        client.setSoTimeout(0);
+        remote.setSoTimeout(0);
+        client.setKeepAlive(true);
+        remote.setKeepAlive(true);
+        client.setTcpNoDelay(true);
+        remote.setTcpNoDelay(true);
     }
 
     private void relayBidirectional(InputStream cIn, OutputStream cOut, Socket remote) throws IOException {

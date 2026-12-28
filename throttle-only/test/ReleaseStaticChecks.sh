@@ -348,6 +348,19 @@ grep -Fq 'Smart quota reaches zero after monthly budget is exhausted' "$ROOT/tes
 grep -Fq 'Smart quota does not allocate days beyond the cycle boundary' "$ROOT/test/ThrottleSelfTest.java"
 echo "ADAPTIVE MONTHLY SMART QUOTA REGRESSION CHECKS PASSED"
 
+# Hotspot QR generation is local/offline and validates the Wi-Fi QR payload.
+grep -Fq 'QrCode.encodeText(payload, QrCode.Ecc.MEDIUM)' "$SRC/HotspotQrCode.java"
+grep -Fq 'buildWifiQrPayload(ssid, password)' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'إنشاء QR لشبكة البرنامج' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'WIFI:T:WPA;S:' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'escapeWifiQr' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'Hotspot QR payload escapes reserved Wi-Fi credential characters' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'Offline QR encoder creates a standards-sized matrix with a finder pattern' "$ROOT/test/ThrottleSelfTest.java"
+test -s "$SRC/../io/nayuki/qrcodegen/QrCode.java"
+test -s "$SRC/../io/nayuki/qrcodegen/QrSegment.java"
+test -s "$SRC/../io/nayuki/qrcodegen/BitBuffer.java"
+echo "OFFLINE HOTSPOT QR GENERATION AND REGRESSION CHECKS PASSED"
+
 # TCP retransmissions must consume aggregate/per-app quota and background accounting.
 grep -Fq 'private int accountTcpRetransmission(TcpSession s, int payloadBytes)' "$SRC/TunProxyEngine.java"
 grep -Fq 'int wireBytes = wireBytesTcp(payloadBytes)' "$SRC/TunProxyEngine.java"

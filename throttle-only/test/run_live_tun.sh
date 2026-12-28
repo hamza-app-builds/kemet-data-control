@@ -75,6 +75,11 @@ printf '%s\n' "$IPV6_RESULT"
 printf 'IPv6 kernel routes (diagnostic): %s\n' "$V6_ROUTES"
 if ! echo "$IPV6_RESULT" | grep -Fq 'IPV6_TUN_CAPTURE=PASS'; then
   echo "Global IPv6 TCP was not observed entering the TUN translator."
+  echo "=== Probe diagnostics ==="
+  adb logcat -d -s TUN_LIVE_TEST:I || true
+  adb shell dumpsys vpn || true
+  adb shell dumpsys connectivity || true
+  adb shell ip -6 route show table all || true
   exit 1
 fi
 if ! echo "$TLS_RESULT" | grep -Fq 'TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN'; then

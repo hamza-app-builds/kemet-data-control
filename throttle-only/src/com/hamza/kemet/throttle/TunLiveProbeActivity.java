@@ -301,30 +301,55 @@ public final class TunLiveProbeActivity extends Activity {
     private void assertActiveVpnIpv6DefaultRoute() throws Exception {
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
                 getSystemService(CONNECTIVITY_SERVICE);
-        android.net.Network active = cm != null ? cm.getActiveNetwork() : null;
-        android.net.NetworkCapabilities caps = active != null ? cm.getNetworkCapabilities(active) : null;
-        android.net.LinkProperties lp = active != null ? cm.getLinkProperties(active) : null;
-        boolean vpn = caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
-        boolean defaultV6 = false;
-        if (lp != null) {
-            for (android.net.RouteInfo route : lp.getRoutes()) {
-                android.net.IpPrefix dst = route.getDestination();
-                if (dst != null && dst.getPrefixLength() == 0
-                        && dst.getAddress() instanceof java.net.Inet6Address
-                        && dst.getAddress().isAnyLocalAddress()) {
-                    defaultV6 = true;
-                    break;
+        if (cm == null) throw new IllegalStateException("ConnectivityManager unavailable");
+        // establish() returns the TUN descriptor before ConnectivityService necessarily
+        // publishes the VPN network as this application's active default. Wait for the
+        // app-scoped VPN network, but never accept the physical Wi-Fi/cellular route.
+        long deadline = System.currentTimeMillis() + 15_000L;
+        String lastState = "no active network";
+        while (System.currentTimeMillis() < deadline) {
+            android.net.Network active = cm.getActiveNetwork();
+            android.net.NetworkCapabilities caps = active != null ? cm.getNetworkCapabilities(active) : null;
+            android.net.LinkProperties lp = active != null ? cm.getLinkProperties(active) : null;
+            boolean vpn = caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+            boolean defaultV6 = false;
+            if (lp != null) {
+                for (android.net.RouteInfo route : lp.getRoutes()) {
+                    android.net.IpPrefix dst = route.getDestination();
+                    if (dst != null && dst.getPrefixLength() == 0
+                            && dst.getAddress() instanceof java.net.Inet6Address
+                            && dst.getAddress().isAnyLocalAddress()) {
+                        defaultV6 = true;
+                        break;
+                    }
                 }
             }
+            String iface = lp != null ? lp.getInterfaceName() : null;
+            lastState = "active=" + active + " caps=" + caps + " iface=" + iface
+                    + " routes=" + (lp != null ? lp.getRoutes() : "null");
+            if (vpn && lp != null && defaultV6 && iface != null) {
+                // Emulator VPN interfaces may be dummy0 rather than tun0. The VPN
+                // transport plus the actual ::/0 route is the security property.
+                Log.i(TAG, "IPV6_ROUTE_ACTIVE=PASS iface=" + iface + " routes=" + lp.getRoutes());
+                return;
+            }
+            Thread.sleep(250L);
         }
-        if (!vpn || lp == null || !defaultV6 || lp.getInterfaceName() == null
-                || !lp.getInterfaceName().startsWith("tun")) {
-            throw new IllegalStateException("Active app network lacks VPN IPv6 ::/0 route: active="
-                    + active + " caps=" + caps + " iface=" + (lp != null ? lp.getInterfaceName() : "null")
-                    + " routes=" + (lp != null ? lp.getRoutes() : "null"));
+        StringBuilder networks = new StringBuilder();
+        for (android.net.Network network : cm.getAllNetworks()) {
+            android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(network);
+            android.net.LinkProperties props = cm.getLinkProperties(network);
+            networks.append(" {network=").append(network).append(" caps=").append(nc)
+                    .append(" iface=").append(props != null ? props.getInterfaceName() : "null")
+                    .append(" routes=").append(props != null ? props.getRoutes() : "null").append("}");
         }
-        Log.i(TAG, "IPV6_ROUTE_ACTIVE=PASS iface=" + lp.getInterfaceName()
-                + " routes=" + lp.getRoutes());
+        Log.i(TAG, "VPN_STATE running=" + DataThrottleVpnService.isRunning
+                + " ready=" + DataThrottleVpnService.liveTunTestReady
+                + " generation=" + DataThrottleVpnService.vpnStartGeneration
+                + " liveMode=" + DataThrottleVpnService.liveTunTestMode
+                + " networks=" + networks);
+        throw new IllegalStateException("Active app network did not publish VPN IPv6 ::/0 within 15s: "
+                + lastState);
     }
 
     private int probeTcp() throws Exception {

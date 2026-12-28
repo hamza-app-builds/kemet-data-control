@@ -622,7 +622,7 @@ public final class SettingsTabBuilder {
                 return;
             }
             try {
-                String payload = "WIFI:T:WPA;S:" + escapeWifiQr(ssid) + ";P:" + escapeWifiQr(password) + ";;";
+                String payload = buildWifiQrPayload(ssid, password);
                 android.widget.ImageView qrImage = new android.widget.ImageView(act);
                 qrImage.setImageBitmap(HotspotQrCode.render(payload, 720));
                 qrImage.setAdjustViewBounds(true);
@@ -1209,6 +1209,13 @@ public final class SettingsTabBuilder {
 
         root.addView(card);
     }
+    public static String buildWifiQrPayload(String ssid, String password) {
+        if (ssid == null || ssid.isEmpty() || password == null || password.isEmpty()) {
+            throw new IllegalArgumentException("Wi-Fi SSID and password are required for a protected hotspot QR code");
+        }
+        return "WIFI:T:WPA;S:" + escapeWifiQr(ssid) + ";P:" + escapeWifiQr(password) + ";;";
+    }
+
     private static String escapeWifiQr(String value) {
         return value.replace("\\", "\\\\")
                 .replace(";", "\\;")

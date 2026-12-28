@@ -189,6 +189,19 @@ grep -Fq 's.selKey.interestOps(ops)' "$SRC/TunProxyEngine.java"
 grep -Fq 'if (clientAck == s.serverSeq)' "$SRC/TunProxyEngine.java"
 grep -Fq 's.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_READ);' "$SRC/TunProxyEngine.java"
 grep -Fq 'if (s.finFromServer && s.finFromServerAcked) closeTcpSession(s, false)' "$SRC/TunProxyEngine.java"
+# Guard the live TCP retransmission timer and all SYN-ACK construction paths.
+grep -Fq 'if (hasPendingTcpRetransmissions()) selectTimeout = Math.min(selectTimeout, 100L);' "$SRC/TunProxyEngine.java"
+grep -Fq 'retransmitExpiredTcp(now);' "$SRC/TunProxyEngine.java"
+grep -Fq 'TcpReliability.Sender.Transmission retry = s.downloadSender.pollExpired(nowMs);' "$SRC/TunProxyEngine.java"
+grep -Fq 'rto.onTimeout();' "$SRC/TcpReliability.java"
+python3 - "$SRC/TunProxyEngine.java" <<'PY'
+import sys
+source = open(sys.argv[1], encoding="utf-8").read()
+expected = "byte[] synAck = PacketUtil.buildTcpPacketWithOptions("
+assert source.count(expected) == 3, "All three SYN-ACK paths must preserve negotiated TCP options"
+assert "byte[] synAck = PacketUtil.buildTcpPacket(" not in source, "SYN-ACK path regressed to option-less packet builder"
+print("TCP RETRANSMISSION AND SYN-ACK OPTION STATIC CHECKS PASSED")
+PY
 
 
 grep -Fq -- '--rename-manifest-package "$APP_ID"' "$ROOT/build_apk.sh"

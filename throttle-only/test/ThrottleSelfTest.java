@@ -264,6 +264,18 @@ public final class ThrottleSelfTest {
                 "TCP sender retransmits oldest unacknowledged segment at RTO");
         check(sender.congestionWindowBytes() == 1360L,
                 "TCP timeout invokes congestion loss response");
+        long backedOffRto = sender.retransmissionTimeoutMs();
+        check(backedOffRto == Math.min(TcpReliability.MAX_RTO_MS, senderRto * 2),
+                "TCP retransmission doubles RTO after first timeout");
+        TcpReliability.Sender.Transmission retryAgain =
+                sender.pollExpired(2000L + senderRto + backedOffRto);
+        check(retryAgain != null && retryAgain.sequence == 3000L
+                        && retryAgain.retransmissions == 2,
+                "TCP sender retries again after backed-off RTO");
+        check(sender.acknowledge(3100L, 5100L) == 100,
+                "TCP sender releases retransmitted bytes after cumulative ACK");
+        check(sender.pollExpired(100_000L) == null,
+                "TCP sender stops retransmitting after cumulative ACK");
 
         // 2) PacketUtil TCP/UDP/IPv4 checksum & DNS tests
         int srcIp = 0x0A6FDE01; // 10.111.222.1

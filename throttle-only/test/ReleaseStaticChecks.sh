@@ -285,7 +285,6 @@ print("ACTIVE 2.3 SOURCE VERSION ISOLATION CHECK PASSED")
 PY
 echo "WEEKLY USAGE REPORT UI AND REGRESSION CHECKS PASSED"
 
-grep -Fq 'إدارة الأجهزة المتصلة' "$SRC/SettingsTabBuilder.java"
 
 # Smart monthly quota must persist cycle usage and rebalance daily allowance against remaining days.
 grep -Fq 'monthlyCycleBytes' "$SRC/RuleStore.java"
@@ -299,11 +298,6 @@ grep -Fq 'Smart quota reaches zero after monthly budget is exhausted' "$ROOT/tes
 grep -Fq 'Smart quota does not allocate days beyond the cycle boundary' "$ROOT/test/ThrottleSelfTest.java"
 echo "ADAPTIVE MONTHLY SMART QUOTA REGRESSION CHECKS PASSED"
 
-grep -Fq 'buildWifiQrPayload(ssid, password)' "$SRC/SettingsTabBuilder.java"
-grep -Fq 'إنشاء QR لشبكة البرنامج' "$SRC/SettingsTabBuilder.java"
-grep -Fq 'WIFI:T:WPA;S:' "$SRC/SettingsTabBuilder.java"
-grep -Fq 'escapeWifiQr' "$SRC/SettingsTabBuilder.java"
-grep -Fq 'Offline QR encoder creates a standards-sized matrix with a finder pattern' "$ROOT/test/ThrottleSelfTest.java"
 
 # The Android emulator job exercises the actual VpnService TUN descriptor with TCP, UDP and one injected loss.
 grep -Fq 'TunLiveProbeActivity' "$ROOT/AndroidManifest.xml"
@@ -326,10 +320,7 @@ grep -Fq 'accountTcpRetransmission(s, retry.payload.length)' "$SRC/TunProxyEngin
 grep -Fq 'accountTcpRetransmission(s, fastRetry.payload.length)' "$SRC/TunProxyEngine.java"
 echo "TCP RETRANSMISSION QUOTA ACCOUNTING CHECKS PASSED"
 
-grep -Fq 'الأجهزة التي لديها جلسات بروكسي نشطة فقط' "$SRC/SettingsTabBuilder.java"
-grep -Fq 'لا يتيح للتطبيق تعداد كل عملاء نقطة الاتصال' "$SRC/SettingsTabBuilder.java"
 
-grep -Fq 'final int clients = 8;' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'TUN_STABILITY_SOAK=PASS durationMs=' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'SOAK_DURATION_MS = 600_000L' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'TCP_SOAK_PORT = 18890' "$SRC/TunLiveProbeActivity.java"

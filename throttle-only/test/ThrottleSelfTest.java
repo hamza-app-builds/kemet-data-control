@@ -169,6 +169,35 @@ public final class ThrottleSelfTest {
         check(PacketUtil.transportChecksum(udp, 20, udp.length - 20, srcIp, dstIp, PacketUtil.PROTO_UDP) == 0,
                 "UDP checksum valid");
 
+        check(PacketUtil.isValidIpv4HeaderChecksum(tcp, 20),
+                "IPv4 header validator accepts a correct checksum");
+        byte[] badIpHeader = tcp.clone();
+        badIpHeader[12] ^= 0x01;
+        check(!PacketUtil.isValidIpv4HeaderChecksum(badIpHeader, 20),
+                "IPv4 header validator rejects a corrupted header");
+        check(PacketUtil.isValidTransportChecksum(tcp, 20, tcp.length - 20,
+                        srcIp, dstIp, PacketUtil.PROTO_TCP),
+                "TCP transport validator accepts a correct checksum");
+        byte[] badTcp = tcp.clone();
+        badTcp[badTcp.length - 1] ^= 0x01;
+        check(!PacketUtil.isValidTransportChecksum(badTcp, 20, badTcp.length - 20,
+                        srcIp, dstIp, PacketUtil.PROTO_TCP),
+                "TCP transport validator rejects a corrupted segment");
+        check(PacketUtil.isValidTransportChecksum(udp, 20, udp.length - 20,
+                        srcIp, dstIp, PacketUtil.PROTO_UDP),
+                "UDP transport validator accepts a correct checksum");
+        byte[] zeroChecksumUdp = udp.clone();
+        zeroChecksumUdp[26] = 0;
+        zeroChecksumUdp[27] = 0;
+        check(PacketUtil.isValidTransportChecksum(zeroChecksumUdp, 20, zeroChecksumUdp.length - 20,
+                        srcIp, dstIp, PacketUtil.PROTO_UDP),
+                "IPv4 UDP zero checksum remains valid");
+        byte[] badUdp = udp.clone();
+        badUdp[badUdp.length - 1] ^= 0x01;
+        check(!PacketUtil.isValidTransportChecksum(badUdp, 20, badUdp.length - 20,
+                        srcIp, dstIp, PacketUtil.PROTO_UDP),
+                "UDP transport validator rejects a corrupted datagram");
+
         // 3) AdBlockList Web + OEM + Custom + Whitelist
         check(AdBlockList.isBlocked("pagead2.googlesyndication.com"), "Web ads blocked");
         check(AdBlockList.isOemSystemAdBlocked("ads.oppomobile.com"), "Oppo/ColorOS OEM ads blocked");

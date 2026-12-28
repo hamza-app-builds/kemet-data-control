@@ -1,6 +1,7 @@
 import com.hamza.kemet.throttle.AdBlockList;
 import com.hamza.kemet.throttle.BoundedPacketQueue;
 import com.hamza.kemet.throttle.HotspotProxyServer;
+import com.hamza.kemet.throttle.ShizukuHelper;
 import com.hamza.kemet.throttle.PacketUtil;
 import com.hamza.kemet.throttle.PinHasher;
 import com.hamza.kemet.throttle.TokenBucket;
@@ -236,6 +237,16 @@ public final class ThrottleSelfTest {
                 "Proxy must allow public IPv4 destinations");
         check(HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("2606:4700:4700::1111")),
                 "Proxy must allow public IPv6 destinations");
+
+        // Shizuku shell is restricted to a fixed allowlist; shell metacharacter injection is rejected.
+        check(ShizukuHelper.isAllowedShellCommand("pm disable-user --user 0 com.example.app && am force-stop com.example.app"),
+                "Shizuku allowlist accepts the exact freeze operation");
+        check(ShizukuHelper.isAllowedShellCommand("tc qdisc show dev wlan1"),
+                "Shizuku allowlist accepts read-only tc inspection");
+        check(!ShizukuHelper.isAllowedShellCommand("sh -c id"),
+                "Shizuku allowlist rejects arbitrary shell commands");
+        check(!ShizukuHelper.isAllowedShellCommand("pm disable-user --user 0 com.example.app; rm -rf /"),
+                "Shizuku allowlist rejects shell metacharacter injection");
 
         // 3) AdBlockList Web + OEM + Custom + Whitelist
         check(AdBlockList.isBlocked("pagead2.googlesyndication.com"), "Web ads blocked");

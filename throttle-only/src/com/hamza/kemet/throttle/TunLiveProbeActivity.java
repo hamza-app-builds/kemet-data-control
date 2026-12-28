@@ -291,6 +291,38 @@ public final class TunLiveProbeActivity extends Activity {
             TunProxyEngine.disarmLiveTestIpv6CaptureProbe();
             if (socket != null) try { socket.close(); } catch (Exception ignored) {}
         }
+        probeIpv6FailClosed();
+    }
+
+    /** A ULA TCP packet must enter the real TUN and be dropped before upstream socket creation. */
+    private void probeIpv6FailClosed() throws Exception {
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                getSystemService(CONNECTIVITY_SERVICE);
+        android.net.Network vpnNetwork = cm != null ? cm.getActiveNetwork() : null;
+        if (vpnNetwork == null) throw new IllegalStateException("VPN network unavailable for IPv6 fail-closed probe");
+        TunProxyEngine.armLiveTestIpv6CaptureProbe();
+        Socket socket = null;
+        try {
+            socket = vpnNetwork.getSocketFactory().createSocket();
+            try {
+                socket.connect(new InetSocketAddress(
+                        InetAddress.getByName("fd42:6d61:6862:6173::2"), 443), 1500);
+            } catch (java.io.IOException expectedUlaDrop) {
+                // The TUN engine must reject this ULA destination before upstream egress.
+            }
+            long deadline = System.currentTimeMillis() + 2000L;
+            while (TunProxyEngine.getLiveTestIpv6FailClosedPacketCount() == 0
+                    && System.currentTimeMillis() < deadline) Thread.sleep(50L);
+            int dropped = TunProxyEngine.getLiveTestIpv6FailClosedPacketCount();
+            if (dropped < 1) {
+                throw new IllegalStateException("ULA IPv6 packet was not observed and dropped in the live TUN");
+            }
+            Log.i(TAG, "IPV6_FAIL_CLOSED=PASS ulaPacketsDropped=" + dropped
+                    + " upstreamSocketCreated=false route=::/0");
+        } finally {
+            TunProxyEngine.disarmLiveTestIpv6CaptureProbe();
+            if (socket != null) try { socket.close(); } catch (Exception ignored) {}
+        }
     }
 
     private void assertActiveVpnIpv6DefaultRoute() throws Exception {

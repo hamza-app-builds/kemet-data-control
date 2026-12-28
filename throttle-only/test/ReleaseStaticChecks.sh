@@ -415,6 +415,9 @@ grep -Fq 'packet, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_UDP' "$SR
 ! grep -Fq 'buf, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_TCP' "$SRC/TunProxyEngine.java"
 ! grep -Fq 'buf, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_UDP' "$SRC/TunProxyEngine.java"
 echo "LIVE IPV6-TO-IPV4 TRANSPORT CHECKSUM BUFFER REGRESSION GUARDS PASSED"
+grep -Fq 'IPV6_FAIL_CLOSED=PASS ulaPacketsDropped=' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'getLiveTestIpv6FailClosedPacketCount()' "$SRC/TunProxyEngine.java"
+echo "LIVE IPV6 TUN CAPTURE AND FAIL-CLOSED CHECKS PASSED"
 echo "IPV6 HEADER AND TRANSPORT CHECKSUM FOUNDATION TESTS PASSED"
 
 # Live TCP fast-retransmit accounting must retain SACK duplicate ACKs across receive-window updates.

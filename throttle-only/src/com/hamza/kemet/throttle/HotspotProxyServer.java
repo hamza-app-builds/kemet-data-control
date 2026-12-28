@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.Enumeration;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ExecutorService;
@@ -55,6 +56,9 @@ public final class HotspotProxyServer {
     private final RuleStore store;
     private final TokenBucket sharedBucket;
     private final Set<Socket> openSockets = ConcurrentHashMap.newKeySet();
+    // Per-hotspot-client live sessions and byte totals (IP address is the identifier exposed by Android).
+    private final ConcurrentHashMap<String, Set<Socket>> clientSocketsByIp = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<String, AtomicLong> clientBytesByIp = new ConcurrentHashMap<>();
     private final AtomicInteger clientCount = new AtomicInteger(0);
     private static final int MAX_AUTH_FAILURE_HOSTS = 256;
     private static final int MAX_AUTH_FAILURES = 5;
@@ -134,6 +138,8 @@ public final class HotspotProxyServer {
             try { s.close(); } catch (Exception ignored) {}
         }
         openSockets.clear();
+        clientSocketsByIp.clear();
+        clientBytesByIp.clear();
         clientCount.set(0);
         activeClients = 0;
         stopLocalHotspot();
@@ -155,6 +161,64 @@ public final class HotspotProxyServer {
 
     public long getLiveKBps() {
         return isRunning ? (sharedBucket.getCurrentBytesPerSec() / 1024L) : 0L;
+    }
+
+    private void registerClientSocket(String clientIp, Socket socket) {
+        clientSocketsByIp.computeIfAbsent(clientIp, key -> ConcurrentHashMap.newKeySet()).add(socket);
+        clientBytesByIp.computeIfAbsent(clientIp, key -> new AtomicLong(0L));
+    }
+
+    private void unregisterClientSocket(String clientIp, Socket socket) {
+        clientSocketsByIp.computeIfPresent(clientIp, (key, sockets) -> {
+            sockets.remove(socket);
+            if (sockets.isEmpty()) {
+                clientBytesByIp.remove(key);
+                return null;
+            }
+            return sockets;
+        });
+    }
+
+    private void recordClientBytes(String clientIp, int bytes) {
+        if (clientIp == null || bytes <= 0) return;
+        AtomicLong counter = clientBytesByIp.get(clientIp);
+        if (counter != null) counter.updateAndGet(current ->
+                bytes > Long.MAX_VALUE - current ? Long.MAX_VALUE : current + bytes);
+    }
+
+    /** Snapshot of currently connected hotspot client IPs and their session byte totals. */
+    public Map<String, Long> getConnectedDevicesSnapshot() {
+        Map<String, Long> snapshot = new TreeMap<>();
+        for (Map.Entry<String, Set<Socket>> entry : clientSocketsByIp.entrySet()) {
+            Set<Socket> sockets = entry.getValue();
+            if (sockets == null || sockets.isEmpty()) continue;
+            AtomicLong bytes = clientBytesByIp.get(entry.getKey());
+            snapshot.put(entry.getKey(), bytes != null ? bytes.get() : 0L);
+        }
+        return snapshot;
+    }
+
+    /** Disconnects all active proxy sessions originating from one hotspot client IP. */
+    public boolean disconnectDevice(String clientIp) {
+        if (clientIp == null || clientIp.trim().isEmpty()) return false;
+        Set<Socket> sockets = clientSocketsByIp.get(clientIp);
+        if (sockets == null || sockets.isEmpty()) return false;
+        for (Socket socket : sockets) {
+            try { socket.close(); } catch (IOException ignored) {}
+        }
+        return true;
+    }
+
+    public static String formatConnectedDeviceLabel(String clientIp, long bytes) {
+        String safeIp = clientIp == null || clientIp.trim().isEmpty() ? "unknown" : clientIp.trim();
+        return safeIp + " — " + formatClientBytes(Math.max(0L, bytes));
+    }
+
+    private static String formatClientBytes(long bytes) {
+        if (bytes >= 1024L * 1024L * 1024L) return String.format(Locale.US, "%.2f GB", bytes / (1024.0 * 1024.0 * 1024.0));
+        if (bytes >= 1024L * 1024L) return String.format(Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0));
+        if (bytes >= 1024L) return String.format(Locale.US, "%.2f KB", bytes / 1024.0);
+        return bytes + " B";
     }
 
     private int effectiveHotspotCapKBps() {
@@ -185,10 +249,14 @@ public final class HotspotProxyServer {
                 client.setSoTimeout(30_000);
                 client.setTcpNoDelay(true);
                 openSockets.add(client);
+                String clientIp = client.getInetAddress() != null
+                        ? client.getInetAddress().getHostAddress() : "unknown";
+                registerClientSocket(clientIp, client);
                 try {
-                    workers.execute(() -> handleClient(client));
+                    workers.execute(() -> handleClient(client, clientIp));
                 } catch (java.util.concurrent.RejectedExecutionException rejected) {
                     openSockets.remove(client);
+                    unregisterClientSocket(clientIp, client);
                     activeClients = clientCount.updateAndGet(v -> Math.max(0, v - 1));
                     try { client.close(); } catch (Exception ignored) {}
                 }
@@ -201,7 +269,7 @@ public final class HotspotProxyServer {
         }
     }
 
-    private void handleClient(Socket client) {
+    private void handleClient(Socket client, String clientIp) {
         try {
             int cap = effectiveHotspotCapKBps();
             if (cap < 0) {
@@ -235,6 +303,7 @@ public final class HotspotProxyServer {
             DiagLog.log(ctx, "HOTSPOT_CLIENT_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
         } finally {
             openSockets.remove(client);
+            unregisterClientSocket(clientIp, client);
             activeClients = clientCount.updateAndGet(v -> Math.max(0, v - 1));
             try { client.close(); } catch (Exception ignored) {}
         }
@@ -314,7 +383,7 @@ public final class HotspotProxyServer {
                 out.write(new byte[] { 0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0 });
                 out.flush();
                 prepareEstablishedRelay(client, remote);
-                relayBidirectional(in, out, remote);
+                relayBidirectional(in, out, remote, client.getInetAddress() != null ? client.getInetAddress().getHostAddress() : "unknown");
             } finally {
                 openSockets.remove(remote);
             }
@@ -396,7 +465,7 @@ public final class HotspotProxyServer {
                     out.write("HTTP/1.1 200 Connection Established\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
                     out.flush();
                     prepareEstablishedRelay(client, remote);
-                relayBidirectional(in, out, remote);
+                relayBidirectional(in, out, remote, client.getInetAddress() != null ? client.getInetAddress().getHostAddress() : "unknown");
                 } finally {
                     openSockets.remove(remote);
                 }
@@ -439,7 +508,7 @@ public final class HotspotProxyServer {
                 rOut.write("\r\n".getBytes(StandardCharsets.ISO_8859_1));
                 rOut.flush();
                 prepareEstablishedRelay(client, remote);
-                relayBidirectional(in, out, remote);
+                relayBidirectional(in, out, remote, client.getInetAddress() != null ? client.getInetAddress().getHostAddress() : "unknown");
             } finally {
                 openSockets.remove(remote);
             }
@@ -459,18 +528,18 @@ public final class HotspotProxyServer {
         remote.setTcpNoDelay(true);
     }
 
-    private void relayBidirectional(InputStream cIn, OutputStream cOut, Socket remote) throws IOException {
+    private void relayBidirectional(InputStream cIn, OutputStream cOut, Socket remote, String clientIp) throws IOException {
         InputStream rIn = remote.getInputStream();
         OutputStream rOut = remote.getOutputStream();
 
-        Thread up = new Thread(() -> copyThrottled(cIn, rOut), "HotspotUp");
+        Thread up = new Thread(() -> copyThrottled(cIn, rOut, clientIp), "HotspotUp");
         up.start();
-        copyThrottled(rIn, cOut);
+        copyThrottled(rIn, cOut, clientIp);
         try { remote.shutdownOutput(); } catch (Exception ignored) {}
         try { up.join(1500); } catch (InterruptedException ignored) {}
     }
 
-    private void copyThrottled(InputStream in, OutputStream out) {
+    private void copyThrottled(InputStream in, OutputStream out, String clientIp) {
         byte[] buf = new byte[4096];
         try {
             int n;
@@ -482,6 +551,7 @@ public final class HotspotProxyServer {
                 }
                 sharedBucket.acquireBlocking(n);
                 store.addHotspotUsedBytes(n);
+                recordClientBytes(clientIp, n);
                 out.write(buf, 0, n);
                 out.flush();
             }

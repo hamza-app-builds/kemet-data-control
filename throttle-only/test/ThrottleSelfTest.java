@@ -1,9 +1,11 @@
 import com.hamza.kemet.throttle.AdBlockList;
 import com.hamza.kemet.throttle.BoundedPacketQueue;
+import com.hamza.kemet.throttle.HotspotProxyServer;
 import com.hamza.kemet.throttle.PacketUtil;
 import com.hamza.kemet.throttle.PinHasher;
 import com.hamza.kemet.throttle.TokenBucket;
 import java.util.Collections;
+import java.net.InetAddress;
 import java.util.HashSet;
 import java.util.Set;
 import java.security.MessageDigest;
@@ -216,6 +218,24 @@ public final class ThrottleSelfTest {
         check(!PacketUtil.isValidTransportChecksum(badUdp, 20, badUdp.length - 20,
                         srcIp, dstIp, PacketUtil.PROTO_UDP),
                 "UDP transport validator rejects a corrupted datagram");
+
+        // 2b) Hotspot proxy SSRF guard: reject local, link-local, CGNAT and ULA targets.
+        check(!HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("127.0.0.1")),
+                "Proxy must reject loopback destinations");
+        check(!HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("10.0.0.1")),
+                "Proxy must reject RFC1918 destinations");
+        check(!HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("169.254.169.254")),
+                "Proxy must reject link-local metadata destinations");
+        check(!HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("100.64.0.1")),
+                "Proxy must reject carrier-grade NAT destinations");
+        check(!HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("fd00::1")),
+                "Proxy must reject IPv6 unique-local destinations");
+        check(!HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("::1")),
+                "Proxy must reject IPv6 loopback destinations");
+        check(HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("1.1.1.1")),
+                "Proxy must allow public IPv4 destinations");
+        check(HotspotProxyServer.isPublicProxyAddress(InetAddress.getByName("2606:4700:4700::1111")),
+                "Proxy must allow public IPv6 destinations");
 
         // 3) AdBlockList Web + OEM + Custom + Whitelist
         check(AdBlockList.isBlocked("pagead2.googlesyndication.com"), "Web ads blocked");

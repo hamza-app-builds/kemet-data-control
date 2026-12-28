@@ -1114,14 +1114,13 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                     final boolean realFrozen = shizukuOk;
                     runOnUiThread(() -> {
                         store.setRule(pkg, RuleStore.MODE_FROZEN, 100, 0, RuleStore.CAP_ACTION_BLOCK, false, realFrozen);
-                        killBgNow(pkg);
                         if (DataThrottleVpnService.isRunning) {
                             launchVpnService(DataThrottleVpnService.ACTION_KILL_PKG, pkg);
                             launchVpnService(DataThrottleVpnService.ACTION_RECONFIGURE, null);
                         }
                         Toast.makeText(this,
                                 realFrozen ? "🧊 تم التجميد الحقيقي عبر Shizuku (pm disable-user)"
-                                           : "🧊 تم التجميد (قطع نت تام + إيقاف عمليات الخلفية)",
+                                           : "🧊 تم التجميد الشبكي (قطع نت تام؛ الإيقاف الإجباري من Shizuku أو إعدادات النظام)",
                                 Toast.LENGTH_SHORT).show();
                         if (appsAdapter != null) appsAdapter.rebuildFiltered();
                         else renderActiveTab();
@@ -1136,7 +1135,6 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                 .setTitle("تأكيد الإيقاف الإجباري")
                 .setMessage("سيتم إيقاف اتصالات التطبيق، وقد يُنفذ Shizuku أمر force-stop. هل تريد المتابعة؟")
                 .setPositiveButton("تأكيد الإيقاف", (dialog, which) -> {
-                    killBgNow(pkg);
                     if (DataThrottleVpnService.isRunning) launchVpnService(DataThrottleVpnService.ACTION_KILL_PKG, pkg);
                     bgExec.execute(() -> {
                         if (ShizukuHelper.isRunning(this) && ShizukuHelper.hasPermission(this)) {
@@ -1147,7 +1145,7 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                             }
                         }
                         runOnUiThread(() -> {
-                            Toast.makeText(this, "تم إيقاف عمليات الخلفية لـ «" + name + "» — يمكنك تأكيد الإيقاف الإجباري من النظام", Toast.LENGTH_SHORT).show();
+                            Toast.makeText(this, "تم قطع اتصالات «" + name + "» — يمكنك تأكيد الإيقاف الإجباري من النظام", Toast.LENGTH_SHORT).show();
                             try {
                                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg)));
                             } catch (Exception ignored) {}
@@ -1156,13 +1154,6 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
                 })
                 .setNegativeButton("إلغاء", null)
                 .show();
-    }
-
-    private void killBgNow(String pkg) {
-        try {
-            ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-            if (am != null) am.killBackgroundProcesses(pkg);
-        } catch (Exception ignored) {}
     }
 
     private void showAppGearDialog(AppEntry item) {

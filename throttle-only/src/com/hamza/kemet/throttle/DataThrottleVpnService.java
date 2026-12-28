@@ -195,6 +195,16 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private synchronized void updateVpnUnderlyingNetworks(String source) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP_MR1) return;
         Network[] underlying = NetworkStateHelper.getUnderlyingInternetNetworks(this);
+        // Never advertise an empty underlay set: it can sever the VPN's own protected
+        // upstream sockets. Keep the previous accepted mapping until a real network
+        // becomes available, then publish that non-empty set on the next callback.
+        if (underlying == null || underlying.length == 0) {
+            if (liveTunTestMode) {
+                android.util.Log.i("TUN_LIVE_TEST", "VPN_UNDERLYING_NETWORKS source="
+                        + source + " count=0 skipped=empty");
+            }
+            return;
+        }
         java.util.ArrayList<String> handles = new java.util.ArrayList<>();
         for (Network network : underlying) handles.add(network.toString());
         java.util.Collections.sort(handles);

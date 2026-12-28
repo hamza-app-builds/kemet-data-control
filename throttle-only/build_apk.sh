@@ -10,8 +10,8 @@ PLATFORM="$SDK/platforms/android-35/android.jar"
 BUILD="$ROOT/build/apk"
 KEYSTORE="${KEYSTORE_PATH:-$HOME/.kemet-keys/kemet-throttle.keystore}"
 KEY_ALIAS="${KEY_ALIAS:-kemetthrottle}"
-APP_ID="${APP_ID:-com.hamza.araby.saverdata}"
-OUT_APK="$ROOT/downloads/3araby-v3.0.apk"
+APP_ID="${APP_ID:-com.hamza.kemet.throttle}"
+OUT_APK="$ROOT/downloads/mahbas-eldata-v2.3.apk"
 
 : "${KEYSTORE_PASSWORD:?Set KEYSTORE_PASSWORD in the build environment}"
 KEY_PASSWORD="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
@@ -79,5 +79,6 @@ echo "6) Signing APK with externally supplied release credentials..."
 echo "7) Verifying APK package identity and signature..."
 BADGING="$("$BT/aapt" dump badging "$OUT_APK")"
 printf '%s\\n' "$BADGING" | grep -Fq "package: name='$APP_ID'" || { echo "ERROR: APK package ID mismatch." >&2; exit 1; }
+printf '%s\\n' "$BADGING" | grep -Fq "versionCode='23'" || { echo "ERROR: APK versionCode must be 23 for the legacy 2.2 upgrade." >&2; exit 1; }
 "$BT/apksigner" verify --verbose --print-certs "$OUT_APK"
 ls -lh "$OUT_APK"

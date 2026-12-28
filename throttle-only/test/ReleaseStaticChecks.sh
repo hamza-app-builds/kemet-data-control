@@ -437,3 +437,9 @@ grep -Fq 'LIVE_TEST_DROPPED_TCP_SEQUENCE.set' "$SRC/TunProxyEngine.java"
 grep -Fq 'getLiveTestRtoRetransmitCount()' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'No live TCP retransmission (fast or RTO) after injected loss' "$SRC/TunLiveProbeActivity.java"
 echo "LIVE TCP FAST/RTO LOSS RECOVERY ASSERTIONS PASSED"
+
+# The live TUN probe must wait for the newly established test-mode VPN, not a stale isRunning flag.
+grep -Fq 'vpnStartGeneration++' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'liveTunTestReady = liveTunTestMode' "$SRC/DataThrottleVpnService.java"
+grep -Fq 'vpnStartGeneration <= previousTunGeneration' "$SRC/TunLiveProbeActivity.java"
+echo "FRESH LIVE TUN GENERATION READINESS CHECKS PASSED"

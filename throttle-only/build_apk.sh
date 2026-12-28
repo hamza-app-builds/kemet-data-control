@@ -10,11 +10,30 @@ PLATFORM="$SDK/platforms/android-35/android.jar"
 BUILD="$ROOT/build/apk"
 KEYSTORE="${KEYSTORE_PATH:-$HOME/.kemet-keys/kemet-throttle.keystore}"
 KEY_ALIAS="${KEY_ALIAS:-kemetthrottle}"
-APP_ID="${APP_ID:-com.hamza.kemet.throttle}"
-EXPECTED_APP_ID="com.hamza.kemet.throttle"
-EXPECTED_VERSION_NAME="2.3"
-EXPECTED_VERSION_CODE="23"
-OUT_APK="$ROOT/downloads/mahbas-eldata-v2.3.apk"
+# AndroidManifest.xml is the single source of truth for package and version metadata.
+read -r MANIFEST_APP_ID EXPECTED_VERSION_NAME EXPECTED_VERSION_CODE < <(
+  python3 - "$ROOT/AndroidManifest.xml" <<'PYMETA'
+import sys
+import xml.etree.ElementTree as ET
+
+root = ET.parse(sys.argv[1]).getroot()
+ns = "{http://schemas.android.com/apk/res/android}"
+package = root.get("package", "")
+version_name = root.get(ns + "versionName", "")
+version_code = root.get(ns + "versionCode", "")
+if not package or not version_name or not version_code.isdigit():
+    raise SystemExit("ERROR: AndroidManifest.xml has incomplete package/version metadata.")
+print(package, version_name, version_code)
+PYMETA
+)
+REQUIRED_APP_ID="com.hamza.kemet.throttle"
+APP_ID="${APP_ID:-$MANIFEST_APP_ID}"
+EXPECTED_APP_ID="$MANIFEST_APP_ID"
+if [ "$EXPECTED_APP_ID" != "$REQUIRED_APP_ID" ]; then
+  echo "ERROR: Canonical manifest package must remain $REQUIRED_APP_ID." >&2
+  exit 1
+fi
+OUT_APK="$ROOT/downloads/mahbas-eldata-v${EXPECTED_VERSION_NAME}.apk"
 
 if [ "$APP_ID" != "$EXPECTED_APP_ID" ]; then
   echo "ERROR: Upgrade builds must keep legacy application ID $EXPECTED_APP_ID." >&2

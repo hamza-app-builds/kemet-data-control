@@ -728,15 +728,15 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             b.setMtu(1500);
             b.addAddress("10.111.222.1", 32);
             b.addRoute("0.0.0.0", 0);
-            // Capture global IPv6 (2000::/3) in the same policy engine while
-            // leaving link-local/multicast/ULA traffic on Android's native path.
-            // Validated TCP/UDP is translated to a synthetic flow identity and
-            // remote sockets connect to the real IPv6 destination.
-            // Capture the entire IPv6 default route. The translator accepts only validated
-            // global-unicast TCP/UDP; unsupported and non-global packets are dropped in TUN.
-            b.addAddress("fd42:6d61:6862:6173::1", 128);
+            // Explicitly enable IPv6 and route every scope into this TUN. The translator
+            // forwards only validated global-unicast TCP/UDP; non-global/unsupported packets
+            // are dropped here instead of falling through to the physical network.
+            b.allowFamily(OsConstants.AF_INET6);
+            b.addAddress("fd42:6d61:6862:6173::1", 64);
             b.addRoute("::", 0);
-            DiagLog.log(this, "IPV6_TUN", "IPv6 TCP/UDP routed through the TUN with protected native upstream sockets.");
+            b.addRoute("fe80::", 10);
+            b.addRoute("ff00::", 8);
+            DiagLog.log(this, "IPV6_TUN", "IPv6 ::/0, fe80::/10 and ff00::/8 routed into TUN; non-global/unsupported traffic fails closed.");
 
             String[] dns = store.getDnsServers();
             b.addDnsServer(dns[0]);

@@ -46,13 +46,21 @@ fi
 
 TLS_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TLS_PIN_TEST=' | tail -n 1 || true)"
 IPV6_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV6_FAIL_CLOSED=' | tail -n 1 || true)"
-V6_DEFAULT_ROUTE="$(adb shell ip -6 route show default | tr -d '\\r' || true)"
-printf '%s\n' "$RESULT"
-printf '%s\n' "$TLS_RESULT"
-printf '%s\n' "$IPV6_RESULT"
-printf 'IPv6 default route: %s\n' "$V6_DEFAULT_ROUTE"
-if ! echo "$V6_DEFAULT_ROUTE" | grep -Eq 'default.*dev tun[0-9]+'; then
+V6_ROUTES="$(adb shell ip -6 route show table all | tr -d '\\r' || true)"
+printf '%s\\n' "$RESULT"
+printf '%s\\n' "$TLS_RESULT"
+printf '%s\\n' "$IPV6_RESULT"
+printf 'IPv6 routes: %s\\n' "$V6_ROUTES"
+if ! echo "$V6_ROUTES" | grep -Eq 'default.*dev tun[0-9]+|::/0.*dev tun[0-9]+'; then
   echo "IPv6 default route is not bound to the VPN TUN; refusing to claim no-leak."
+  exit 1
+fi
+if ! echo "$V6_ROUTES" | grep -Eq 'fe80::/10.*dev tun[0-9]+'; then
+  echo "IPv6 link-local route is not bound to the VPN TUN."
+  exit 1
+fi
+if ! echo "$V6_ROUTES" | grep -Eq 'ff00::/8.*dev tun[0-9]+'; then
+  echo "IPv6 multicast route is not bound to the VPN TUN."
   exit 1
 fi
 if ! echo "$IPV6_RESULT" | grep -Fq 'IPV6_FAIL_CLOSED=PASS'; then

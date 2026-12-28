@@ -270,6 +270,49 @@ public final class ThrottleSelfTest {
                 "Third duplicate ACK fast-retransmits the first unsacked hole");
         check(sackSender.congestionWindowBytes() > 1360L,
                 "Fast retransmit enters Reno fast recovery rather than timeout collapse");
+        // Deterministic end-to-end loss/reordering simulation across sender scoreboard,
+        // receiver reassembly, SACK feedback, fast retransmit, and cumulative recovery.
+        TcpReliability.Sender networkSender = new TcpReliability.Sender(1360);
+        TcpReliability.Reassembly networkReceiver = new TcpReliability.Reassembly();
+        byte[][] flight = new byte[][] {
+                new byte[100], new byte[100], new byte[100], new byte[100]
+        };
+        for (int n = 0; n < flight.length; n++) {
+            java.util.Arrays.fill(flight[n], (byte) (n + 1));
+            check(networkSender.track(1000L + n * 100L, flight[n], 2000L),
+                    "Loss simulation tracks each in-flight TCP segment");
+        }
+        // The first segment is dropped. The following three arrive out of order.
+        check(networkReceiver.offer(1000L, 1100L, flight[1]),
+                "Receiver buffers the first reordered segment after simulated loss");
+        check(networkReceiver.offer(1000L, 1200L, flight[2]),
+                "Receiver buffers the second reordered segment after simulated loss");
+        check(networkReceiver.offer(1000L, 1300L, flight[3]),
+                "Receiver buffers the third reordered segment after simulated loss");
+        long[][] networkSack = networkReceiver.sackBlocks(1000L, 4);
+        check(networkSack.length == 3,
+                "Receiver emits SACK scoreboard for all three out-of-order arrivals");
+        check(networkSender.noteDuplicateAck(1000L, networkSack, 2100L) == null,
+                "First duplicate ACK does not trigger recovery");
+        check(networkSender.noteDuplicateAck(1000L, networkSack, 2101L) == null,
+                "Second duplicate ACK does not trigger recovery");
+        TcpReliability.Sender.Transmission recovered =
+                networkSender.noteDuplicateAck(1000L, networkSack, 2102L);
+        check(recovered != null && recovered.sequence == 1000L
+                        && recovered.payload[0] == 1,
+                "Third duplicate ACK retransmits exactly the simulated missing segment");
+        check(networkReceiver.offer(1000L, recovered.sequence, recovered.payload),
+                "Receiver accepts retransmitted missing segment");
+        byte[] contiguousAfterRecovery = networkReceiver.peekContiguous(1100L, 400);
+        check(contiguousAfterRecovery.length == 300,
+                "Receiver releases the three buffered segments only after the gap is filled");
+        networkReceiver.commit(1100L, contiguousAfterRecovery.length);
+        check(networkReceiver.bytes() == 0 && networkReceiver.segments() == 0,
+                "Receiver frees reassembly memory after successful recovery");
+        check(networkSender.acknowledge(1400L, 2200L) == 400
+                        && networkSender.inFlightBytes() == 0,
+                "Cumulative ACK closes the recovered four-segment flight");
+
         TcpReliability.Sender duplicateResetSender = new TcpReliability.Sender(1360);
         check(duplicateResetSender.track(5000L, new byte[100], 1000L),
                 "Duplicate ACK reset test tracks a segment");

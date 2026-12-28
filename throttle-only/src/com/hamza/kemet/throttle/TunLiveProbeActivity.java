@@ -149,12 +149,13 @@ public final class TunLiveProbeActivity extends Activity {
             if (tcp != EXPECTED_TCP_BYTES || udp <= 0) {
                 throw new IllegalStateException("Recovered TUN traffic mismatch TCP=" + tcp + " UDP=" + udp);
             }
-            result = "TUN_PROCESS_RECOVERY=PASS TCP_BYTES=" + tcp + " UDP_BYTES=" + udp
+            result = (stopAfterRecovery ? "TUN_NETWORK_RECOVERY=PASS" : "TUN_PROCESS_RECOVERY=PASS")
+                    + " TCP_BYTES=" + tcp + " UDP_BYTES=" + udp
                     + " GENERATION=" + DataThrottleVpnService.vpnStartGeneration;
         } catch (Exception error) {
             Log.e(TAG, "VPN process recovery probe failed", error);
-            result = "TUN_PROCESS_RECOVERY=FAIL " + error.getClass().getSimpleName()
-                    + ": " + error.getMessage();
+            result = (stopAfterRecovery ? "TUN_NETWORK_RECOVERY=FAIL " : "TUN_PROCESS_RECOVERY=FAIL ")
+                    + error.getClass().getSimpleName() + ": " + error.getMessage();
         } finally {
             if (stopAfterRecovery) {
                 try {

@@ -5,6 +5,9 @@ set -x
 adb wait-for-device
 timeout 300 bash -c 'until adb shell service check package | grep -q found; do sleep 2; done'
 timeout 300 bash -c 'until adb shell service check activity | grep -q found; do sleep 2; done'
+# Do not start the live TUN probe until the emulator can reach the host-side TCP endpoint.
+adb shell svc wifi enable || true
+timeout 180 bash -c 'until adb shell ping -c 1 -W 2 10.0.2.2 >/dev/null 2>&1; do sleep 2; done'
 echo "=== Hosted runner IPv6 interfaces and routes ==="
 ip -6 addr show || true
 ip -6 route show || true
@@ -98,6 +101,11 @@ adb shell svc data disable || true
 adb shell svc wifi disable
 sleep 6
 adb shell svc wifi enable
+# Wait for Android to validate the restored upstream network before checking auto-wake.
+for attempt in $(seq 1 60); do
+  if adb shell dumpsys connectivity | grep -E 'NetworkAgentInfo.*VALIDATED' >/dev/null; then break; fi
+  sleep 2
+done
 for attempt in $(seq 1 60); do
   NETWORK_LOG="$(adb logcat -d -s TUN_LIVE_TEST:I)"
   ARM_LINE="$(echo "$NETWORK_LOG" | grep -n 'NETWORK_RECOVERY_ARMED' | tail -n 1 | cut -d: -f1 || true)"
@@ -124,12 +132,12 @@ fi
 
 adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity --ez recovery_only true --ez stop_after_recovery true
 for attempt in $(seq 1 30); do
-  NETWORK_RECOVERY_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_PROCESS_RECOVERY=' | tail -n 1 || true)"
+  NETWORK_RECOVERY_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_NETWORK_RECOVERY=' | tail -n 1 || true)"
   if [ -n "$NETWORK_RECOVERY_RESULT" ]; then break; fi
   sleep 2
 done
 echo "$NETWORK_RECOVERY_RESULT"
-if ! echo "$NETWORK_RECOVERY_RESULT" | grep -Fq 'TUN_PROCESS_RECOVERY=PASS'; then
+if ! echo "$NETWORK_RECOVERY_RESULT" | grep -Fq 'TUN_NETWORK_RECOVERY=PASS'; then
   echo "Live TCP/UDP did not recover after network loss and automatic VPN wake."
   adb logcat -d -v threadtime -t 3000 || true
   adb shell dumpsys vpn || true

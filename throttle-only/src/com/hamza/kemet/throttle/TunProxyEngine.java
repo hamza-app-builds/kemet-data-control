@@ -550,7 +550,8 @@ public final class TunProxyEngine {
 
     /* ==================== TUN READER LOOP ==================== */
     private void runTunReaderLoop() {
-        byte[] buf = new byte[32768];
+        // A complete IPv4 packet can occupy up to 65,535 bytes on the TUN descriptor.
+        byte[] buf = new byte[65535];
         while (running) {
             try {
                 int len = tunIn.read(buf);
@@ -962,7 +963,9 @@ public final class TunProxyEngine {
 
     /* ==================== SELECTOR THREAD ==================== */
     private void runSelectorLoop() {
-        ByteBuffer readBuf = ByteBuffer.allocate(16384);
+        // One IPv4 UDP payload may be as large as 65,507 bytes. Share a full-size
+        // datagram buffer; TCP reads still apply their own MSS/window bounds.
+        ByteBuffer readBuf = ByteBuffer.allocate(65507);
         long lastCleanupMs = System.currentTimeMillis();
 
         while (running) {
@@ -1249,7 +1252,6 @@ public final class TunProxyEngine {
             if (key.isWritable()) drainUdpUpload(us);
             if (!key.isReadable()) return;
             readBuf.clear();
-            readBuf.limit(4096);
             int n = us.channel.read(readBuf);
             if (n <= 0) return;
             us.lastActivityMs = System.currentTimeMillis();

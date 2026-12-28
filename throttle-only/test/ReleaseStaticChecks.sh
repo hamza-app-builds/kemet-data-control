@@ -377,7 +377,11 @@ grep -Fq 'لا يتيح للتطبيق تعداد كل عملاء نقطة ال�
 echo "HOTSPOT DEVICE SCOPE LIMITATION CHECKS PASSED"
 
 # Hotspot proxy TLS listener and pin-verifying client must be real TLS transports.
-grep -Fq 'ProxyTlsIdentity.createServerSocket(ctx, hotspotAddress, PROXY_TLS_PORT)' "$SRC/HotspotProxyServer.java"
+grep -Fq 'ProxyTlsIdentity.createServerSocket(ctx, hotspotAddress, tlsPortOverride)' "$SRC/HotspotProxyServer.java"
+grep -Fq 'this(ctx, store, null, PROXY_TLS_PORT)' "$SRC/HotspotProxyServer.java"
+grep -Fq 'TLS_HOTSPOT_E2E=PASS REAL_LISTENER ACCEPT_PIN REJECT_WRONG_PIN REJECT_BAD_AUTH ACCEPT_GOOD_AUTH' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'new HotspotProxyServer(this, store,' "$SRC/TunLiveProbeActivity.java"
+grep -Fq 'ProxyTlsIdentity.connectPinned("127.0.0.1", port, pin)' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'if (client instanceof SSLSocket) ((SSLSocket) client).startHandshake();' "$SRC/HotspotProxyServer.java"
 grep -Fq 'SSLSocket connectPinned(String host, int port, String expectedFingerprint)' "$SRC/ProxyTlsIdentity.java"
 grep -Fq 'Proxy TLS certificate fingerprint mismatch' "$SRC/ProxyTlsIdentity.java"

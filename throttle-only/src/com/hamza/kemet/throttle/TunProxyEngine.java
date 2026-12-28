@@ -90,6 +90,9 @@ public final class TunProxyEngine {
     private static final AtomicInteger LIVE_TEST_WINDOW_CHANGED_DUP_ACKS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_CLASSIFIER_EVENTS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_DEBUG_EVENTS = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_TUN_WRITE_PACKETS = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_TCP_CLASSIFIER_PACKETS = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_HOST_TCP_PAYLOAD_CANDIDATES = new AtomicInteger(0);
     private static final AtomicBoolean LIVE_TEST_IPV6_CAPTURE_ARMED = new AtomicBoolean(false);
     private static final AtomicInteger LIVE_TEST_IPV6_CAPTURED_PACKETS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_IPV6_FAIL_CLOSED_PACKETS = new AtomicInteger(0);
@@ -108,7 +111,11 @@ public final class TunProxyEngine {
         LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.set(0);
         LIVE_TEST_CLASSIFIER_EVENTS.set(0);
         LIVE_TEST_DEBUG_EVENTS.set(0);
+        LIVE_TEST_TUN_WRITE_PACKETS.set(0);
+        LIVE_TEST_TCP_CLASSIFIER_PACKETS.set(0);
+        LIVE_TEST_HOST_TCP_PAYLOAD_CANDIDATES.set(0);
         LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.set(true);
+        android.util.Log.i("TUN_LIVE_TEST", "LOSS_INJECTION_ARMED=true dropAfterPayloads=8");
     }
 
     public static int getLiveTestPayloadsPassedBeforeDrop() { return LIVE_TEST_PAYLOADS_PASSED.get(); }
@@ -118,6 +125,9 @@ public final class TunProxyEngine {
     public static int getLiveTestDuplicateAckCandidateCount() { return LIVE_TEST_DUP_ACK_CANDIDATES.get(); }
     public static int getLiveTestSackDuplicateAckCount() { return LIVE_TEST_SACK_DUP_ACKS.get(); }
     public static int getLiveTestWindowChangedDuplicateAckCount() { return LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.get(); }
+    public static int getLiveTestTunWritePacketCount() { return LIVE_TEST_TUN_WRITE_PACKETS.get(); }
+    public static int getLiveTestTcpClassifierPacketCount() { return LIVE_TEST_TCP_CLASSIFIER_PACKETS.get(); }
+    public static int getLiveTestHostTcpPayloadCandidateCount() { return LIVE_TEST_HOST_TCP_PAYLOAD_CANDIDATES.get(); }
 
     private static void logLiveTcp(String message) {
         if ((LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get() || LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0)
@@ -374,19 +384,25 @@ public final class TunProxyEngine {
         if (!running || packet == null) return;
         boolean droppedForLiveTest = false;
         synchronized (tunWriteLock) {
-            if (LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get()
-                    && LIVE_TEST_CLASSIFIER_EVENTS.getAndIncrement() < 40
-                    && packet.length >= 40 && (packet[0] >>> 4 & 0x0F) == 4
-                    && (packet[9] & 0xFF) == 6) {
-                int ihl = (packet[0] & 0x0F) * 4;
-                if (ihl >= 20 && packet.length >= ihl + 4) {
-                    android.util.Log.i("TUN_LIVE_TEST", "LIVE_TCP_CLASSIFY srcPort="
-                            + PacketUtil.readU16(packet, ihl) + " dstPort="
-                            + PacketUtil.readU16(packet, ihl + 2) + " bytes=" + packet.length
-                            + " match=" + isTcpPayloadPacket(packet));
+            boolean lossArmed = LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get();
+            if (lossArmed) {
+                LIVE_TEST_TUN_WRITE_PACKETS.incrementAndGet();
+                if (packet != null && packet.length >= 40
+                        && (packet[0] >>> 4 & 0x0F) == 4 && (packet[9] & 0xFF) == 6) {
+                    LIVE_TEST_TCP_CLASSIFIER_PACKETS.incrementAndGet();
+                    int classifierEvent = LIVE_TEST_CLASSIFIER_EVENTS.getAndIncrement();
+                    int ihl = (packet[0] & 0x0F) * 4;
+                    if (classifierEvent < 40 && ihl >= 20 && packet.length >= ihl + 4) {
+                        android.util.Log.i("TUN_LIVE_TEST", "LIVE_TCP_CLASSIFY srcPort="
+                                + PacketUtil.readU16(packet, ihl) + " dstPort="
+                                + PacketUtil.readU16(packet, ihl + 2) + " bytes=" + packet.length
+                                + " match=" + isTcpPayloadPacket(packet));
+                    }
                 }
             }
-            if (isTcpPayloadPacket(packet) && LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get()) {
+            boolean liveTestTcpPayload = lossArmed && isTcpPayloadPacket(packet);
+            if (liveTestTcpPayload) {
+                LIVE_TEST_HOST_TCP_PAYLOAD_CANDIDATES.incrementAndGet();
                 int remaining = LIVE_TEST_PAYLOADS_BEFORE_DROP.get();
                 if (remaining > 0) {
                     if (LIVE_TEST_PAYLOADS_BEFORE_DROP.compareAndSet(remaining, remaining - 1)) {

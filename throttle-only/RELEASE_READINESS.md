@@ -56,3 +56,8 @@ The next live emulator acceptance sends a global-unicast IPv6 UDP datagram and a
 ## Foreground-service recovery invariant
 
 A running VPN remains promoted as a foreground service for the lifetime of its active TUN. Disabling persistent notification details switches to the silent, action-free notification channel; it must not call `stopForeground()` while VPN traffic is active. Android's `START_STICKY` restart behavior is not reliable after the service is demoted to a background service. CI now guards this invariant and repeats the process-death recovery test.
+
+
+## Loss-injection diagnostics
+
+The live loss test now records whether the armed engine actually writes packets to TUN, sees IPv4/TCP packets, and classifies payloads for the dedicated host flow. A failed run retains these counters so a missing drop can be distinguished from a bypassed test socket or a host-flow classifier mismatch. The one-packet drop and retransmission assertions remain mandatory.

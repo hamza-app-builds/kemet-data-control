@@ -115,6 +115,9 @@ public final class TunLiveProbeActivity extends Activity {
                     + " DROPPED_TCP=" + TunProxyEngine.getLiveTestDroppedPacketCount()
                     + " FAST_RETRANSMITS=" + TunProxyEngine.getLiveTestFastRetransmitCount()
                     + " RTO_RETRANSMITS=" + TunProxyEngine.getLiveTestRtoRetransmitCount()
+                    + " TUN_WRITE_PACKETS=" + TunProxyEngine.getLiveTestTunWritePacketCount()
+                    + " TCP_CLASSIFIER_PACKETS=" + TunProxyEngine.getLiveTestTcpClassifierPacketCount()
+                    + " HOST_TCP_PAYLOAD_CANDIDATES=" + TunProxyEngine.getLiveTestHostTcpPayloadCandidateCount()
                     + " DUP_ACK_CANDIDATES=" + TunProxyEngine.getLiveTestDuplicateAckCandidateCount()
                     + " SACK_DUP_ACKS=" + TunProxyEngine.getLiveTestSackDuplicateAckCount()
                     + " WINDOW_CHANGED_DUP_ACKS=" + TunProxyEngine.getLiveTestWindowChangedDuplicateAckCount();

@@ -11,7 +11,7 @@ permissions:
 jobs:
   android-build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -132,9 +132,23 @@ jobs:
               if adb logcat -d -s TUN_LIVE_TEST:I | grep -q 'TUN_LIVE_TEST='; then break; fi
               sleep 2
             done
-            RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_LIVE_TEST=' | tail -n 1)"
+            RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_LIVE_TEST=' | tail -n 1 || true)"
+            if [ -z "$RESULT" ]; then
+              echo "No TUN_LIVE_TEST result was emitted by the probe activity."
+              adb devices -l || true
+              adb logcat -d -v threadtime -t 3000 || true
+              adb shell dumpsys vpn || true
+              adb shell dumpsys connectivity || true
+              exit 1
+            fi
             printf '%s\\n' "$RESULT"
-            echo "$RESULT" | grep -Fq 'TUN_LIVE_TEST=PASS'
+            if ! echo "$RESULT" | grep -Fq 'TUN_LIVE_TEST=PASS'; then
+              echo "The live TUN probe reported failure; preserving diagnostic state."
+              adb logcat -d -v threadtime -t 3000 || true
+              adb shell dumpsys vpn || true
+              adb shell dumpsys connectivity || true
+              exit 1
+            fi
 
       - name: Capture emulator diagnostics
         if: always()

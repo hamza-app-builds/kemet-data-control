@@ -765,6 +765,10 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             // only validated global-unicast TCP/UDP; unsupported and non-global packets fail
             // closed inside TUN instead of opening a protected upstream socket.
             b.addAddress("fd42:6d61:6862:6173::1", 128);
+            // Explicitly enable the IPv6 address family as well as installing ::/0.
+            // Some Android/emulator network stacks otherwise publish the LinkProperties
+            // route without delivering IPv6 app sockets to the VPN TUN descriptor.
+            b.allowFamily(OsConstants.AF_INET6);
             b.addRoute("::", 0);
             DiagLog.log(this, "IPV6_TUN", "IPv6 ::/0 routed into VPN; translator drops non-global/unsupported packets before upstream socket creation.");
 

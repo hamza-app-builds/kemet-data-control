@@ -550,7 +550,7 @@ public final class HotspotProxyServer {
     /** Resolve once, reject every non-public answer, then connect to the chosen IP.
      * This prevents LAN/loopback/metadata SSRF and avoids a second DNS lookup at connect time.
      */
-    static boolean isPublicProxyAddress(InetAddress address) {
+    public static boolean isPublicProxyAddress(InetAddress address) {
         if (address == null || address.isAnyLocalAddress() || address.isLoopbackAddress()
                 || address.isLinkLocalAddress() || address.isSiteLocalAddress()
                 || address.isMulticastAddress()) return false;

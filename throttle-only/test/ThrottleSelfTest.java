@@ -93,6 +93,23 @@ public final class ThrottleSelfTest {
                 "IPv6 parser identifies TCP after the base header");
         check(Ipv6PacketUtil.isValidTransportChecksum(ipv6Tcp, parsedIpv6Tcp),
                 "IPv6 TCP pseudo-header checksum validates");
+        byte[] ipv6TcpOptions = new byte[] { 2, 4, 0x05, (byte) 0xB4 };
+        byte[] ipv6TcpWithOptions = Ipv6PacketUtil.buildTcpPacketWithOptions(
+                ipv6Source, 41000, ipv6Destination, 443, 100L, 0L, 0x02, 32768,
+                ipv6TcpOptions, new byte[0]);
+        Ipv6PacketUtil.ParsedPacket parsedIpv6TcpOptions = Ipv6PacketUtil.parse(
+                ipv6TcpWithOptions, ipv6TcpWithOptions.length);
+        check(((ipv6TcpWithOptions[parsedIpv6TcpOptions.transportOffset + 12] >>> 4) & 0x0F) == 6
+                        && parsedIpv6TcpOptions.transportOffset == 40
+                        && Ipv6PacketUtil.isValidTransportChecksum(ipv6TcpWithOptions, parsedIpv6TcpOptions),
+                "IPv6 TCP builder preserves MSS options and recomputes the transport checksum");
+        boolean rejectedUnalignedIpv6TcpOptions = false;
+        try {
+            Ipv6PacketUtil.buildTcpPacketWithOptions(ipv6Source, 41000, ipv6Destination, 443,
+                    100L, 0L, 0x02, 32768, new byte[] { 1, 1, 1 }, new byte[0]);
+        } catch (IllegalArgumentException expected) { rejectedUnalignedIpv6TcpOptions = true; }
+        check(rejectedUnalignedIpv6TcpOptions,
+                "IPv6 TCP builder rejects unaligned option lengths");
         byte[] corruptedIpv6Tcp = ipv6Tcp.clone();
         corruptedIpv6Tcp[corruptedIpv6Tcp.length - 1] ^= 0x01;
         check(!Ipv6PacketUtil.isValidTransportChecksum(corruptedIpv6Tcp,

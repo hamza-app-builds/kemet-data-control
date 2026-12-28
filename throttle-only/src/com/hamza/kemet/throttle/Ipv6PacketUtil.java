@@ -133,10 +133,23 @@ public final class Ipv6PacketUtil {
     public static byte[] buildTcpPacket(byte[] source, int sourcePort, byte[] destination,
                                         int destinationPort, long sequence, long acknowledgement,
                                         int flags, int window, byte[] payload) {
+        return buildTcpPacketWithOptions(source, sourcePort, destination, destinationPort,
+                sequence, acknowledgement, flags, window, new byte[0], payload);
+    }
+
+    /** Builds an IPv6 TCP packet with aligned TCP options and a valid pseudo-header checksum. */
+    public static byte[] buildTcpPacketWithOptions(byte[] source, int sourcePort, byte[] destination,
+                                                   int destinationPort, long sequence, long acknowledgement,
+                                                   int flags, int window, byte[] options, byte[] payload) {
         requireAddress(source);
         requireAddress(destination);
+        if (options == null) options = new byte[0];
+        if ((options.length & 3) != 0 || options.length > 40) {
+            throw new IllegalArgumentException("IPv6 TCP options must be 4-byte aligned and at most 40 bytes");
+        }
         if (payload == null) payload = new byte[0];
-        int tcpLength = 20 + payload.length;
+        int tcpHeaderLength = 20 + options.length;
+        int tcpLength = tcpHeaderLength + payload.length;
         if (tcpLength > 65535) throw new IllegalArgumentException("IPv6 TCP payload is too large");
         byte[] packet = new byte[IPV6_HEADER_BYTES + tcpLength];
         initHeader(packet, source, destination, NEXT_TCP, tcpLength);
@@ -144,10 +157,11 @@ public final class Ipv6PacketUtil {
         writeU16(packet, 42, destinationPort);
         writeU32(packet, 44, sequence);
         writeU32(packet, 48, acknowledgement);
-        packet[52] = 0x50;
+        packet[52] = (byte) ((tcpHeaderLength / 4) << 4);
         packet[53] = (byte) (flags & 0xFF);
         writeU16(packet, 54, window);
-        System.arraycopy(payload, 0, packet, 60, payload.length);
+        System.arraycopy(options, 0, packet, 60, options.length);
+        System.arraycopy(payload, 0, packet, 40 + tcpHeaderLength, payload.length);
         writeU16(packet, 56, checksumValue(packet, 40, tcpLength, source, destination, NEXT_TCP));
         return packet;
     }

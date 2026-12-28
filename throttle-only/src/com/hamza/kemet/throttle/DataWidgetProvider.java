@@ -25,7 +25,7 @@ public final class DataWidgetProvider extends AppWidgetProvider {
                     && !DataThrottleVpnService.isRunning && NetworkStateHelper.hasRealInternet(context)) {
                 WakeArmer.attemptWakeFromBackground(context, "L3_Widget", false);
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         for (int id : appWidgetIds) {
             updateOne(context, appWidgetManager, id);
         }
@@ -38,7 +38,7 @@ public final class DataWidgetProvider extends AppWidgetProvider {
             if (ids != null) {
                 for (int id : ids) updateOne(context, mgr, id);
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     private static void updateOne(Context context, AppWidgetManager mgr, int id) {
@@ -78,6 +78,6 @@ public final class DataWidgetProvider extends AppWidgetProvider {
             rv.setOnClickPendingIntent(R.id.widget_root, openPi);
 
             mgr.updateAppWidget(id, rv);
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 }

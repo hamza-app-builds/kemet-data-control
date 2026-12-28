@@ -27,6 +27,8 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * محبس الداتا v2.0 — Pure-Java NIO Layer-3/4 Userspace NAT, Throttler, Multi-DNS/DoH & Firewall Engine.
@@ -71,6 +73,28 @@ public final class TunProxyEngine {
     private final RuleStore store;
     private final HostCallbacks host;
     private final SecureRandom rnd = new SecureRandom();
+    // Test-only one-shot loss injection, armed exclusively by the protected emulator probe activity.
+    private static final AtomicBoolean LIVE_TEST_DROP_NEXT_TCP_PAYLOAD = new AtomicBoolean(false);
+    private static final AtomicInteger LIVE_TEST_DROPPED_TCP_PACKETS = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_FAST_RETRANSMITS = new AtomicInteger(0);
+
+    public static void armLiveTestLossInjection() {
+        LIVE_TEST_DROPPED_TCP_PACKETS.set(0);
+        LIVE_TEST_FAST_RETRANSMITS.set(0);
+        LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.set(true);
+    }
+
+    public static int getLiveTestDroppedPacketCount() { return LIVE_TEST_DROPPED_TCP_PACKETS.get(); }
+    public static int getLiveTestFastRetransmitCount() { return LIVE_TEST_FAST_RETRANSMITS.get(); }
+
+    private static boolean isTcpPayloadPacket(byte[] packet) {
+        if (packet == null || packet.length < 40 || (packet[0] >>> 4 & 0x0F) != 4
+                || (packet[9] & 0xFF) != 6) return false;
+        int ipHeaderLength = (packet[0] & 0x0F) * 4;
+        if (ipHeaderLength < 20 || packet.length < ipHeaderLength + 20) return false;
+        int tcpHeaderLength = ((packet[ipHeaderLength + 12] >>> 4) & 0x0F) * 4;
+        return tcpHeaderLength >= 20 && packet.length > ipHeaderLength + tcpHeaderLength;
+    }
 
     private final Object tunWriteLock = new Object();
     private FileInputStream tunIn;
@@ -268,6 +292,11 @@ public final class TunProxyEngine {
 
     private void writeTun(byte[] packet) {
         if (!running || packet == null) return;
+        if (LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.compareAndSet(true, false) && isTcpPayloadPacket(packet)) {
+            LIVE_TEST_DROPPED_TCP_PACKETS.incrementAndGet();
+            DiagLog.log(vpn, "LIVE_TUN_TEST_DROP", "Injected one TCP payload loss on the live TUN write path.");
+            return;
+        }
         synchronized (tunWriteLock) {
             try { tunOut.write(packet); } catch (IOException e) { DiagLog.log(vpn, "TUN_WRITE_ERR", e.getClass().getSimpleName() + ": " + e.getMessage()); }
         }
@@ -733,6 +762,7 @@ public final class TunProxyEngine {
                             PacketUtil.TCP_PSH | PacketUtil.TCP_ACK, retryWindow,
                             fastRetry.payload, 0, fastRetry.payload.length);
                     writeTun(retryPacket);
+                    LIVE_TEST_FAST_RETRANSMITS.incrementAndGet();
                     DiagLog.log(vpn, "TCP_FAST_RETRANSMIT", "flow=" + s.key
                             + " bytes=" + fastRetry.payload.length);
                 }

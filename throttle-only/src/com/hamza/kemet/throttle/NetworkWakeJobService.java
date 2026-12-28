@@ -28,10 +28,10 @@ public final class NetworkWakeJobService extends JobService {
                         WakeArmer.attemptWakeFromBackground(this, "L2_Job#" + jobId, false);
                     }
                 }
-            } catch (Throwable t) {
+            } catch (Exception t) {
                 DiagLog.log(this, "WAKE_JOB_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
             } finally {
-                try { jobFinished(params, false); } catch (Throwable ignored) {}
+                try { jobFinished(params, false); } catch (Exception ignored) {}
             }
         });
         return true;

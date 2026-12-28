@@ -591,7 +591,7 @@ public final class HotspotProxyServer {
         }
         for (int i = 0; i < normalized.length(); i++) {
             char ch = normalized.charAt(i);
-            if (Character.isWhitespace(ch) || ch == '/' || ch == '\\\\'
+            if (Character.isWhitespace(ch) || ch == '/' || ch == 92
                     || ch == '@' || ch == '%') {
                 throw new IOException("Invalid proxy destination host");
             }

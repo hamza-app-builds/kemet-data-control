@@ -322,7 +322,7 @@ public final class TunLiveProbeActivity extends Activity {
             } catch (java.io.IOException expectedUlaDrop) {
                 // The TUN engine must reject this ULA destination before upstream egress.
             }
-            long deadline = System.currentTimeMillis() + 5_000L
+            long deadline = System.currentTimeMillis() + 5_000L;
             while (TunProxyEngine.getLiveTestIpv6FailClosedPacketCount() == 0
                     && System.currentTimeMillis() < deadline) Thread.sleep(50L);
             int dropped = TunProxyEngine.getLiveTestIpv6FailClosedPacketCount();

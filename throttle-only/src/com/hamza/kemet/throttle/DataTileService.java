@@ -21,7 +21,7 @@ public final class DataTileService extends TileService {
                     && !DataThrottleVpnService.isRunning && NetworkStateHelper.hasRealInternet(this)) {
                 WakeArmer.attemptWakeFromBackground(this, "L3_QuickTile", false);
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
         refreshTile();
     }
 
@@ -31,7 +31,7 @@ public final class DataTileService extends TileService {
         if (DataThrottleVpnService.isRunning) {
             Intent stop = new Intent(this, DataThrottleVpnService.class)
                     .setAction(DataThrottleVpnService.ACTION_STOP);
-            try { startService(stop); } catch (Throwable ignored) {}
+            try { startService(stop); } catch (Exception ignored) {}
         } else {
             Intent prep = VpnService.prepare(this);
             if (prep != null) {
@@ -45,7 +45,7 @@ public final class DataTileService extends TileService {
                 try {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(start);
                     else startService(start);
-                } catch (Throwable ignored) {}
+                } catch (Exception ignored) {}
             }
         }
         refreshTile();

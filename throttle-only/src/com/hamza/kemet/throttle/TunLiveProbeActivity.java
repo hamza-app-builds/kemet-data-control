@@ -65,6 +65,7 @@ public final class TunLiveProbeActivity extends Activity {
             result = "TUN_LIVE_TEST=PASS TCP_BYTES=" + tcpBytes + " UDP_BYTES=" + udpBytes
                     + " DROPPED_TCP=" + dropped + " FAST_RETRANSMITS=" + fastRetransmits;
         } catch (Exception error) {
+            Log.e(TAG, "Live TUN/TLS probe failed", error);
             result = "TUN_LIVE_TEST=FAIL " + error.getClass().getSimpleName() + ": " + error.getMessage()
                     + " DROPPED_TCP=" + TunProxyEngine.getLiveTestDroppedPacketCount()
                     + " FAST_RETRANSMITS=" + TunProxyEngine.getLiveTestFastRetransmitCount();
@@ -92,7 +93,9 @@ public final class TunLiveProbeActivity extends Activity {
             try (javax.net.ssl.SSLSocket socket =
                          (javax.net.ssl.SSLSocket) server.accept()) {
                 socket.setSoTimeout(5000);
+                socket.setUseClientMode(false);
                 socket.startHandshake();
+                Log.i(TAG, "TLS_PIN_TEST=SERVER_HANDSHAKE_ACCEPTED");
                 byte[] request = new byte[4];
                 int read = 0;
                 while (read < request.length) {
@@ -107,11 +110,13 @@ public final class TunLiveProbeActivity extends Activity {
                 socket.getOutputStream().flush();
             } catch (Exception error) {
                 serverFailure.set(error);
+                Log.e(TAG, "TLS pin probe server handshake/data failed", error);
             }
         }, "PinnedTlsAccept");
         accept.start();
         try (javax.net.ssl.SSLSocket client =
                      ProxyTlsIdentity.connectPinned("127.0.0.1", server.getLocalPort(), pin)) {
+            Log.i(TAG, "TLS_PIN_TEST=CLIENT_HANDSHAKE_ACCEPTED");
             client.getOutputStream().write("ping".getBytes(StandardCharsets.US_ASCII));
             client.getOutputStream().flush();
             byte[] response = new byte[4];
@@ -138,9 +143,10 @@ public final class TunLiveProbeActivity extends Activity {
                 socket.startHandshake();
                 rejectServerFailure.set(new IllegalStateException("Mismatched TLS pin was accepted"));
             } catch (javax.net.ssl.SSLException expected) {
-                // The client rejects the server certificate before proxy credentials can be sent.
+                Log.i(TAG, "TLS_PIN_TEST=SERVER_OBSERVED_CLIENT_REJECTION");
             } catch (Exception error) {
                 rejectServerFailure.set(error);
+                Log.e(TAG, "TLS pin mismatch server-side failure", error);
             }
         }, "PinnedTlsReject");
         rejectAccept.start();
@@ -156,6 +162,7 @@ public final class TunLiveProbeActivity extends Activity {
         rejectAccept.join(5000L);
         server.close();
         if (!rejected) throw new IllegalStateException("TLS client accepted a mismatched certificate pin");
+        Log.i(TAG, "TLS_PIN_TEST=CLIENT_REJECTED_MISMATCH");
         if (rejectAccept.isAlive()) throw new IllegalStateException("TLS rejection test timed out");
         if (rejectServerFailure.get() != null) throw new IllegalStateException("TLS rejection server test failed", rejectServerFailure.get());
         Log.i(TAG, "TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN");

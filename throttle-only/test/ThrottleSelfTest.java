@@ -164,6 +164,25 @@ public final class ThrottleSelfTest {
         check(PacketUtil.transportChecksum(tcp, 20, tcp.length - 20, srcIp, dstIp, PacketUtil.PROTO_TCP) == 0,
                 "TCP checksum valid");
 
+        check(PacketUtil.isTcpAckInRange(105L, 100L, 120L),
+                "TCP ACK inside sent sequence range is accepted");
+        check(PacketUtil.isTcpAckInRange(100L, 100L, 120L),
+                "Duplicate TCP ACK is accepted");
+        check(!PacketUtil.isTcpAckInRange(121L, 100L, 120L),
+                "Future TCP ACK beyond sent data is rejected");
+        check(!PacketUtil.isTcpAckInRange(99L, 100L, 120L),
+                "Stale TCP ACK before acknowledged sequence is rejected");
+        check(PacketUtil.tcpWindowAvailable(100L, 110L, 30) == 20,
+                "TCP receive window subtracts outstanding bytes");
+        check(PacketUtil.tcpWindowAvailable(100L, 130L, 20) == 0,
+                "TCP receive window does not go negative");
+        check(PacketUtil.tcpWindowAvailable(100L, 110L, 0) == 0,
+                "Zero TCP receive window blocks further download");
+        check(PacketUtil.isTcpAckInRange(5L, 0xFFFFFFF0L, 0x10L),
+                "TCP ACK range handles sequence number wraparound");
+        check(PacketUtil.tcpWindowAvailable(0xFFFFFFF0L, 0x10L, 64) == 32,
+                "TCP receive window handles sequence number wraparound");
+
         byte[] udp = PacketUtil.buildUdpPacket(srcIp, 53000, dstIp, 53, payload, 0, payload.length);
         check(PacketUtil.checksum(udp, 0, 20, 0) == 0, "UDP IPv4 header checksum valid");
         check(PacketUtil.transportChecksum(udp, 20, udp.length - 20, srcIp, dstIp, PacketUtil.PROTO_UDP) == 0,

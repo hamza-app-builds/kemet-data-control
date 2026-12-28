@@ -57,11 +57,11 @@ public final class NetworkWakeReceiver extends BroadcastReceiver {
                 // Still no validated real net; keep Layer 2 JobScheduler armed
                 DiagLog.log(app, "WAKE_RX", "No real internet after 4 probes; keeping JobScheduler armed");
                 WakeArmer.scheduleWakeJob(app, WakeArmer.JOB_ID_RETRY_WAKE, 4000L);
-            } catch (Throwable t) {
+            } catch (Exception t) {
                 DiagLog.log(app, "WAKE_RX_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
             } finally {
-                try { if (wl != null && wl.isHeld()) wl.release(); } catch (Throwable ignored) {}
-                try { if (pr != null) pr.finish(); } catch (Throwable ignored) {}
+                try { if (wl != null && wl.isHeld()) wl.release(); } catch (Exception ignored) {}
+                try { if (pr != null) pr.finish(); } catch (Exception ignored) {}
             }
         });
     }

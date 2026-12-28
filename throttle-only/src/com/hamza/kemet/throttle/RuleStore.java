@@ -155,6 +155,8 @@ public final class RuleStore {
     private final Set<String> customBlockedDomains = ConcurrentHashMap.newKeySet();
 
     private final AtomicLong totalTodayBytes = new AtomicLong(0);
+    private final AtomicLong monthlyCycleBytes = new AtomicLong(0);
+    private volatile String monthlyCycleStartDate = todayKey();
     private final AtomicLong blockedAdsCount = new AtomicLong(0);
     private final AtomicLong blockedOemAdsCount = new AtomicLong(0);
     private final AtomicLong blockedQuicCount = new AtomicLong(0);

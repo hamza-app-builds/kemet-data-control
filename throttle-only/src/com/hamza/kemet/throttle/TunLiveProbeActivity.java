@@ -397,6 +397,12 @@ public final class TunLiveProbeActivity extends Activity {
                 Log.i(TAG, "IPV6_PROBE_CONNECT=EXPECTED_UPSTREAM_UNAVAILABLE "
                         + expectedUnreachableGlobalAddress.getClass().getSimpleName());
             }
+            // The kernel may report ConnectException before the TUN reader thread has
+            // drained the SYN from its descriptor. Wait for the observed translation, not
+            // for Internet reachability, while retaining a hard upper bound on the probe.
+            long captureDeadline = System.currentTimeMillis() + 1_500L;
+            while (TunProxyEngine.getLiveTestIpv6CapturedPacketCount() < 1
+                    && System.currentTimeMillis() < captureDeadline) Thread.sleep(50L);
             int captured = TunProxyEngine.getLiveTestIpv6CapturedPacketCount();
             if (captured < 1) {
                 throw new IllegalStateException("Global IPv6 TCP packet did not enter the active TUN translator; captured="

@@ -1,4 +1,4 @@
-name: 3araby Android build and regression tests
+name: Mahbas ElData 2.3 upgrade build and regression tests
 
 on:
   push:
@@ -37,22 +37,26 @@ jobs:
       - name: Prepare signing key
         id: signing
         env:
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          LEGACY_RELEASE_KEYSTORE_BASE64: ${{ secrets.LEGACY_RELEASE_KEYSTORE_BASE64 }}
+          LEGACY_RELEASE_KEY_ALIAS: ${{ secrets.LEGACY_RELEASE_KEY_ALIAS }}
+          LEGACY_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.LEGACY_RELEASE_KEYSTORE_PASSWORD }}
+          LEGACY_RELEASE_KEY_PASSWORD: ${{ secrets.LEGACY_RELEASE_KEY_PASSWORD }}
+          LEGACY_EXPECTED_CERT_SHA256: ${{ secrets.LEGACY_EXPECTED_CERT_SHA256 }}
         run: |
           set -euo pipefail
-          if [ -n "${RELEASE_KEYSTORE_BASE64:-}" ] &&
-             [ -n "${RELEASE_KEY_ALIAS:-}" ] &&
-             [ -n "${RELEASE_KEYSTORE_PASSWORD:-}" ]; then
+          if [ -n "${LEGACY_RELEASE_KEYSTORE_BASE64:-}" ] &&
+             [ -n "${LEGACY_RELEASE_KEY_ALIAS:-}" ] &&
+             [ -n "${LEGACY_RELEASE_KEYSTORE_PASSWORD:-}" ] &&
+             [ -n "${LEGACY_EXPECTED_CERT_SHA256:-}" ]; then
             KEYSTORE="$RUNNER_TEMP/3araby-release.keystore"
-            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+            printf '%s' "$LEGACY_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
             test -s "$KEYSTORE"
             echo "KEYSTORE_PATH=$KEYSTORE" >> "$GITHUB_ENV"
-            echo "KEY_ALIAS=$RELEASE_KEY_ALIAS" >> "$GITHUB_ENV"
-            echo "KEYSTORE_PASSWORD=$RELEASE_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            echo "KEY_PASSWORD=${RELEASE_KEY_PASSWORD:-$RELEASE_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "KEY_ALIAS=$LEGACY_RELEASE_KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "KEYSTORE_PASSWORD=$LEGACY_RELEASE_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "KEY_PASSWORD=${LEGACY_RELEASE_KEY_PASSWORD:-$LEGACY_RELEASE_KEYSTORE_PASSWORD}" >> "$GITHUB_ENV"
+            echo "EXPECTED_SIGNER_SHA256=$LEGACY_EXPECTED_CERT_SHA256" >> "$GITHUB_ENV"
+            echo "REQUIRE_LEGACY_SIGNER=true" >> "$GITHUB_ENV"
             echo "release_signing=true" >> "$GITHUB_OUTPUT"
             echo "Release signing key loaded from repository secrets."
           else
@@ -69,7 +73,7 @@ jobs:
             echo "KEYSTORE_PASSWORD=ci-temporary-password" >> "$GITHUB_ENV"
             echo "KEY_PASSWORD=ci-temporary-password" >> "$GITHUB_ENV"
             echo "release_signing=false" >> "$GITHUB_OUTPUT"
-            echo "No release key configured; using a temporary CI-only key."
+            echo "Legacy upgrade signing key or verified legacy certificate fingerprint missing; using a temporary CI-only key. No installable upgrade will be published."
           fi
 
       - name: Compile, run JVM tests, package and verify APK
@@ -80,7 +84,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: 3araby-v3.0-${{ steps.signing.outputs.release_signing == 'true' && 'release' || 'ci-test' }}-apk
-          path: throttle-only/downloads/3araby-v3.0.apk
+          name: mahbas-eldata-v2.3-${{ steps.signing.outputs.release_signing == 'true' && 'upgrade' || 'ci-test' }}-apk
+          path: throttle-only/downloads/mahbas-eldata-v2.3.apk
           if-no-files-found: error
           retention-days: 14

@@ -5,6 +5,7 @@ import com.hamza.kemet.throttle.ShizukuHelper;
 import com.hamza.kemet.throttle.PacketUtil;
 import com.hamza.kemet.throttle.PinHasher;
 import com.hamza.kemet.throttle.TokenBucket;
+import com.hamza.kemet.throttle.TcpReliability;
 import java.util.Collections;
 import java.net.InetAddress;
 import java.util.HashSet;
@@ -155,6 +156,54 @@ public final class ThrottleSelfTest {
         byte[] answer0 = dnsAResponse(dnsA, 0);
         check(PacketUtil.dnsAnswerTtlMillis(answer0, 0, answer0.length) == 0L,
                 "DNS responses with zero TTL must not be cached");
+
+        // 1c) TCP reliability primitives: wrap arithmetic, reordering, SACK, RTO, and congestion.
+        check(TcpReliability.distance(0xfffffff0L, 0x10L) == 32L,
+                "TCP serial distance handles 32-bit wraparound");
+        check(TcpReliability.before(0xfffffff0L, 0x10L),
+                "TCP serial ordering handles 32-bit wraparound");
+        TcpReliability.Reassembly reorder = new TcpReliability.Reassembly();
+        check(reorder.offer(100L, 110L, "world".getBytes(StandardCharsets.US_ASCII)),
+                "Out-of-order TCP segment is buffered");
+        check(reorder.peekContiguous(100L, 64).length == 0,
+                "Out-of-order data is not exposed across a sequence gap");
+        check(reorder.offer(100L, 105L, "there".getBytes(StandardCharsets.US_ASCII)),
+                "Second out-of-order segment is buffered");
+        byte[] contiguous = reorder.peekContiguous(105L, 64);
+        check(new String(contiguous, StandardCharsets.US_ASCII).equals("thereworld"),
+                "Adjacent reordered TCP segments are reassembled in sequence order");
+        long[][] sack = reorder.sackBlocks(100L, 4);
+        check(sack.length == 2 && sack[0][0] == 105L && sack[1][0] == 110L,
+                "SACK reports buffered out-of-order ranges");
+        reorder.commit(105L, contiguous.length);
+        check(reorder.bytes() == 0 && reorder.segments() == 0,
+                "TCP reassembly commit releases bounded memory");
+        check(reorder.offer(200L, 205L, new byte[8]), "TCP reassembly accepts bounded segment");
+        check(reorder.offer(200L, 205L, new byte[8]), "TCP reassembly treats exact retransmit as duplicate");
+        check(!reorder.offer(200L, 208L, new byte[8]),
+                "TCP reassembly rejects overlapping segments to avoid ambiguous byte streams");
+        check(TcpReliability.parseWindowScale(new byte[] { 1, 1, 3, 3, 7, 0 }) == 7,
+                "TCP SYN option parser reads Window Scale");
+        check(TcpReliability.parseWindowScale(new byte[] { 1, 1, 2, 4, 0 }) == -1,
+                "TCP SYN option parser ignores absent Window Scale");
+        TcpReliability.RtoEstimator rto = new TcpReliability.RtoEstimator();
+        check(rto.timeout() == 1000L, "TCP initial retransmission timeout is one second");
+        rto.sample(120L);
+        check(rto.timeout() >= TcpReliability.MIN_RTO_MS && rto.timeout() <= TcpReliability.MAX_RTO_MS,
+                "TCP RTT estimator clamps retransmission timeout");
+        long firstRto = rto.timeout();
+        rto.onTimeout();
+        check(rto.timeout() == Math.min(TcpReliability.MAX_RTO_MS, firstRto * 2),
+                "TCP retransmission timeout uses exponential backoff");
+        rto.sample(100L);
+        check(rto.timeout() <= firstRto, "TCP forward progress resets timeout backoff");
+        TcpReliability.Congestion congestion = new TcpReliability.Congestion(1360);
+        long initialCwnd = congestion.window();
+        congestion.onAck(1360);
+        check(congestion.window() > initialCwnd, "TCP congestion window grows on acknowledged data");
+        congestion.onLoss();
+        check(congestion.window() == 1360L && congestion.slowStartThreshold() >= 2720L,
+                "TCP congestion response reduces cwnd and updates slow-start threshold");
 
         // 2) PacketUtil TCP/UDP/IPv4 checksum & DNS tests
         int srcIp = 0x0A6FDE01; // 10.111.222.1

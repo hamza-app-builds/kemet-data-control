@@ -91,3 +91,49 @@ if ! echo "$RECOVERY_RESULT" | grep -Fq 'TUN_PROCESS_RECOVERY=PASS'; then
   adb shell dumpsys vpn || true
   exit 1
 fi
+
+# Exercise the real connectivity-loss sleep and auto-wake path with Wi-Fi and mobile data both off.
+adb shell log -p i -t TUN_LIVE_TEST NETWORK_RECOVERY_ARMED
+adb shell svc data disable || true
+adb shell svc wifi disable
+sleep 6
+adb shell svc wifi enable
+for attempt in $(seq 1 60); do
+  NETWORK_LOG="$(adb logcat -d -s TUN_LIVE_TEST:I)"
+  ARM_LINE="$(echo "$NETWORK_LOG" | grep -n 'NETWORK_RECOVERY_ARMED' | tail -n 1 | cut -d: -f1 || true)"
+  if [ -n "$ARM_LINE" ]; then
+    AFTER_NETWORK_LOSS="$(echo "$NETWORK_LOG" | tail -n +"$((ARM_LINE + 1))")"
+    if echo "$AFTER_NETWORK_LOSS" | grep -Fq 'VPN_TUN_READY'; then break; fi
+  fi
+  sleep 2
+done
+NETWORK_LOG="$(adb logcat -d -s TUN_LIVE_TEST:I)"
+ARM_LINE="$(echo "$NETWORK_LOG" | grep -n 'NETWORK_RECOVERY_ARMED' | tail -n 1 | cut -d: -f1 || true)"
+AFTER_NETWORK_LOSS=""
+if [ -n "$ARM_LINE" ]; then
+  AFTER_NETWORK_LOSS="$(echo "$NETWORK_LOG" | tail -n +"$((ARM_LINE + 1))")"
+fi
+if ! echo "$AFTER_NETWORK_LOSS" | grep -Fq 'VPN_TUN_READY'; then
+  echo "VPN did not automatically re-establish the TUN after Wi-Fi/data loss and restoration."
+  adb logcat -d -v threadtime -t 3000 || true
+  adb shell dumpsys connectivity || true
+  adb shell dumpsys jobscheduler || true
+  adb shell svc data enable || true
+  exit 1
+fi
+
+adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity --ez recovery_only true --ez stop_after_recovery true
+for attempt in $(seq 1 30); do
+  NETWORK_RECOVERY_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_PROCESS_RECOVERY=' | tail -n 1 || true)"
+  if [ -n "$NETWORK_RECOVERY_RESULT" ]; then break; fi
+  sleep 2
+done
+echo "$NETWORK_RECOVERY_RESULT"
+if ! echo "$NETWORK_RECOVERY_RESULT" | grep -Fq 'TUN_PROCESS_RECOVERY=PASS'; then
+  echo "Live TCP/UDP did not recover after network loss and automatic VPN wake."
+  adb logcat -d -v threadtime -t 3000 || true
+  adb shell dumpsys vpn || true
+  adb shell svc data enable || true
+  exit 1
+fi
+adb shell svc data enable || true

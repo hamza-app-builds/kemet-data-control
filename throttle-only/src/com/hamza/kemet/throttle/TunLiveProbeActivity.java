@@ -25,12 +25,15 @@ public final class TunLiveProbeActivity extends Activity {
     private static final int UDP_PORT = 18889;
     private static final int EXPECTED_TCP_BYTES = 256 * 1024;
     private static final String EXTRA_RECOVERY_ONLY = "recovery_only";
+    private volatile boolean stopAfterRecovery = false;
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         boolean recoveryOnly = getIntent() != null
                 && getIntent().getBooleanExtra(EXTRA_RECOVERY_ONLY, false);
+        stopAfterRecovery = getIntent() != null
+                && getIntent().getBooleanExtra("stop_after_recovery", false);
         new Thread(recoveryOnly ? this::runProcessRecoveryProbe : this::runLiveProbe,
                 recoveryOnly ? "LiveTunRecoveryProbe" : "LiveTunProbe").start();
     }
@@ -153,12 +156,14 @@ public final class TunLiveProbeActivity extends Activity {
             result = "TUN_PROCESS_RECOVERY=FAIL " + error.getClass().getSimpleName()
                     + ": " + error.getMessage();
         } finally {
-            try {
-                Intent stop = new Intent(this, DataThrottleVpnService.class)
-                        .setAction(DataThrottleVpnService.ACTION_STOP);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stop);
-                else startService(stop);
-            } catch (Exception ignored) {}
+            if (stopAfterRecovery) {
+                try {
+                    Intent stop = new Intent(this, DataThrottleVpnService.class)
+                            .setAction(DataThrottleVpnService.ACTION_STOP);
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(stop);
+                    else startService(stop);
+                } catch (Exception ignored) {}
+            }
         }
         writeResult(result);
         Log.i(TAG, result);

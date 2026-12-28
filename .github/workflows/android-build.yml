@@ -46,7 +46,7 @@ jobs:
           set -euo pipefail
           # Tolerate wrapped base64 and stray CR/LF copied into secrets.
           LEGACY_RELEASE_KEYSTORE_BASE64="$(printf '%s' "${LEGACY_RELEASE_KEYSTORE_BASE64:-}" | tr -d '[:space:]')"
-          LEGACY_RELEASE_KEY_ALIAS="$(printf '%s' "${LEGACY_RELEASE_KEY_ALIAS:-}" | tr -d '\r\n')"
+          LEGACY_RELEASE_KEY_ALIAS="$(printf '%s' "${LEGACY_RELEASE_KEY_ALIAS:-}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
           LEGACY_RELEASE_KEYSTORE_PASSWORD="$(printf '%s' "${LEGACY_RELEASE_KEYSTORE_PASSWORD:-}" | tr -d '\r\n')"
           LEGACY_RELEASE_KEY_PASSWORD="$(printf '%s' "${LEGACY_RELEASE_KEY_PASSWORD:-}" | tr -d '\r\n')"
           LEGACY_EXPECTED_CERT_SHA256="$(printf '%s' "${LEGACY_EXPECTED_CERT_SHA256:-}" | tr -d '[:space:]')"
@@ -75,7 +75,11 @@ jobs:
             printf '%s' "$LEGACY_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
             test -s "$KEYSTORE"
             if ! keytool -list -v -keystore "$KEYSTORE" -storepass:env LEGACY_RELEASE_KEYSTORE_PASSWORD -alias "$LEGACY_RELEASE_KEY_ALIAS" 2>/dev/null | grep -q 'Entry type: PrivateKeyEntry'; then
-              echo "::error::Release key alias does not resolve to a PrivateKeyEntry; check the alias secret (value not shown)."
+              if keytool -list -keystore "$KEYSTORE" -storepass:env LEGACY_RELEASE_KEYSTORE_PASSWORD >/dev/null 2>&1; then
+                echo "::error::Keystore opens with the store password, but the alias secret does not resolve to a PrivateKeyEntry (alias missing or wrong entry type; values not shown)."
+              else
+                echo "::error::Keystore cannot be opened with the store password secret; check the base64 keystore and store password secrets (values not shown)."
+              fi
               exit 1
             fi
             echo "Release key alias verified as PrivateKeyEntry."

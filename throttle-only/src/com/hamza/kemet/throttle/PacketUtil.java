@@ -168,10 +168,23 @@ public final class PacketUtil {
             long seqNum, long ackNum,
             int flags, int windowSize,
             byte[] payload, int payloadOff, int payloadLen) {
+        return buildTcpPacketWithOptions(srcIp, srcPort, dstIp, dstPort, seqNum, ackNum,
+                flags, windowSize, null, payload, payloadOff, payloadLen);
+    }
+
+    public static byte[] buildTcpPacketWithOptions(
+            int srcIp, int srcPort,
+            int dstIp, int dstPort,
+            long seqNum, long ackNum,
+            int flags, int windowSize, byte[] tcpOptions,
+            byte[] payload, int payloadOff, int payloadLen) {
 
         boolean addMss = (flags & TCP_SYN) != 0;
+        int optionLen = tcpOptions == null ? 0 : tcpOptions.length;
+        if (optionLen > 40 || (optionLen & 3) != 0) throw new IllegalArgumentException("Invalid TCP option length");
+        if (addMss && optionLen > 36) throw new IllegalArgumentException("SYN options exceed TCP header limit");
         int ipHdrLen = 20;
-        int tcpHdrLen = addMss ? 24 : 20;
+        int tcpHdrLen = 20 + (addMss ? 4 : 0) + optionLen;
         int pLen = (payload != null && payloadLen > 0) ? payloadLen : 0;
         int totalLen = ipHdrLen + tcpHdrLen + pLen;
         byte[] pkt = new byte[totalLen];
@@ -202,11 +215,14 @@ public final class PacketUtil {
         writeU16(pkt, t + 14, Math.max(0, Math.min(65535, windowSize)));
         writeU16(pkt, t + 16, 0); // checksum placeholder
         writeU16(pkt, t + 18, 0); // urgent ptr
+        int optionOffset = t + 20;
         if (addMss) {
-            pkt[t + 20] = 0x02; // Kind: MSS
-            pkt[t + 21] = 0x04; // Length: 4
-            writeU16(pkt, t + 22, 1360); // MSS = 1360 bytes
+            pkt[optionOffset] = 0x02; // Kind: MSS
+            pkt[optionOffset + 1] = 0x04; // Length: 4
+            writeU16(pkt, optionOffset + 2, 1360); // MSS = 1360 bytes
+            optionOffset += 4;
         }
+        if (optionLen > 0) System.arraycopy(tcpOptions, 0, pkt, optionOffset, optionLen);
         if (pLen > 0) {
             System.arraycopy(payload, payloadOff, pkt, ipHdrLen + tcpHdrLen, pLen);
         }

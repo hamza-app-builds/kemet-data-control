@@ -549,7 +549,7 @@ public final class TunProxyEngine {
                 }
                 off += rdLen;
             }
-        } catch (Throwable ignored) {}
+        } catch (Exception ignored) {}
     }
 
     /* ==================== TUN READER LOOP ==================== */
@@ -596,7 +596,7 @@ public final class TunProxyEngine {
             } catch (IOException ioe) {
                 if (!running) break;
                 try { Thread.sleep(15); } catch (InterruptedException ignored) { break; }
-            } catch (Throwable t) {
+            } catch (Exception t) {
                 DiagLog.log(vpn, "TUN_READER_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
             }
         }
@@ -1029,7 +1029,7 @@ public final class TunProxyEngine {
             try {
                 Runnable task;
                 while ((task = selectorTasks.poll()) != null) {
-                    try { task.run(); } catch (Throwable t) { DiagLog.log(vpn, "SELECTOR_TASK_ERR", t.getClass().getSimpleName() + ": " + t.getMessage()); }
+                    try { task.run(); } catch (Exception t) { DiagLog.log(vpn, "SELECTOR_TASK_ERR", t.getClass().getSimpleName() + ": " + t.getMessage()); }
                 }
 
                 long now = System.currentTimeMillis();
@@ -1072,7 +1072,7 @@ public final class TunProxyEngine {
                     lastCleanupMs = now;
                     cleanupIdleSessions(now);
                 }
-            } catch (Throwable t) {
+            } catch (Exception t) {
                 if (!running) break;
                 DiagLog.log(vpn, "SELECTOR_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
                 try { Thread.sleep(25L); } catch (InterruptedException ie) { break; }
@@ -1132,7 +1132,7 @@ public final class TunProxyEngine {
             } else {
                 s.selKey = ch.register(selector, SelectionKey.OP_CONNECT, s);
             }
-        } catch (Throwable t) {
+        } catch (Exception t) {
             closeTcpSession(s, true);
         }
     }
@@ -1169,7 +1169,7 @@ public final class TunProxyEngine {
             }
             if (key.isWritable()) flushTcpUpload(s);
             if (key.isValid() && key.isReadable()) readTcpDownloadThrottled(s, readBuf);
-        } catch (Throwable t) {
+        } catch (Exception t) {
             closeTcpSession(s, true);
         }
     }
@@ -1342,7 +1342,7 @@ public final class TunProxyEngine {
                 return;
             }
             drainUdpUpload(us);
-        } catch (Throwable t) {
+        } catch (Exception t) {
             DiagLog.log(vpn, "UDP_OPEN_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
         }
     }
@@ -1388,7 +1388,7 @@ public final class TunProxyEngine {
                     us.selKey.interestOps(us.selKey.interestOps() & ~SelectionKey.OP_READ);
             }
             drainUdpDownload(us);
-        } catch (Throwable t) {
+        } catch (Exception t) {
             closeUdpSession(us);
         }
     }

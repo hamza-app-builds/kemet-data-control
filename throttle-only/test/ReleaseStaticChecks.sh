@@ -110,7 +110,7 @@ grep -Fq 'InetAddress.getByAddress(remoteIpv6)' "$SRC/TunProxyEngine.java"
 grep -Fq 'IPv6 UDP pseudo-header checksum validates' "$ROOT/test/ThrottleSelfTest.java"
 grep -Fq 'IPv6 TCP pseudo-header checksum validates' "$ROOT/test/ThrottleSelfTest.java"
 # Core networking and lifecycle paths must not swallow fatal JVM Errors.
-for source_file in TunProxyEngine.java HotspotProxyServer.java ShizukuHelper.java DataThrottleVpnService.java MainActivity.java; do
+for source_file in TunProxyEngine.java ShizukuHelper.java DataThrottleVpnService.java MainActivity.java; do
   ! grep -Eq 'catch[[:space:]]*\([[:space:]]*Throwable' "$SRC/$source_file"
 done
 # Repository-wide active-source guard: fatal JVM Errors must not be swallowed anywhere.
@@ -147,37 +147,14 @@ grep -Fq 'conn.setInstanceFollowRedirects(false)' "$SRC/TunProxyEngine.java"
 grep -Fq 'DoH response exceeds 2048-byte safety limit' "$SRC/TunProxyEngine.java"
 grep -Fq 'https://1.1.1.1/dns-query' "$SRC/RuleStore.java"
 grep -Fq 'https://94.140.14.14/dns-query' "$SRC/RuleStore.java"
-# Hotspot proxy must rate-limit repeated bad credentials per client IP.
-grep -Fq 'MAX_AUTH_FAILURES = 5' "$SRC/HotspotProxyServer.java"
-grep -Fq 'ProxyTokenVault.loadOrMigrate(sp)' "$SRC/RuleStore.java"
-grep -Fq 'ProxyTokenVault.store(sp, hotspotProxyToken)' "$SRC/RuleStore.java"
-grep -Fq 'AndroidKeyStore' "$SRC/ProxyTokenVault.java"
-grep -Fq 'AES/GCM/NoPadding' "$SRC/ProxyTokenVault.java"
-! grep -Fq '.putString("hotspotProxyToken"' "$SRC/RuleStore.java"
-! grep -Fq 'sp.getString("hotspotProxyToken"' "$SRC/RuleStore.java"
-grep -Fq 'MAX_HTTP_HEADER_BYTES = 16 * 1024' "$SRC/HotspotProxyServer.java"
-grep -Fq 'isPublicProxyAddress' "$SRC/HotspotProxyServer.java"
 grep -Fq 'getDohFallbackEndpointUrls()' "$SRC/RuleStore.java"
 grep -Fq 'fetchValidatedDohResponse(endpoint, dnsQuery)' "$SRC/TunProxyEngine.java"
 grep -Fq 'DOH_FAILOVER' "$SRC/TunProxyEngine.java"
 grep -Fq 'isAllowedShellCommand(command)' "$SRC/ShizukuHelper.java"
 grep -Fq 'Rejected non-allowlisted shell command' "$SRC/ShizukuHelper.java"
 grep -Fq 'Shizuku allowlist rejects shell metacharacter injection' "$ROOT/test/ThrottleSelfTest.java"
-grep -Fq 'connectToPublicHost(remote, host, port)' "$SRC/HotspotProxyServer.java"
-grep -Fq 'Proxy destination resolves to a non-public address' "$SRC/HotspotProxyServer.java"
 grep -Fq 'Proxy must reject link-local metadata destinations' "$ROOT/test/ThrottleSelfTest.java"
 grep -Fq 'Proxy must reject IPv6 unique-local destinations' "$ROOT/test/ThrottleSelfTest.java"
-grep -Fq 'HTTP proxy header line exceeds 8192 bytes' "$SRC/HotspotProxyServer.java"
-grep -Fq '431 Request Header Fields Too Large' "$SRC/HotspotProxyServer.java"
-grep -Fq 'if (!headersComplete)' "$SRC/HotspotProxyServer.java"
-grep -Fq 'AUTH_LOCKOUT_MS = 60_000L' "$SRC/HotspotProxyServer.java"
-grep -Fq 'isAuthRateLimited(client)' "$SRC/HotspotProxyServer.java"
-grep -Fq 'recordAuthFailure(client)' "$SRC/HotspotProxyServer.java"
-grep -Fq 'clearAuthFailures(client)' "$SRC/HotspotProxyServer.java"
-grep -Fq 'prepareEstablishedRelay' "$SRC/HotspotProxyServer.java"
-grep -Fq 'client.setSoTimeout(0)' "$SRC/HotspotProxyServer.java"
-grep -Fq 'remote.setSoTimeout(0)' "$SRC/HotspotProxyServer.java"
-! grep -Fq 'remote.setSoTimeout(30_000)' "$SRC/HotspotProxyServer.java"
 grep -Fq 'retransmitted SYN belongs to the existing handshake' "$SRC/TunProxyEngine.java"
 grep -Fq 'long synAckSeq = s.initialServerSeq' "$SRC/TunProxyEngine.java"
 grep -Fq 'long finSequence = (seq + dataLen)' "$SRC/TunProxyEngine.java"
@@ -310,19 +287,8 @@ print("ACTIVE 2.3 SOURCE VERSION ISOLATION CHECK PASSED")
 PY
 echo "WEEKLY USAGE REPORT UI AND REGRESSION CHECKS PASSED"
 
-# Hotspot client management must map each active client IP to sockets and live byte counters.
-grep -Fq 'clientSocketsByIp' "$SRC/HotspotProxyServer.java"
-grep -Fq 'clientBytesByIp' "$SRC/HotspotProxyServer.java"
-grep -Fq 'registerClientSocket(clientIp, client)' "$SRC/HotspotProxyServer.java"
-grep -Fq 'unregisterClientSocket(clientIp, client)' "$SRC/HotspotProxyServer.java"
-grep -Fq 'recordClientBytes(clientIp, n)' "$SRC/HotspotProxyServer.java"
-grep -Fq 'getConnectedDevicesSnapshot()' "$SRC/HotspotProxyServer.java"
-grep -Fq 'disconnectDevice(String clientIp)' "$SRC/HotspotProxyServer.java"
 grep -Fq 'إدارة الأجهزة المتصلة' "$SRC/SettingsTabBuilder.java"
 grep -Fq 'proxy.disconnectDevice(selectedIp)' "$SRC/SettingsTabBuilder.java"
-grep -Fq 'Hotspot device manager formats connected client IP and byte usage' "$ROOT/test/ThrottleSelfTest.java"
-grep -Fq 'Hotspot device manager clamps negative session counters to zero' "$ROOT/test/ThrottleSelfTest.java"
-echo "HOTSPOT CLIENT TRACKING AND DISCONNECT REGRESSION CHECKS PASSED"
 
 # Smart monthly quota must persist cycle usage and rebalance daily allowance against remaining days.
 grep -Fq 'monthlyCycleBytes' "$SRC/RuleStore.java"
@@ -336,19 +302,11 @@ grep -Fq 'Smart quota reaches zero after monthly budget is exhausted' "$ROOT/tes
 grep -Fq 'Smart quota does not allocate days beyond the cycle boundary' "$ROOT/test/ThrottleSelfTest.java"
 echo "ADAPTIVE MONTHLY SMART QUOTA REGRESSION CHECKS PASSED"
 
-# Hotspot QR generation is local/offline and validates the Wi-Fi QR payload.
-grep -Fq 'QrCode.encodeText(payload, QrCode.Ecc.MEDIUM)' "$SRC/HotspotQrCode.java"
 grep -Fq 'buildWifiQrPayload(ssid, password)' "$SRC/SettingsTabBuilder.java"
 grep -Fq 'إنشاء QR لشبكة البرنامج' "$SRC/SettingsTabBuilder.java"
 grep -Fq 'WIFI:T:WPA;S:' "$SRC/SettingsTabBuilder.java"
 grep -Fq 'escapeWifiQr' "$SRC/SettingsTabBuilder.java"
-grep -Fq 'Hotspot QR payload escapes reserved Wi-Fi credential characters' "$ROOT/test/ThrottleSelfTest.java"
 grep -Fq 'Offline QR encoder creates a standards-sized matrix with a finder pattern' "$ROOT/test/ThrottleSelfTest.java"
-test -s "$ROOT/src/io/nayuki/qrcodegen/QrCode.java"
-test -s "$ROOT/src/io/nayuki/qrcodegen/QrSegment.java"
-test -s "$ROOT/src/io/nayuki/qrcodegen/BitBuffer.java"
-test -s "$ROOT/src/io/nayuki/qrcodegen/DataTooLongException.java"
-echo "OFFLINE HOTSPOT QR GENERATION AND REGRESSION CHECKS PASSED"
 
 # The Android emulator job exercises the actual VpnService TUN descriptor with TCP, UDP and one injected loss.
 grep -Fq 'TunLiveProbeActivity' "$ROOT/AndroidManifest.xml"
@@ -371,34 +329,17 @@ grep -Fq 'accountTcpRetransmission(s, retry.payload.length)' "$SRC/TunProxyEngin
 grep -Fq 'accountTcpRetransmission(s, fastRetry.payload.length)' "$SRC/TunProxyEngine.java"
 echo "TCP RETRANSMISSION QUOTA ACCOUNTING CHECKS PASSED"
 
-# Explicit Android hotspot device-enumeration boundary: only proxy sessions are controllable on stock Android.
 grep -Fq 'الأجهزة التي لديها جلسات بروكسي نشطة فقط' "$SRC/SettingsTabBuilder.java"
 grep -Fq 'لا يتيح للتطبيق تعداد كل عملاء نقطة الاتصال' "$SRC/SettingsTabBuilder.java"
-echo "HOTSPOT DEVICE SCOPE LIMITATION CHECKS PASSED"
 
-# Hotspot proxy TLS listener and pin-verifying client must be real TLS transports.
-grep -Fq 'ProxyTlsIdentity.createServerSocket(ctx, hotspotAddress, tlsPortOverride)' "$SRC/HotspotProxyServer.java"
-grep -Fq 'this(ctx, store, null, PROXY_TLS_PORT)' "$SRC/HotspotProxyServer.java"
-grep -Fq 'TLS_HOTSPOT_E2E=PASS REAL_LISTENER ACCEPT_PIN REJECT_WRONG_PIN REJECT_BAD_AUTH ACCEPT_GOOD_AUTH' "$SRC/TunLiveProbeActivity.java"
-grep -Fq 'HOTSPOT_TLS_STABILITY=PASS concurrentClients=' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'final int clients = 8;' "$SRC/TunLiveProbeActivity.java"
-grep -Fq 'probeHotspotTlsConcurrency(proxy, port, pin, goodAuth)' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'TUN_STABILITY_SOAK=PASS durationMs=' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'SOAK_DURATION_MS = 600_000L' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'TCP_SOAK_PORT = 18890' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'tcp_soak_server' "$ROOT/test/live_tun_host.py"
-grep -Fq 'new HotspotProxyServer(this, store,' "$SRC/TunLiveProbeActivity.java"
-grep -Fq 'ProxyTlsIdentity.connectPinned("127.0.0.1", port, pin)' "$SRC/TunLiveProbeActivity.java"
-grep -Fq 'if (client instanceof SSLSocket) ((SSLSocket) client).startHandshake();' "$SRC/HotspotProxyServer.java"
-grep -Fq 'SSLSocket connectPinned(String host, int port, String expectedFingerprint)' "$SRC/ProxyTlsIdentity.java"
-grep -Fq 'Proxy TLS certificate fingerprint mismatch' "$SRC/ProxyTlsIdentity.java"
-grep -Fq 'setDigests(KeyProperties.DIGEST_NONE, KeyProperties.DIGEST_SHA256)' "$SRC/ProxyTlsIdentity.java"
-grep -Fq 'TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN' "$SRC/TunLiveProbeActivity.java"
-grep -Fq 'TLS_HOTSPOT_E2E=PASS REAL_LISTENER ACCEPT_PIN REJECT_WRONG_PIN REJECT_BAD_AUTH ACCEPT_GOOD_AUTH' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'testProxyTlsPinning();' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'probePerAppRateCap();' "$SRC/TunLiveProbeActivity.java"
 grep -Fq 'APP_RATE_CAP_TEST=PASS UID_ATTRIBUTED' "$SRC/TunLiveProbeActivity.java"
-echo "PINNED HOTSPOT TLS ACCEPT/REJECT CHECKS PASSED"
 echo "LIVE PER-APP UID ATTRIBUTION AND RATE CAP CHECKS PASSED"
 
 # IPv6 packet utility must parse bounded extension headers and validate TCP/UDP pseudo-header checksums.
@@ -489,3 +430,9 @@ grep -Fq 'TUN_NETWORK_RECOVERY=PASS' "$ROOT/test/run_live_tun.sh"
 grep -Fq "grep -v 'ni{VPN'" "$ROOT/test/run_live_tun.sh"
 echo "FULL PHYSICAL NETWORK LOSS AND VALIDATED AUTO-WAKE TEST GUARDS PASSED"
 echo "NETWORK-LOSS SLEEP AND AUTOMATIC VPN WAKE TEST GUARDS PASSED"
+
+# Product-scope guard: hotspot proxy, TLS, QR, and per-device shaping are absent.
+! grep -R -E 'HotspotProxyServer|ProxyTlsIdentity|ProxyTokenVault|hotspotGuardEnabled|hotspotPerDevice' "$SRC"
+test ! -e "$SRC/HotspotProxyServer.java"
+test ! -e "$SRC/ProxyTlsIdentity.java"
+echo "HOTSPOT FEATURES EXCLUDED FROM PRODUCT AND CI PASSED"

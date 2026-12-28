@@ -2,12 +2,11 @@ package com.hamza.kemet.throttle;
 
 /**
  * High-precision non-blocking Token Bucket rate limiter + live speed telemetry.
- * Supports speeds from 16 KB/s (low floor) / 32 KB/s (hotspot throttle) / 45 KB/s (180p) /
+ * Supports speeds from 16 KB/s (low floor) / 45 KB/s (180p) /
  * 180 KB/s (WhatsApp BG) up to 4096+ KB/s (4 MB/s+).
  */
 public final class TokenBucket {
     public static final int LOW_FLOOR_KBPS = 16;
-    public static final int HOTSPOT_THROTTLE_KBPS = 32;
     public static final int VIDEO_180P_KBPS = 45;
     public static final int MIN_THROTTLE_KBPS = 100;
     public static final int WA_BG_DEFAULT_KBPS = 180;
@@ -86,37 +85,6 @@ public final class TokenBucket {
             lastMeasuredBytesPerSec = (windowBytes * 1000L) / Math.max(1L, elapsed);
             windowBytes = 0;
             windowStartMs = nowMs;
-        }
-    }
-
-    /**
-     * Blocking acquire helper for Hotspot HTTP/SOCKS5 proxy threads.
-     * Reserves every byte before forwarding it; large reads are split into
-     * burst-sized chunks so a partial token balance can never authorize an
-     * oversized write.
-     */
-    public void acquireBlocking(int bytes) throws InterruptedException {
-        if (bytes <= 0) return;
-        int remaining = bytes;
-        while (remaining > 0) {
-            long waitMs = 0L;
-            synchronized (this) {
-                if (rateBytesPerSec <= 0) {
-                    consume(remaining);
-                    return;
-                }
-                refillLocked(System.nanoTime());
-                int chunk = (int) Math.min((long) remaining, Math.max(1L, (long) maxBurstBytes));
-                if (tokens >= chunk) {
-                    consume(chunk);
-                    remaining -= chunk;
-                    continue;
-                }
-                double deficit = chunk - tokens;
-                waitMs = Math.max(1L, Math.min(250L,
-                        (long) Math.ceil((deficit / (double) rateBytesPerSec) * 1000.0)));
-            }
-            Thread.sleep(waitMs);
         }
     }
 

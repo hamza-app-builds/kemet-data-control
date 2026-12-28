@@ -613,25 +613,6 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
         swCard.addView(btnKillBg, kbLp);
         root.addView(swCard);
 
-        // 4) Hotspot Guard Quick Summary Card
-        LinearLayout hsCard = UiKit.card(this, pal);
-        LinearLayout hsHd = new LinearLayout(this);
-        hsHd.setOrientation(LinearLayout.HORIZONTAL);
-        hsHd.setGravity(Gravity.CENTER_VERTICAL);
-        hsHd.addView(UiKit.cardTitle(this, pal, "📡 حارس الهوت سبوت"),
-                new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Button btnHsOpen = UiKit.outlineBtn(this, pal, "إعدادات الهوت سبوت ◀", pal.surface2, pal.primary, pal.primaryText);
-        btnHsOpen.setOnClickListener(v -> switchTab(TAB_SETTINGS));
-        hsHd.addView(btnHsOpen);
-        hsCard.addView(hsHd);
-        hsCard.addView(UiKit.mutedText(this, pal,
-                (HotspotProxyServer.isRunning
-                        ? ("🟢 بروكسي 8899 شغال · سقف " + store.hotspotCapKBps + " KB/s · العنوان: " + HotspotProxyServer.detectHotspotIp() + ":8899")
-                        : ("⚪ بروكسي الهوت سبوت متوقف · السقف المحفوظ: " + store.hotspotCapKBps + " KB/s"))
-                + "\nالاستهلاك: " + UiKit.fmtBytes(store.getHotspotUsedBytes())
-                + (store.hotspotQuotaGB > 0 ? String.format(Locale.US, " / %.2f GB", store.hotspotQuotaGB) : "")));
-        root.addView(hsCard);
-
         return sv;
     }
 
@@ -2033,39 +2014,6 @@ public final class MainActivity extends Activity implements PermissionsWizardDia
     public void onFloatingMeterChanged() {
         if (DataThrottleVpnService.isRunning) {
             launchVpnService(DataThrottleVpnService.ACTION_REFRESH_OVERLAY, null);
-        }
-    }
-
-    @Override
-    public void onHotspotChanged() {
-        if (DataThrottleVpnService.isRunning) {
-            launchVpnService(DataThrottleVpnService.ACTION_SYNC_HOTSPOT, null);
-        } else if (store.hotspotGuardEnabled) {
-            // Allow Hotspot Proxy :8899 to run even before VPN is toggled ON if user enables it
-            if (DataThrottleVpnService.activeHotspotServer == null) {
-                DataThrottleVpnService.activeHotspotServer = new HotspotProxyServer(this, store);
-            }
-            DataThrottleVpnService.activeHotspotServer.start();
-            DataThrottleVpnService.activeHotspotServer.refreshCap();
-        } else if (DataThrottleVpnService.activeHotspotServer != null) {
-            DataThrottleVpnService.activeHotspotServer.stop();
-            DataThrottleVpnService.activeHotspotServer = null;
-        }
-    }
-
-    @Override
-    public void onStartLocalHotspot(HotspotProxyServer.LocalHotspotCallback cb) {
-        if (DataThrottleVpnService.activeHotspotServer == null) {
-            DataThrottleVpnService.activeHotspotServer = new HotspotProxyServer(this, store);
-        }
-        DataThrottleVpnService.activeHotspotServer.start();
-        DataThrottleVpnService.activeHotspotServer.startLocalHotspot(cb);
-    }
-
-    @Override
-    public void onStopLocalHotspot() {
-        if (DataThrottleVpnService.activeHotspotServer != null) {
-            DataThrottleVpnService.activeHotspotServer.stopLocalHotspot();
         }
     }
 

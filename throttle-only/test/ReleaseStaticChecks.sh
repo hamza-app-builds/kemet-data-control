@@ -204,6 +204,10 @@ grep -Fq 'if (hasPendingTcpRetransmissions()) selectTimeout = Math.min(selectTim
 grep -Fq 'retransmitExpiredTcp(now);' "$SRC/TunProxyEngine.java"
 grep -Fq 'TcpReliability.Sender.Transmission retry = s.downloadSender.pollExpired(nowMs);' "$SRC/TunProxyEngine.java"
 grep -Fq 'rto.onTimeout();' "$SRC/TcpReliability.java"
+grep -Fq 'if (!item.sacked) { first = item; break; }' "$SRC/TcpReliability.java"
+grep -Fq 'if (first == null) first = outstanding.get(0);' "$SRC/TcpReliability.java"
+grep -Fq 'RTO selects the oldest unsacked hole instead of retransmitting SACKed data' "$ROOT/test/ThrottleSelfTest.java"
+grep -Fq 'RTO probes oldest data when all SACK blocks may have been reneged' "$ROOT/test/ThrottleSelfTest.java"
 # SACK sender recovery, congestion-window gating, and deterministic loss/reorder simulation.
 grep -Fq 'parseSackBlocks' "$SRC/TcpReliability.java"
 grep -Fq 'markSacked(long[][] blocks)' "$SRC/TcpReliability.java"

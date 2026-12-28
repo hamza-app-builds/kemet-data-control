@@ -23,6 +23,16 @@ public final class Ipv6PacketUtil {
     public static boolean isGlobalUnicast(byte[] address) {
         return address != null && address.length == 16 && (address[0] & 0xE0) == 0x20;
     }
+    /** The only non-global source allowed from the VPN TUN interface. */
+    public static boolean isTunAddress(byte[] address) {
+        if (address == null || address.length != 16) return false;
+        int[] expected = {0xFD, 0x42, 0x6D, 0x61, 0x68, 0x62, 0x61, 0x73,
+                0, 0, 0, 0, 0, 0, 0, 1};
+        for (int i = 0; i < expected.length; i++) {
+            if ((address[i] & 0xFF) != expected[i]) return false;
+        }
+        return true;
+    }
 
     public static final class ParsedPacket {
         public final byte[] source;

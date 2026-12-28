@@ -18,8 +18,10 @@ public final class Ipv6PacketTranslator {
         } catch (RuntimeException malformed) {
             return null;
         }
-        if (parsed == null
-                || !Ipv6PacketUtil.isGlobalUnicast(parsed.source)
+        boolean allowedSource = parsed != null
+                && (Ipv6PacketUtil.isGlobalUnicast(parsed.source)
+                    || Ipv6PacketUtil.isTunAddress(parsed.source));
+        if (parsed == null || !allowedSource
                 || !Ipv6PacketUtil.isGlobalUnicast(parsed.destination)
                 || !Ipv6PacketUtil.isValidTransportChecksum(packet, parsed)) return null;
         // Fail closed: only global destinations enter the policy engine, so a
@@ -81,7 +83,8 @@ public final class Ipv6PacketTranslator {
         byte[] destination6 = addressMap.toIpv6(destination);
         if (source6 == null || destination6 == null
                 || !Ipv6PacketUtil.isGlobalUnicast(source6)
-                || !Ipv6PacketUtil.isGlobalUnicast(destination6)) return null;
+                || !(Ipv6PacketUtil.isGlobalUnicast(destination6)
+                    || Ipv6PacketUtil.isTunAddress(destination6))) return null;
         int transportLength = totalLength - ipHeaderLength;
         if (!PacketUtil.isValidTransportChecksum(packet, ipHeaderLength, transportLength,
                 source, destination, protocol)) return null;

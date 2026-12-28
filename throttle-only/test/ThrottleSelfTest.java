@@ -121,21 +121,43 @@ public final class ThrottleSelfTest {
 
         Ipv6AddressMap ipv6AddressMap = new Ipv6AddressMap();
         Ipv6PacketTranslator ipv6Translator = new Ipv6PacketTranslator(ipv6AddressMap);
+        byte[] tunAddress = InetAddress.getByName("fd42:6d61:6862:6173::1").getAddress();
         byte[] ulaAddress = InetAddress.getByName("fd42:6d61:6862:6173::2").getAddress();
         byte[] linkLocalAddress = InetAddress.getByName("fe80::2").getAddress();
         byte[] multicastAddress = InetAddress.getByName("ff02::1").getAddress();
         check(Ipv6PacketUtil.isGlobalUnicast(ipv6Source)
-                        && !Ipv6PacketUtil.isGlobalUnicast(ulaAddress)
+                        && Ipv6PacketUtil.isTunAddress(tunAddress)
+                        && !Ipv6PacketUtil.isTunAddress(ulaAddress)
                         && !Ipv6PacketUtil.isGlobalUnicast(linkLocalAddress)
                         && !Ipv6PacketUtil.isGlobalUnicast(multicastAddress),
-                "IPv6 fail-closed guard accepts only global-unicast 2000::/3 addresses");
-        byte[] ulaTcp = Ipv6PacketUtil.buildTcpPacket(
+                "IPv6 guard recognizes the exact TUN ULA source and rejects other non-global addresses");
+        byte[] tunToGlobalTcp = Ipv6PacketUtil.buildTcpPacket(
+                tunAddress, 41000, ipv6Destination, 443, 1L, 0L, 0x18, 32768, ipv6TcpPayload);
+        byte[] ulaSourceTcp = Ipv6PacketUtil.buildTcpPacket(
                 ulaAddress, 41000, ipv6Destination, 443, 1L, 0L, 0x18, 32768, ipv6TcpPayload);
+        byte[] ulaDestinationTcp = Ipv6PacketUtil.buildTcpPacket(
+                tunAddress, 41000, ulaAddress, 443, 1L, 0L, 0x18, 32768, ipv6TcpPayload);
         byte[] linkLocalTcp = Ipv6PacketUtil.buildTcpPacket(
-                ipv6Source, 41000, linkLocalAddress, 443, 1L, 0L, 0x18, 32768, ipv6TcpPayload);
-        check(ipv6Translator.toIpv4(ulaTcp, ulaTcp.length) == null
-                        && ipv6Translator.toIpv4(linkLocalTcp, linkLocalTcp.length) == null,
-                "IPv6 translator drops ULA and link-local packets instead of opening protected upstream sockets");
+                tunAddress, 41000, linkLocalAddress, 443, 1L, 0L, 0x18, 32768, ipv6TcpPayload);
+        byte[] multicastTcp = Ipv6PacketUtil.buildTcpPacket(
+                tunAddress, 41000, multicastAddress, 443, 1L, 0L, 0x18, 32768, ipv6TcpPayload);
+        byte[] tunSynthetic = ipv6Translator.toIpv4(tunToGlobalTcp, tunToGlobalTcp.length);
+        check(tunSynthetic != null
+                        && ipv6Translator.toIpv4(ulaSourceTcp, ulaSourceTcp.length) == null
+                        && ipv6Translator.toIpv4(ulaDestinationTcp, ulaDestinationTcp.length) == null
+                        && ipv6Translator.toIpv4(linkLocalTcp, linkLocalTcp.length) == null
+                        && ipv6Translator.toIpv4(multicastTcp, multicastTcp.length) == null,
+                "IPv6 TUN ULA source reaches global-unicast policy; other ULA/link-local/multicast flows fail closed");
+        int mappedTun = (int) PacketUtil.readU32(tunSynthetic, 12);
+        int mappedRemote = (int) PacketUtil.readU32(tunSynthetic, 16);
+        byte[] tunReply = PacketUtil.buildTcpPacket(mappedRemote, 443, mappedTun, 41000,
+                2L, 2L, 0x18, 32768, new byte[] { 9 });
+        byte[] tunReply6 = ipv6Translator.toIpv6(tunReply, tunReply.length);
+        Ipv6PacketUtil.ParsedPacket tunReplyParsed = Ipv6PacketUtil.parse(tunReply6, tunReply6.length);
+        check(tunReplyParsed != null
+                        && Arrays.equals(tunReplyParsed.source, ipv6Destination)
+                        && Arrays.equals(tunReplyParsed.destination, tunAddress),
+                "IPv6 return translation restores the global peer to the exact TUN ULA destination");
         byte[] translatedTcpSource = new byte[] { 2, 4, 0x05, (byte) 0xB4 };
         byte[] translatedTcpPayload = "IPv6-to-IPv4-to-IPv6".getBytes(StandardCharsets.US_ASCII);
         byte[] translatableIpv6Tcp = Ipv6PacketUtil.buildTcpPacketWithOptions(

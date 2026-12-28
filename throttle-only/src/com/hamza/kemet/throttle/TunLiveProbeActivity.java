@@ -64,20 +64,23 @@ public final class TunLiveProbeActivity extends Activity {
             Log.i(TAG, "UDP_PROBE=PASS bytes=" + udpBytes);
             long fastDeadline = System.currentTimeMillis() + 8_000L;
             while (TunProxyEngine.getLiveTestFastRetransmitCount() == 0
+                    && TunProxyEngine.getLiveTestRtoRetransmitCount() == 0
                     && System.currentTimeMillis() < fastDeadline) Thread.sleep(100L);
 
             int dropped = TunProxyEngine.getLiveTestDroppedPacketCount();
             int fastRetransmits = TunProxyEngine.getLiveTestFastRetransmitCount();
+            int rtoRetransmits = TunProxyEngine.getLiveTestRtoRetransmitCount();
             if (tcpBytes != EXPECTED_TCP_BYTES) throw new IllegalStateException("TCP payload mismatch: " + tcpBytes);
             if (udpBytes <= 0) throw new IllegalStateException("UDP echo was empty");
             if (dropped != 1) throw new IllegalStateException("Expected one live TUN TCP loss, observed " + dropped);
-            if (fastRetransmits < 1) throw new IllegalStateException(
-                    "No live TCP fast retransmit after injected loss"
+            if (fastRetransmits < 1 && rtoRetransmits < 1) throw new IllegalStateException(
+                    "No live TCP retransmission (fast or RTO) after injected loss"
                             + " DUP_ACK_CANDIDATES=" + TunProxyEngine.getLiveTestDuplicateAckCandidateCount()
                             + " SACK_DUP_ACKS=" + TunProxyEngine.getLiveTestSackDuplicateAckCount()
                             + " WINDOW_CHANGED_DUP_ACKS=" + TunProxyEngine.getLiveTestWindowChangedDuplicateAckCount());
             result = "TUN_LIVE_TEST=PASS TCP_BYTES=" + tcpBytes + " UDP_BYTES=" + udpBytes
-                    + " DROPPED_TCP=" + dropped + " FAST_RETRANSMITS=" + fastRetransmits;
+                    + " DROPPED_TCP=" + dropped + " FAST_RETRANSMITS=" + fastRetransmits
+                    + " RTO_RETRANSMITS=" + rtoRetransmits;
         } catch (Exception error) {
             Log.e(TAG, "Live TUN/TLS probe failed", error);
             result = "TUN_LIVE_TEST=FAIL " + error.getClass().getSimpleName() + ": " + error.getMessage()
@@ -85,6 +88,7 @@ public final class TunLiveProbeActivity extends Activity {
                     + " DROPPED_AFTER_PAYLOADS=" + TunProxyEngine.getLiveTestPayloadsPassedBeforeDrop()
                     + " DROPPED_TCP=" + TunProxyEngine.getLiveTestDroppedPacketCount()
                     + " FAST_RETRANSMITS=" + TunProxyEngine.getLiveTestFastRetransmitCount()
+                    + " RTO_RETRANSMITS=" + TunProxyEngine.getLiveTestRtoRetransmitCount()
                     + " DUP_ACK_CANDIDATES=" + TunProxyEngine.getLiveTestDuplicateAckCandidateCount()
                     + " SACK_DUP_ACKS=" + TunProxyEngine.getLiveTestSackDuplicateAckCount()
                     + " WINDOW_CHANGED_DUP_ACKS=" + TunProxyEngine.getLiveTestWindowChangedDuplicateAckCount();

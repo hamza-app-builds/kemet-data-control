@@ -29,6 +29,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * محبس الداتا v2.0 — Pure-Java NIO Layer-3/4 Userspace NAT, Throttler, Multi-DNS/DoH & Firewall Engine.
@@ -78,7 +79,9 @@ public final class TunProxyEngine {
     private static final AtomicInteger LIVE_TEST_PAYLOADS_BEFORE_DROP = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_PAYLOADS_PASSED = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_DROPPED_TCP_PACKETS = new AtomicInteger(0);
+    private static final AtomicLong LIVE_TEST_DROPPED_TCP_SEQUENCE = new AtomicLong(-1L);
     private static final AtomicInteger LIVE_TEST_FAST_RETRANSMITS = new AtomicInteger(0);
+    private static final AtomicInteger LIVE_TEST_RTO_RETRANSMITS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_DUP_ACK_CANDIDATES = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_SACK_DUP_ACKS = new AtomicInteger(0);
     private static final AtomicInteger LIVE_TEST_WINDOW_CHANGED_DUP_ACKS = new AtomicInteger(0);
@@ -87,7 +90,9 @@ public final class TunProxyEngine {
         LIVE_TEST_PAYLOADS_BEFORE_DROP.set(8);
         LIVE_TEST_PAYLOADS_PASSED.set(0);
         LIVE_TEST_DROPPED_TCP_PACKETS.set(0);
+        LIVE_TEST_DROPPED_TCP_SEQUENCE.set(-1L);
         LIVE_TEST_FAST_RETRANSMITS.set(0);
+        LIVE_TEST_RTO_RETRANSMITS.set(0);
         LIVE_TEST_DUP_ACK_CANDIDATES.set(0);
         LIVE_TEST_SACK_DUP_ACKS.set(0);
         LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.set(0);
@@ -97,6 +102,7 @@ public final class TunProxyEngine {
     public static int getLiveTestPayloadsPassedBeforeDrop() { return LIVE_TEST_PAYLOADS_PASSED.get(); }
     public static int getLiveTestDroppedPacketCount() { return LIVE_TEST_DROPPED_TCP_PACKETS.get(); }
     public static int getLiveTestFastRetransmitCount() { return LIVE_TEST_FAST_RETRANSMITS.get(); }
+    public static int getLiveTestRtoRetransmitCount() { return LIVE_TEST_RTO_RETRANSMITS.get(); }
     public static int getLiveTestDuplicateAckCandidateCount() { return LIVE_TEST_DUP_ACK_CANDIDATES.get(); }
     public static int getLiveTestSackDuplicateAckCount() { return LIVE_TEST_SACK_DUP_ACKS.get(); }
     public static int getLiveTestWindowChangedDuplicateAckCount() { return LIVE_TEST_WINDOW_CHANGED_DUP_ACKS.get(); }
@@ -316,6 +322,11 @@ public final class TunProxyEngine {
                     }
                 } else if (LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.compareAndSet(true, false)) {
                     LIVE_TEST_DROPPED_TCP_PACKETS.incrementAndGet();
+                    int ipHeaderLength = (packet[0] & 0x0F) * 4;
+                    if (packet.length >= ipHeaderLength + 8) {
+                        LIVE_TEST_DROPPED_TCP_SEQUENCE.set(
+                                PacketUtil.readU32(packet, ipHeaderLength + 4));
+                    }
                     droppedForLiveTest = true;
                 }
             }
@@ -799,7 +810,10 @@ public final class TunProxyEngine {
                             PacketUtil.TCP_PSH | PacketUtil.TCP_ACK, retryWindow,
                             fastRetry.payload, 0, fastRetry.payload.length);
                     writeTun(retryPacket);
-                    LIVE_TEST_FAST_RETRANSMITS.incrementAndGet();
+                    if (LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0
+                            && fastRetry.sequence == LIVE_TEST_DROPPED_TCP_SEQUENCE.get()) {
+                        LIVE_TEST_FAST_RETRANSMITS.incrementAndGet();
+                    }
                     DiagLog.log(vpn, "TCP_FAST_RETRANSMIT", "flow=" + s.key
                             + " bytes=" + fastRetry.payload.length);
                 }
@@ -1205,6 +1219,10 @@ public final class TunProxyEngine {
             if (s.closed || !s.handshakeComplete) continue;
             TcpReliability.Sender.Transmission retry = s.downloadSender.pollExpired(nowMs);
             if (retry == null) continue;
+            if (LIVE_TEST_DROPPED_TCP_PACKETS.get() > 0
+                    && retry.sequence == LIVE_TEST_DROPPED_TCP_SEQUENCE.get()) {
+                LIVE_TEST_RTO_RETRANSMITS.incrementAndGet();
+            }
             int eff = accountTcpRetransmission(s, retry.payload.length);
             if (eff < 0 || s.closed) continue;
             int advWin = isWhatsAppExempt(s.pkg) ? 65535 : advertisedWindowFor(eff);

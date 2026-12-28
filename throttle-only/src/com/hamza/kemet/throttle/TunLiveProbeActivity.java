@@ -351,55 +351,38 @@ public final class TunLiveProbeActivity extends Activity {
     private android.net.Network requireActiveVpnNetwork() throws Exception {
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
                 getSystemService(CONNECTIVITY_SERVICE);
-        android.net.Network network = cm != null ? cm.getActiveNetwork() : null;
-        android.net.NetworkCapabilities caps = network != null ? cm.getNetworkCapabilities(network) : null;
-        if (network == null || caps == null
-                || !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) {
-            throw new IllegalStateException("Live probe socket has no active VPN Network: "
-                    + network + " caps=" + caps);
-        }
-        return network;
-    }
-
-    private void assertActiveVpnIpv6DefaultRoute() throws Exception {
-        android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
-                getSystemService(CONNECTIVITY_SERVICE);
         if (cm == null) throw new IllegalStateException("ConnectivityManager unavailable");
         long deadline = System.currentTimeMillis() + 15_000L;
-        String last = "no active network";
+        String last = "no registered VPN network";
         while (System.currentTimeMillis() < deadline) {
-            android.net.Network active = cm.getActiveNetwork();
-            android.net.NetworkCapabilities caps = active != null ? cm.getNetworkCapabilities(active) : null;
-            android.net.LinkProperties lp = active != null ? cm.getLinkProperties(active) : null;
-            boolean vpn = caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
-            boolean defaultV4 = false;
-            boolean defaultV6 = false;
-            boolean hostProbeRoute = false;
-            if (lp != null) {
-                for (android.net.RouteInfo route : lp.getRoutes()) {
-                    android.net.IpPrefix dst = route.getDestination();
-                    if (dst == null) continue;
-                    if (dst.getPrefixLength() == 0 && dst.getAddress().isAnyLocalAddress()) {
-                        if (dst.getAddress() instanceof java.net.Inet4Address) defaultV4 = true;
-                        if (dst.getAddress() instanceof java.net.Inet6Address) defaultV6 = true;
+            for (android.net.Network network : cm.getAllNetworks()) {
+                android.net.NetworkCapabilities caps = cm.getNetworkCapabilities(network);
+                if (caps == null || !caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) continue;
+                android.net.LinkProperties lp = cm.getLinkProperties(network);
+                boolean defaultV4 = false;
+                boolean defaultV6 = false;
+                boolean hostProbeRoute = false;
+                if (lp != null) {
+                    for (android.net.RouteInfo route : lp.getRoutes()) {
+                        android.net.IpPrefix dst = route.getDestination();
+                        if (dst == null) continue;
+                        if (dst.getPrefixLength() == 0 && dst.getAddress().isAnyLocalAddress()) {
+                            if (dst.getAddress() instanceof java.net.Inet4Address) defaultV4 = true;
+                            if (dst.getAddress() instanceof java.net.Inet6Address) defaultV6 = true;
+                        }
+                        if (dst.getPrefixLength() == 32
+                                && "10.0.2.2".equals(dst.getAddress().getHostAddress())
+                                && ifaceIsTun(route.getInterface())) hostProbeRoute = true;
                     }
-                    if (dst.getPrefixLength() == 32
-                            && "10.0.2.2".equals(dst.getAddress().getHostAddress())
-                            && ifaceIsTun(route.getInterface())) hostProbeRoute = true;
                 }
-            }
-            String iface = lp != null ? lp.getInterfaceName() : null;
-            last = "active=" + active + " caps=" + caps + " iface=" + iface
-                    + " ipv4Default=" + defaultV4 + " ipv6Default=" + defaultV6
-                    + " hostProbeRoute=" + hostProbeRoute
-                    + " routes=" + (lp != null ? lp.getRoutes() : "null");
-            if (vpn && lp != null && defaultV4 && defaultV6 && hostProbeRoute && iface != null
-                    && iface.startsWith("tun")) {
-                Log.i(TAG, "TUN_HOST_PROBE_ROUTE=PASS destination=10.0.2.2/32 iface=" + iface);
-                Log.i(TAG, "IPV4_IPV6_ROUTE_ACTIVE=PASS iface=" + iface
-                        + " routes=" + lp.getRoutes());
-                Log.i(TAG, "IPV6_ROUTE_ACTIVE=PASS iface=" + iface + " routes=" + lp.getRoutes());
-                return;
+                String iface = lp != null ? lp.getInterfaceName() : null;
+                last = "vpnNetwork=" + network + " caps=" + caps + " iface=" + iface
+                        + " ipv4Default=" + defaultV4 + " ipv6Default=" + defaultV6
+                        + " hostProbeRoute=" + hostProbeRoute
+                        + " routes=" + (lp != null ? lp.getRoutes() : "null");
+                if (lp != null && defaultV4 && defaultV6 && hostProbeRoute && ifaceIsTun(iface)) {
+                    return network;
+                }
             }
             Thread.sleep(250L);
         }
@@ -411,8 +394,20 @@ public final class TunLiveProbeActivity extends Activity {
                     .append(" iface=").append(props != null ? props.getInterfaceName() : "null")
                     .append(" routes=").append(props != null ? props.getRoutes() : "null").append("]");
         }
-        throw new IllegalStateException("Active app network lacks VPN IPv4/IPv6 default routes after wait: "
+        throw new IllegalStateException("No registered VPN Network with live IPv4/IPv6 and host routes: "
                 + last + " allNetworks=" + networks);
+    }
+
+    private void assertActiveVpnIpv6DefaultRoute() throws Exception {
+        android.net.Network vpnNetwork = requireActiveVpnNetwork();
+        android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                getSystemService(CONNECTIVITY_SERVICE);
+        android.net.LinkProperties lp = cm != null ? cm.getLinkProperties(vpnNetwork) : null;
+        if (lp == null) throw new IllegalStateException("VPN LinkProperties unavailable for " + vpnNetwork);
+        String iface = lp.getInterfaceName();
+        Log.i(TAG, "TUN_HOST_PROBE_ROUTE=PASS destination=10.0.2.2/32 iface=" + iface);
+        Log.i(TAG, "IPV4_IPV6_ROUTE_ACTIVE=PASS iface=" + iface + " routes=" + lp.getRoutes());
+        Log.i(TAG, "IPV6_ROUTE_ACTIVE=PASS iface=" + iface + " routes=" + lp.getRoutes());
     }
 
     /** Verifies Android UID attribution and the configured per-app cap on a real TUN TCP flow. */

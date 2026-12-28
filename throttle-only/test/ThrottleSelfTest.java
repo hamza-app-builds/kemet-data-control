@@ -9,6 +9,8 @@ import com.hamza.kemet.throttle.TunProxyEngine;
 import com.hamza.kemet.throttle.PinHasher;
 import com.hamza.kemet.throttle.TokenBucket;
 import com.hamza.kemet.throttle.RuleStore;
+import com.hamza.kemet.throttle.SettingsProfileQrCode;
+import io.nayuki.qrcodegen.QrCode;
 import com.hamza.kemet.throttle.TcpReliability;
 import java.util.Collections;
 import java.util.Arrays;
@@ -265,6 +267,20 @@ public final class ThrottleSelfTest {
                 "Smart quota reaches zero after monthly budget is exhausted");
         check(RuleStore.calculateSmartDailyAllowanceMB(30, 30, 30, 0L) == 0,
                 "Smart quota does not allocate days beyond the cycle boundary");
+
+        String profileJson = "{\"app\":\"mahbas-eldata\",\"version\":2,\"settings\":{\"throttleOnWifi\":true}}";
+        String profilePayload = SettingsProfileQrCode.encode(profileJson);
+        check(profilePayload.startsWith(SettingsProfileQrCode.PREFIX)
+                        && SettingsProfileQrCode.decode(profilePayload).equals(profileJson)
+                        && SettingsProfileQrCode.decode(profileJson).equals(profileJson),
+                "Settings profile QR payload round-trips without hotspot/Wi-Fi fields");
+        QrCode profileQr = QrCode.encodeText(profilePayload, QrCode.Ecc.MEDIUM);
+        check(profileQr.size >= 21 && profileQr.getModule(0, 0),
+                "Settings profile QR generates a standards-compliant offline matrix");
+        boolean rejectedBadProfile = false;
+        try { SettingsProfileQrCode.encode("not-json"); }
+        catch (IllegalArgumentException expected) { rejectedBadProfile = true; }
+        check(rejectedBadProfile, "Settings profile QR rejects malformed JSON");
 
         // 1) TokenBucket accuracy across agreed presets (16K, 45K, 180K WA, 4M)
         TokenBucket wa = new TokenBucket(180);

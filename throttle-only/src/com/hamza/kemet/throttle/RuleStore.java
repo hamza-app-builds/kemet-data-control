@@ -1077,7 +1077,7 @@ public final class RuleStore {
 
     public synchronized int importConfigJson(String jsonStr) {
         try {
-            JSONObject root = new JSONObject(jsonStr);
+            JSONObject root = new JSONObject(SettingsProfileQrCode.decode(jsonStr));
             String app = root.optString("app", "");
             if (!"mahbas-eldata".equals(app) && !"kemet-data-control".equals(app)) return -1;
             JSONObject g = root.optJSONObject("settings");

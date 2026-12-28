@@ -1,4 +1,4 @@
-# محبس الداتا 2.3 — Release Readiness
+# 3araby Data Saver 2.3 — Release Readiness
 
 This branch is a hardening and validation branch. It is **not yet certified as production-ready**.
 

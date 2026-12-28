@@ -1,11 +1,11 @@
-# محبس الداتا — Kemet Data Control
+# 3araby Data Saver
 
 ## Canonical Android application identity
 
 This repository builds one Android application identity for the upgrade line:
 
 - Application ID / package: `com.hamza.kemet.throttle`
-- Display name: `محبس الداتا`
+- Display name: `3araby Data Saver`
 - Upgrade version: `2.3` (`versionCode=23`)
 - Canonical build source: `throttle-only/`
 - Canonical build command: `bash ./build_apk.sh`

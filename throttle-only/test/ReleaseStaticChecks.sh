@@ -299,6 +299,17 @@ grep -Fq 'Smart quota reaches zero after monthly budget is exhausted' "$ROOT/tes
 grep -Fq 'Smart quota does not allocate days beyond the cycle boundary' "$ROOT/test/ThrottleSelfTest.java"
 echo "ADAPTIVE MONTHLY SMART QUOTA REGRESSION CHECKS PASSED"
 
+# Independent settings-profile QR is generated offline and is not a Wi-Fi/hotspot payload.
+grep -Fq 'SettingsProfileQrCode.render(store.exportConfigJson(), 720)' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'SettingsProfileQrCode.decode(etImport.getText().toString().trim())' "$SRC/SettingsTabBuilder.java"
+grep -Fq 'Settings profile QR payload round-trips without hotspot/Wi-Fi fields' "$ROOT/test/ThrottleSelfTest.java"
+test -s "$SRC/SettingsProfileQrCode.java"
+test -s "$ROOT/src/io/nayuki/qrcodegen/QrCode.java"
+test -s "$ROOT/src/io/nayuki/qrcodegen/QrSegment.java"
+test -s "$ROOT/src/io/nayuki/qrcodegen/BitBuffer.java"
+test -s "$ROOT/src/io/nayuki/qrcodegen/DataTooLongException.java"
+echo "INDEPENDENT SETTINGS PROFILE QR GENERATION AND REGRESSION CHECKS PASSED"
+
 # The Android emulator job exercises the actual VpnService TUN descriptor with TCP, UDP and one injected loss.
 grep -Fq 'TunLiveProbeActivity' "$ROOT/AndroidManifest.xml"
 grep -Fq 'android.permission.DUMP' "$ROOT/AndroidManifest.xml"
@@ -426,7 +437,8 @@ echo "START-ID-SCOPED VPN STOP AND UNDERLAY DEDUPLICATION GUARDS PASSED"
 echo "NETWORK-LOSS SLEEP AND AUTOMATIC VPN WAKE TEST GUARDS PASSED"
 
 # Product-scope guard: hotspot proxy, TLS, QR and per-device shaping are absent.
-! grep -R -E 'HotspotProxyServer|ProxyTlsIdentity|ProxyTokenVault|hotspotGuardEnabled|hotspotPerDevice' "$SRC"
+! grep -R -E 'HotspotProxyServer|HotspotQrCode|ProxyTlsIdentity|ProxyTokenVault|hotspotGuardEnabled|hotspotPerDevice|WIFI:T:WPA' "$SRC"
 test ! -e "$SRC/HotspotProxyServer.java"
+test ! -e "$SRC/HotspotQrCode.java"
 test ! -e "$SRC/ProxyTlsIdentity.java"
 echo "HOTSPOT FEATURES EXCLUDED FROM PRODUCT AND CI PASSED"

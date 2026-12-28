@@ -16,6 +16,7 @@ import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.SeekBar;
@@ -747,6 +748,29 @@ public final class SettingsTabBuilder {
         bkRow.addView(btnCopy, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         card.addView(bkRow);
 
+        Button btnProfileQr = UiKit.outlineBtn(act, pal, "▦ إنشاء QR لبروفايل الإعدادات",
+                pal.surface2, pal.primary, pal.primaryText);
+        btnProfileQr.setOnClickListener(v -> {
+            try {
+                Bitmap qrBitmap = SettingsProfileQrCode.render(store.exportConfigJson(), 720);
+                ImageView qrView = new ImageView(act);
+                qrView.setImageBitmap(qrBitmap);
+                qrView.setAdjustViewBounds(true);
+                qrView.setPadding(ThemePalette.dp(act, 12), ThemePalette.dp(act, 12),
+                        ThemePalette.dp(act, 12), ThemePalette.dp(act, 12));
+                new android.app.AlertDialog.Builder(act)
+                        .setTitle("3araby Data Saver — QR بروفايل الإعدادات")
+                        .setView(qrView).setPositiveButton("إغلاق", null).show();
+            } catch (Exception error) {
+                Toast.makeText(act, "تعذر إنشاء QR: الإعدادات أكبر من سعة الرمز؛ استخدم المشاركة أو النسخ.",
+                        Toast.LENGTH_LONG).show();
+            }
+        });
+        LinearLayout.LayoutParams qrLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        qrLp.topMargin = ThemePalette.dp(act, 8);
+        card.addView(btnProfileQr, qrLp);
+
         EditText etImport = UiKit.styledInput(act, pal, "الصق كود النسخة الاحتياطية هنا للاستيراد...", InputType.TYPE_CLASS_TEXT);
         LinearLayout.LayoutParams imLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -755,7 +779,7 @@ public final class SettingsTabBuilder {
 
         Button btnImport = UiKit.outlineBtn(act, pal, "📥 استيراد الإعدادات", pal.inputBg, pal.border, pal.primaryText);
         btnImport.setOnClickListener(v -> {
-            int n = store.importConfigJson(etImport.getText().toString().trim());
+            int n = store.importConfigJson(SettingsProfileQrCode.decode(etImport.getText().toString().trim()));
             if (n >= 0) {
                 Toast.makeText(act, "✅ تم الاستيراد بنجاح (" + n + " قاعدة)", Toast.LENGTH_SHORT).show();
                 actions.onSettingsChanged(true);

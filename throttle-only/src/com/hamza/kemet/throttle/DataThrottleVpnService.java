@@ -38,6 +38,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowManager;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.util.List;
 import java.util.Locale;
@@ -706,12 +707,11 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             b.setMtu(1500);
             b.addAddress("10.111.222.1", 32);
             b.addRoute("0.0.0.0", 0);
-            // The packet engine currently implements IPv4 only. Do not install an
-            // IPv6 default route: Android will keep native IPv6 on the physical
-            // network instead of black-holing it in an engine that cannot parse it.
-            // This preserves connectivity but explicitly means IPv6 is not subject
-            // to this app's per-app throttling, firewall, or traffic accounting.
-            DiagLog.log(this, "IPV6_BYPASS", "IPv6 remains on the system network; IPv4-only VPN policy does not cover IPv6.");
+            // Native protected sockets keep their IPv6 route outside this VPN;
+            // the userspace engine handles IPv6 TCP/UDP sessions and checksums.
+            b.addAddress("fd42:6d61:6862:6173::1", 128);
+            b.addRoute("::", 0);
+            DiagLog.log(this, "IPV6_TUN", "IPv6 TCP/UDP routed through the TUN with protected native upstream sockets.");
 
             String[] dns = store.getDnsServers();
             b.addDnsServer(dns[0]);
@@ -983,6 +983,29 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     }
 
     /* ==================== HOST CALLBACKS ==================== */
+    @Override
+    public String resolvePackageForIpv6Connection(int protocol, byte[] srcIp, int srcPort,
+                                                   byte[] dstIp, int dstPort) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && cm != null) {
+            try {
+                int osProto = (protocol == PacketUtil.PROTO_TCP) ? OsConstants.IPPROTO_TCP : OsConstants.IPPROTO_UDP;
+                InetSocketAddress local = new InetSocketAddress(InetAddress.getByAddress(srcIp), srcPort);
+                InetSocketAddress remote = new InetSocketAddress(InetAddress.getByAddress(dstIp), dstPort);
+                int uid = cm.getConnectionOwnerUid(osProto, local, remote);
+                if (uid > 0) {
+                    String cached = uidPkgCache.get(uid);
+                    if (cached != null) return cached;
+                    String[] pkgs = pm.getPackagesForUid(uid);
+                    if (pkgs != null && pkgs.length == 1 && pkgs[0] != null && !pkgs[0].isEmpty()) {
+                        uidPkgCache.put(uid, pkgs[0]);
+                        return pkgs[0];
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+        return "";
+    }
+
     @Override
     public String resolvePackageForConnection(int protocol, int srcIp, int srcPort, int dstIp, int dstPort) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && cm != null) {

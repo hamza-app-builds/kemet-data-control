@@ -42,6 +42,8 @@ public final class TunProxyEngine {
 
     public interface HostCallbacks {
         String resolvePackageForConnection(int protocol, int srcIp, int srcPort, int dstIp, int dstPort);
+        default String resolvePackageForIpv6Connection(int protocol, byte[] srcIp, int srcPort,
+                                                        byte[] dstIp, int dstPort) { return ""; }
         boolean isScreenOn();
         boolean isOnWifi();
         boolean isWithinUnlockGrace();
@@ -73,6 +75,7 @@ public final class TunProxyEngine {
     private final ParcelFileDescriptor tunFd;
     private final RuleStore store;
     private final HostCallbacks host;
+    private final Ipv6PacketTranslator ipv6Translator = new Ipv6PacketTranslator(new Ipv6AddressMap());
     private final SecureRandom rnd = new SecureRandom();
     // Test-only one-shot loss injection, armed exclusively by the protected emulator probe activity.
     private static final AtomicBoolean LIVE_TEST_DROP_NEXT_TCP_PAYLOAD = new AtomicBoolean(false);
@@ -331,9 +334,17 @@ public final class TunProxyEngine {
                 }
             }
             if (!droppedForLiveTest) {
-                try { tunOut.write(packet); }
-                catch (IOException e) {
+                try {
+                    byte[] outputPacket = packet;
+                    if (packet.length >= 20 && ((packet[0] >>> 4) & 0x0F) == 4) {
+                        byte[] translatedIpv6 = ipv6Translator.toIpv6(packet, packet.length);
+                        if (translatedIpv6 != null) outputPacket = translatedIpv6;
+                    }
+                    tunOut.write(outputPacket);
+                } catch (IOException e) {
                     DiagLog.log(vpn, "TUN_WRITE_ERR", e.getClass().getSimpleName() + ": " + e.getMessage());
+                } catch (RuntimeException e) {
+                    DiagLog.log(vpn, "IPV6_TRANSLATE_ERR", e.getClass().getSimpleName() + ": " + e.getMessage());
                 }
             }
         }
@@ -630,36 +641,44 @@ public final class TunProxyEngine {
             try {
                 int len = tunIn.read(buf);
                 if (len <= 0) { Thread.sleep(5); continue; }
-                if (len < 20) continue;
-                if (((buf[0] >>> 4) & 0x0F) != 4) continue;
-
-                int ihl = (buf[0] & 0x0F) * 4;
-                if (ihl < 20 || len < ihl) continue;
-                int totalLen = PacketUtil.readU16(buf, 2);
-                if (totalLen < ihl || totalLen > len) continue;
-                if (!PacketUtil.isValidIpv4HeaderChecksum(buf, ihl)) continue;
+                byte[] packet = buf;
+                int packetLength = len;
+                int version = (buf[0] >>> 4) & 0x0F;
+                if (version == 6) {
+                    packet = ipv6Translator.toIpv4(buf, len);
+                    if (packet == null) continue;
+                    packetLength = packet.length;
+                } else if (version != 4) {
+                    continue;
+                }
+                if (packetLength < 20) continue;
+                int ihl = (packet[0] & 0x0F) * 4;
+                if (ihl < 20 || packetLength < ihl) continue;
+                int totalLen = PacketUtil.readU16(packet, 2);
+                if (totalLen < ihl || totalLen > packetLength) continue;
+                if (!PacketUtil.isValidIpv4HeaderChecksum(packet, ihl)) continue;
 
                 // IPv4 fragments are not reassembled by this engine. Drop every
                 // fragmented datagram (including its first fragment) before
                 // interpreting transport headers, rather than misreading fragment
                 // payload bytes as TCP/UDP ports and sequence fields.
-                int fragmentField = PacketUtil.readU16(buf, 6);
+                int fragmentField = PacketUtil.readU16(packet, 6);
                 if ((fragmentField & 0xBFFF) != 0) continue;
 
                 int pktLen = totalLen;
-                int proto = buf[9] & 0xFF;
-                int srcIp = PacketUtil.readIpInt(buf, 12);
-                int dstIp = PacketUtil.readIpInt(buf, 16);
+                int proto = packet[9] & 0xFF;
+                int srcIp = PacketUtil.readIpInt(packet, 12);
+                int dstIp = PacketUtil.readIpInt(packet, 16);
 
                 int transportLength = pktLen - ihl;
                 if (proto == PacketUtil.PROTO_TCP && transportLength >= 20
                         && PacketUtil.isValidTransportChecksum(
                                 buf, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_TCP)) {
-                    handleClientTcp(buf, ihl, pktLen, srcIp, dstIp);
+                    handleClientTcp(packet, ihl, pktLen, srcIp, dstIp);
                 } else if (proto == PacketUtil.PROTO_UDP && transportLength >= 8
                         && PacketUtil.isValidTransportChecksum(
                                 buf, ihl, transportLength, srcIp, dstIp, PacketUtil.PROTO_UDP)) {
-                    handleClientUdp(buf, ihl, pktLen, srcIp, dstIp);
+                    handleClientUdp(packet, ihl, pktLen, srcIp, dstIp);
                 }
             } catch (InterruptedException ie) {
                 break;
@@ -670,6 +689,15 @@ public final class TunProxyEngine {
                 DiagLog.log(vpn, "TUN_READER_ERR", t.getClass().getSimpleName() + ": " + t.getMessage());
             }
         }
+    }
+
+    private String resolvePackageForFlow(int protocol, int srcIp, int srcPort, int dstIp, int dstPort) {
+        byte[] source6 = ipv6Translator.getIpv6Address(srcIp);
+        byte[] destination6 = ipv6Translator.getIpv6Address(dstIp);
+        if (source6 != null && destination6 != null) {
+            return host.resolvePackageForIpv6Connection(protocol, source6, srcPort, destination6, dstPort);
+        }
+        return host.resolvePackageForConnection(protocol, srcIp, srcPort, dstIp, dstPort);
     }
 
     private void handleClientTcp(byte[] pkt, int ipHdrLen, int pktLen, int srcIp, int dstIp) {
@@ -1018,7 +1046,8 @@ public final class TunProxyEngine {
 
         byte[] payload = new byte[dataLen];
         System.arraycopy(pkt, dataOff, payload, 0, dataLen);
-        final int realDstIp = isDns ? store.getPrimaryDnsInt() : dstIp;
+        final int realDstIp = isDns && !ipv6Translator.isSyntheticIpv4(dstIp)
+                ? store.getPrimaryDnsInt() : dstIp;
         final String dnsDomain = isDns ? PacketUtil.parseDnsQueryDomain(pkt, dataOff, dataLen) : null;
         String key = srcPort + ">" + dstIp + ":" + dstPort;
         postToSelector(() -> sendUdpToRemote(key, srcIp, srcPort, dstIp, realDstIp, dstPort, effPkg, isDns, dnsDomain, payload));
@@ -1254,7 +1283,10 @@ public final class TunProxyEngine {
                 return;
             }
             s.channel = ch;
-            InetSocketAddress dst = new InetSocketAddress(PacketUtil.intToInet4(s.remoteIp), s.remotePort);
+            byte[] remoteIpv6 = ipv6Translator.getIpv6Address(s.remoteIp);
+            java.net.InetAddress remoteAddress = remoteIpv6 != null
+                    ? java.net.InetAddress.getByAddress(remoteIpv6) : PacketUtil.intToInet4(s.remoteIp);
+            InetSocketAddress dst = new InetSocketAddress(remoteAddress, s.remotePort);
             boolean immediate = ch.connect(dst);
             if (immediate) {
                 s.selKey = ch.register(selector, 0, s);
@@ -1456,7 +1488,10 @@ public final class TunProxyEngine {
                 DatagramChannel ch = DatagramChannel.open();
                 ch.configureBlocking(false);
                 if (!vpn.protect(ch.socket())) { ch.close(); return; }
-                ch.connect(new InetSocketAddress(PacketUtil.intToInet4(realDstIp), dstPort));
+                byte[] remoteIpv6 = ipv6Translator.getIpv6Address(realDstIp);
+                java.net.InetAddress remoteAddress = remoteIpv6 != null
+                        ? java.net.InetAddress.getByAddress(remoteIpv6) : PacketUtil.intToInet4(realDstIp);
+                ch.connect(new InetSocketAddress(remoteAddress, dstPort));
                 us = new UdpSession(key, srcIp, srcPort, origDstIp, dstPort, pkg, isDns, dnsDomain);
                 us.dnsCacheKey = isDns ? PacketUtil.dnsQuestionCacheKey(payload, 0, payload.length) : null;
                 us.channel = ch;

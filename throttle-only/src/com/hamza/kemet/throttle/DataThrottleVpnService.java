@@ -313,6 +313,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         if (intent != null && intent.getBooleanExtra(EXTRA_TEST_INCLUDE_SELF, false)) {
             liveTunTestMode = true;
             liveTunTestReady = false;
+            android.util.Log.i("TUN_LIVE_TEST", "VPN_SERVICE_START liveTestMode=true action=" + action);
         }
 
         // CRITICAL ANDROID 12-15 RULE: ALWAYS promote immediately on any start/wake action
@@ -440,7 +441,9 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
         WakeArmer.disarmSleepWatchers(this);
 
         // If no network has validated internet, sleep and arm the automatic wake watchers.
-        if (!NetworkStateHelper.hasRealInternet(this)) {
+        // The live TUN integration test deliberately targets loopback TCP/UDP
+        // endpoints; it must not depend on emulator Internet validation.
+        if (!liveTunTestMode && !NetworkStateHelper.hasRealInternet(this)) {
             DiagLog.log(this, "SVC_SLEEP_INIT", "Started with no internet -> arming auto-wake and sleeping cleanly");
             enterFullSleepForNoInternet();
             return START_NOT_STICKY;
@@ -764,6 +767,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             liveTunTestReady = liveTunTestMode;
             if (liveTunTestReady) {
                 DiagLog.log(this, "TUN_TEST_READY", "Live test TUN generation=" + vpnStartGeneration);
+                android.util.Log.i("TUN_LIVE_TEST", "VPN_TUN_READY generation=" + vpnStartGeneration);
             }
             prevTrafficBytes = -1L;
             prevMobileBytes = -1L;

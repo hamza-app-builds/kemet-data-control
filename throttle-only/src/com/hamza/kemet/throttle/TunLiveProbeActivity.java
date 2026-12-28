@@ -72,7 +72,7 @@ public final class TunLiveProbeActivity extends Activity {
                 throw new IllegalStateException("A fresh live-test VPN TUN generation did not become ready");
             }
 
-            probeIpv6FailClosed();
+            probeIpv6TunCapture();
             TunProxyEngine.armLiveTestLossInjection();
             tcpBytes = probeTcp();
             Log.i(TAG, "TCP_PROBE=PASS bytes=" + tcpBytes);
@@ -275,25 +275,25 @@ public final class TunLiveProbeActivity extends Activity {
         Log.i(TAG, "TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN");
     }
 
-    private void probeIpv6FailClosed() throws Exception {
+    private void probeIpv6TunCapture() throws Exception {
         assertActiveVpnIpv6DefaultRoute();
-        TunProxyEngine.armLiveTestIpv6FailClosedProbe();
+        TunProxyEngine.armLiveTestIpv6CaptureProbe();
         Socket socket = new Socket();
         try {
             try {
                 socket.connect(new InetSocketAddress(
-                        InetAddress.getByName("fd42:6d61:6862:6173::2"), 443), 2500);
-                throw new IllegalStateException("Non-global IPv6 unexpectedly reached an upstream socket");
-            } catch (java.net.SocketTimeoutException expectedDrop) {
-                // A captured-and-dropped SYN remains unanswered by design.
+                        InetAddress.getByName("2001:db8::2"), 443), 2500);
+            } catch (java.io.IOException expectedUnreachableDocumentationAddress) {
+                // The documentation prefix is intentionally unreachable; the proof is
+                // that its TCP packet was translated by the TUN engine before upstream failure.
             }
-            int drops = TunProxyEngine.getLiveTestIpv6FailClosedDropCount();
-            if (drops < 1) {
-                throw new IllegalStateException("IPv6 packet did not enter TUN fail-closed path; drops=" + drops);
+            int captured = TunProxyEngine.getLiveTestIpv6CapturedPacketCount();
+            if (captured < 1) {
+                throw new IllegalStateException("Global IPv6 TCP packet did not enter the active TUN translator; captured=" + captured);
             }
-            Log.i(TAG, "IPV6_FAIL_CLOSED=PASS drops=" + drops + " route=::/0");
+            Log.i(TAG, "IPV6_TUN_CAPTURE=PASS translatedPackets=" + captured + " route=::/0");
         } finally {
-            TunProxyEngine.disarmLiveTestIpv6FailClosedProbe();
+            TunProxyEngine.disarmLiveTestIpv6CaptureProbe();
             try { socket.close(); } catch (Exception ignored) {}
         }
     }

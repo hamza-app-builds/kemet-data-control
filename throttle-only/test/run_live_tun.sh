@@ -45,14 +45,14 @@ if [ -z "$RESULT" ]; then
 fi
 
 TLS_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TLS_PIN_TEST=' | tail -n 1 || true)"
-IPV6_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV6_FAIL_CLOSED=' | tail -n 1 || true)"
+IPV6_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'IPV6_TUN_CAPTURE=' | tail -n 1 || true)"
 V6_ROUTES="$(adb shell ip -6 route show table all | tr -d '\r' || true)"
 printf '%s\n' "$RESULT"
 printf '%s\n' "$TLS_RESULT"
 printf '%s\n' "$IPV6_RESULT"
 printf 'IPv6 kernel routes (diagnostic): %s\n' "$V6_ROUTES"
-if ! echo "$IPV6_RESULT" | grep -Fq 'IPV6_FAIL_CLOSED=PASS'; then
-  echo "Non-global IPv6 was not observed entering the TUN fail-closed path."
+if ! echo "$IPV6_RESULT" | grep -Fq 'IPV6_TUN_CAPTURE=PASS'; then
+  echo "Global IPv6 TCP was not observed entering the TUN translator."
   exit 1
 fi
 if ! echo "$TLS_RESULT" | grep -Fq 'TLS_PIN_TEST=PASS ACCEPT_MATCHING_PIN REJECT_MISMATCHED_PIN'; then

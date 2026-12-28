@@ -1,4 +1,4 @@
-# 3araby V3.0 — Release Readiness
+# محبس الداتا 2.3 — Release Readiness
 
 This branch is a hardening and validation branch. It is **not yet certified as production-ready**.
 
@@ -17,13 +17,13 @@ This branch is a hardening and validation branch. It is **not yet certified as p
 
 ## Known release blockers / limitations
 
-1. **IPv6 is not implemented in the packet engine.** The VPN keeps the IPv6 default route to avoid leaking IPv6 traffic outside the VPN. The current IPv4-only engine therefore fails closed for IPv6; IPv6-only destinations and apps that require IPv6 may not work. Do not remove the IPv6 VPN route unless complete IPv6 processing and leak tests are implemented.
-2. **The userspace TCP implementation is not yet a complete TCP stack.** It still requires systematic tests for retransmission, out-of-order delivery, duplicate segments, congestion/window behavior, half-close, resets, and packet loss. Do not certify it based only on the current JVM self-test.
+1. **IPv6 is not implemented in the packet engine.** The active VPN installs an IPv4 default route only and deliberately does not install an IPv6 route. Android therefore keeps native IPv6 on the physical network: connectivity is preserved, but IPv6 bypasses this app and is not throttled, filtered, quota-accounted, or protected by its DNS policy. This is an explicit bypass boundary, not IPv6 protection; the UI must keep warning users. Do not claim IPv6 coverage until full packet processing and dual-stack leak tests pass.
+2. **The userspace TCP implementation is not yet certified as a complete TCP stack.** The active engine contains SACK tracking, duplicate-ACK fast retransmit, RTO recovery, congestion/window handling, and bounded reassembly; current JVM tests simulate loss/reordering. Live TCP/UDP traffic through an Android VpnService TUN descriptor, real packet-loss injection, and device-level half-close/reset tests remain mandatory. Do not treat simulation as live TUN proof.
 3. **Per-app attribution is limited by Android.** Reliable connection-owner UID lookup is available only on Android 10+; shared UIDs remain ambiguous. On Android 7–9 and shared-UID connections, per-app rules, per-app quotas, and background-app identification cannot be guaranteed.
 4. **Hotspot interface detection needs device coverage.** The proxy now fails closed if it cannot identify an interface, but OEM interface names and LocalOnlyHotspot behavior must be verified on multiple Android devices and hotspot modes.
-5. **Proxy credentials are not encrypted in transit.** HTTP Basic and SOCKS5 username/password authentication do not provide transport encryption. Use only a trusted hotspot/LAN; do not expose the proxy to an untrusted network.
+5. **Proxy credentials are not encrypted in transit.** HTTP Basic and SOCKS5 username/password authentication remain on a plaintext TCP listener. AES-GCM in Android Keystore protects the stored token only. There is no TLS listener plus paired certificate-pinning client yet. Use only a trusted hotspot/LAN; do not expose the proxy to an untrusted network.
 6. **Release signing must use the original app signing key.** Never use the temporary CI key for customer releases. Keep the original keystore private and outside the repository. If its password was exposed, rotate the password while preserving the same keypair.
-7. **No successful build or runtime test is claimed until the GitHub Actions run completes and the APK is installed and exercised on real devices.**
+7. **CI build success is not runtime certification.** A green GitHub Actions run proves compilation, JVM regression checks, APK packaging, and CI signature verification only. Installation/upgrade with the original release key and real-device network exercise remain separate release gates.
 
 ## Required release validation
 

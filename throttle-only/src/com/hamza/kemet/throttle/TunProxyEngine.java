@@ -123,6 +123,7 @@ public final class TunProxyEngine {
         final long initialServerSeq;
         long serverSeq;
         int clientWindow = 65535;
+        long clientAckedServerSeq;
         boolean connected = false;
         boolean handshakeComplete = false;
         boolean closed = false;
@@ -649,7 +650,7 @@ public final class TunProxyEngine {
             long initSeq = (rnd.nextInt(0x3FFFFFFF) + 10000L) & 0xFFFFFFFFL;
             TcpSession ns = new TcpSession(key, srcIp, srcPort, dstIp, dstPort, pkg, initSeq);
             ns.clientNextSeq = (seq + 1) & 0xFFFFFFFFL;
-            ns.clientWindow = Math.max(4096, window);
+            ns.clientWindow = window;
             tcpSessions.put(key, ns);
             postToSelector(() -> openTcpRemote(ns));
             return;
@@ -666,8 +667,6 @@ public final class TunProxyEngine {
         }
 
         s.lastActivityMs = System.currentTimeMillis();
-        if (window > 0) s.clientWindow = window;
-
         // Complete the synthetic TCP three-way handshake before forwarding
         // application payload or FIN to the remote socket.
         if (!s.handshakeComplete) {
@@ -684,13 +683,32 @@ public final class TunProxyEngine {
                 return;
             }
             s.handshakeComplete = true;
+            s.clientAckedServerSeq = ackNumber;
+            s.clientWindow = window;
             postToSelector(() -> {
                 if (!s.closed && s.selKey != null && s.selKey.isValid()) {
-                    int ops = SelectionKey.OP_READ;
+                    int ops = PacketUtil.tcpWindowAvailable(s.clientAckedServerSeq, s.serverSeq, s.clientWindow) > 0
+                            ? SelectionKey.OP_READ : 0;
                     if (!s.pendingUpload.isEmpty()) ops |= SelectionKey.OP_WRITE;
                     s.selKey.interestOps(ops);
                 }
             });
+        } else if ((flags & PacketUtil.TCP_ACK) != 0
+                && PacketUtil.isTcpAckInRange(PacketUtil.readU32(pkt, ipHdrLen + 8),
+                        s.clientAckedServerSeq, s.serverSeq)) {
+            long ackNumber = PacketUtil.readU32(pkt, ipHdrLen + 8);
+            if (ackNumber != s.clientAckedServerSeq || window != s.clientWindow) {
+                s.clientAckedServerSeq = ackNumber;
+                s.clientWindow = window;
+                postToSelector(() -> {
+                    if (!s.closed && s.selKey != null && s.selKey.isValid() && !s.readPaused) {
+                        int available = PacketUtil.tcpWindowAvailable(
+                                s.clientAckedServerSeq, s.serverSeq, s.clientWindow);
+                        if (available > 0) s.selKey.interestOps(s.selKey.interestOps() | SelectionKey.OP_READ);
+                        else s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_READ);
+                    }
+                });
+            }
         }
 
         // Retain the flow after the remote half-close until the client ACKs

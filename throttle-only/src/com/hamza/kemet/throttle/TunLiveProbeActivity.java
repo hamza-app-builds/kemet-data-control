@@ -451,25 +451,26 @@ public final class TunLiveProbeActivity extends Activity {
             android.net.NetworkCapabilities caps = active != null ? cm.getNetworkCapabilities(active) : null;
             android.net.LinkProperties lp = active != null ? cm.getLinkProperties(active) : null;
             boolean vpn = caps != null && caps.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN);
+            boolean defaultV4 = false;
             boolean defaultV6 = false;
             if (lp != null) {
                 for (android.net.RouteInfo route : lp.getRoutes()) {
                     android.net.IpPrefix dst = route.getDestination();
-                    if (dst != null && dst.getPrefixLength() == 0
-                            && dst.getAddress() instanceof java.net.Inet6Address
-                            && dst.getAddress().isAnyLocalAddress()) {
-                        defaultV6 = true;
-                        break;
-                    }
+                    if (dst == null || dst.getPrefixLength() != 0
+                            || !dst.getAddress().isAnyLocalAddress()) continue;
+                    if (dst.getAddress() instanceof java.net.Inet4Address) defaultV4 = true;
+                    if (dst.getAddress() instanceof java.net.Inet6Address) defaultV6 = true;
                 }
             }
-            last = "active=" + active + " caps=" + caps + " iface="
-                    + (lp != null ? lp.getInterfaceName() : "null")
+            String iface = lp != null ? lp.getInterfaceName() : null;
+            last = "active=" + active + " caps=" + caps + " iface=" + iface
+                    + " ipv4Default=" + defaultV4 + " ipv6Default=" + defaultV6
                     + " routes=" + (lp != null ? lp.getRoutes() : "null");
-            if (vpn && lp != null && defaultV6 && lp.getInterfaceName() != null
-                    && lp.getInterfaceName().startsWith("tun")) {
-                Log.i(TAG, "IPV6_ROUTE_ACTIVE=PASS iface=" + lp.getInterfaceName()
+            if (vpn && lp != null && defaultV4 && defaultV6 && iface != null
+                    && iface.startsWith("tun")) {
+                Log.i(TAG, "IPV4_IPV6_ROUTE_ACTIVE=PASS iface=" + iface
                         + " routes=" + lp.getRoutes());
+                Log.i(TAG, "IPV6_ROUTE_ACTIVE=PASS iface=" + iface + " routes=" + lp.getRoutes());
                 return;
             }
             Thread.sleep(250L);
@@ -482,7 +483,7 @@ public final class TunLiveProbeActivity extends Activity {
                     .append(" iface=").append(props != null ? props.getInterfaceName() : "null")
                     .append(" routes=").append(props != null ? props.getRoutes() : "null").append("]");
         }
-        throw new IllegalStateException("Active app network lacks VPN IPv6 ::/0 route after wait: "
+        throw new IllegalStateException("Active app network lacks VPN IPv4/IPv6 default routes after wait: "
                 + last + " allNetworks=" + networks);
     }
 

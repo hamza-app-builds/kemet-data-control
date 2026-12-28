@@ -709,8 +709,7 @@ public final class TunProxyEngine {
                     catch (RuntimeException malformedIpv6) { /* malformed packets fail closed */ }
                     packet = ipv6Translator.toIpv4(buf, len);
                     if (LIVE_TEST_IPV6_CAPTURE_ARMED.get() && parsedIpv6 != null
-                            && (parsedIpv6.nextHeader == Ipv6PacketUtil.NEXT_TCP
-                            || parsedIpv6.nextHeader == Ipv6PacketUtil.NEXT_UDP)
+                            && parsedIpv6.nextHeader == Ipv6PacketUtil.NEXT_TCP
                             && Ipv6PacketUtil.isTunAddress(parsedIpv6.source)) {
                         if (packet == null
                                 && isLiveTestIpv6BlockedDestination(parsedIpv6.destination)) {

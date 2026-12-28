@@ -378,32 +378,37 @@ public final class TunLiveProbeActivity extends Activity {
     private void probeIpv6TunCapture() throws Exception {
         assertActiveVpnIpv6DefaultRoute();
         TunProxyEngine.armLiveTestIpv6CaptureProbe();
-        java.net.DatagramSocket socket = null;
+        Socket socket = null;
         try {
             android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
                     getSystemService(CONNECTIVITY_SERVICE);
             android.net.Network vpnNetwork = cm != null ? cm.getActiveNetwork() : null;
             if (vpnNetwork == null) {
-                throw new IllegalStateException("Active VPN network disappeared before IPv6 UDP probe");
+                throw new IllegalStateException("Active VPN network disappeared before IPv6 socket creation");
             }
-            // A UDP send emits the IPv6 packet without waiting for an upstream TCP handshake.
-            // Binding the datagram socket to the VPN Network makes the route deterministic
-            // even when the emulator's physical wlan0 has no global IPv6 default.
-            socket = new java.net.DatagramSocket();
-            vpnNetwork.bindSocket(socket);
-            byte[] payload = "live-ipv6-tun-probe".getBytes(StandardCharsets.US_ASCII);
-            socket.send(new java.net.DatagramPacket(payload, payload.length,
-                    InetAddress.getByName("2606:4700:4700::1111"), 443));
-            long captureDeadline = System.currentTimeMillis() + 2_000L;
+            // Create the socket from the VPN Network's factory, not the process default.
+            // This forces Android's network-bound socket routing on emulator images whose
+            // physical wlan0 network has no global IPv6 default route.
+            socket = vpnNetwork.getSocketFactory().createSocket();
+            try {
+                socket.connect(new InetSocketAddress(
+                        InetAddress.getByName("2606:4700:4700::1111"), 443), 2500);
+            } catch (java.io.IOException expectedUnreachableGlobalAddress) {
+                Log.i(TAG, "IPV6_PROBE_CONNECT=EXPECTED_UPSTREAM_UNAVAILABLE "
+                        + expectedUnreachableGlobalAddress.getClass().getSimpleName());
+            }
+            // The kernel may report ConnectException before the TUN reader thread has
+            // drained the SYN from its descriptor. Wait for the observed translation, not
+            // for Internet reachability, while retaining a hard upper bound on the probe.
+            long captureDeadline = System.currentTimeMillis() + 1_500L;
             while (TunProxyEngine.getLiveTestIpv6CapturedPacketCount() < 1
                     && System.currentTimeMillis() < captureDeadline) Thread.sleep(50L);
             int captured = TunProxyEngine.getLiveTestIpv6CapturedPacketCount();
             if (captured < 1) {
-                throw new IllegalStateException("Global IPv6 UDP packet did not enter the active TUN translator; captured="
+                throw new IllegalStateException("Global IPv6 TCP packet did not enter the active TUN translator; captured="
                         + captured + " vpnNetwork=" + vpnNetwork);
             }
-            Log.i(TAG, "IPV6_TUN_CAPTURE=PASS translatedPackets=" + captured
-                    + " route=::/0 transport=UDP");
+            Log.i(TAG, "IPV6_TUN_CAPTURE=PASS translatedPackets=" + captured + " route=::/0");
         } finally {
             TunProxyEngine.disarmLiveTestIpv6CaptureProbe();
             if (socket != null) try { socket.close(); } catch (Exception ignored) {}
@@ -411,29 +416,31 @@ public final class TunLiveProbeActivity extends Activity {
         probeIpv6FailClosed();
     }
 
-    /** A ULA UDP packet must enter the real TUN and be dropped before upstream socket creation. */
+    /** A ULA TCP packet must enter the real TUN and be dropped before upstream socket creation. */
     private void probeIpv6FailClosed() throws Exception {
         android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
                 getSystemService(CONNECTIVITY_SERVICE);
         android.net.Network vpnNetwork = cm != null ? cm.getActiveNetwork() : null;
         if (vpnNetwork == null) throw new IllegalStateException("VPN network unavailable for IPv6 fail-closed probe");
         TunProxyEngine.armLiveTestIpv6CaptureProbe();
-        java.net.DatagramSocket socket = null;
+        Socket socket = null;
         try {
-            socket = new java.net.DatagramSocket();
-            vpnNetwork.bindSocket(socket);
-            byte[] payload = "live-ipv6-ula-drop".getBytes(StandardCharsets.US_ASCII);
-            socket.send(new java.net.DatagramPacket(payload, payload.length,
-                    InetAddress.getByName("fd42:6d61:6862:6173::2"), 443));
-            long deadline = System.currentTimeMillis() + 2_000L;
+            socket = vpnNetwork.getSocketFactory().createSocket();
+            try {
+                socket.connect(new InetSocketAddress(
+                        InetAddress.getByName("fd42:6d61:6862:6173::2"), 443), 1500);
+            } catch (java.io.IOException expectedUlaDrop) {
+                // The TUN engine must reject this ULA destination before upstream egress.
+            }
+            long deadline = System.currentTimeMillis() + 2000L;
             while (TunProxyEngine.getLiveTestIpv6FailClosedPacketCount() == 0
                     && System.currentTimeMillis() < deadline) Thread.sleep(50L);
             int dropped = TunProxyEngine.getLiveTestIpv6FailClosedPacketCount();
             if (dropped < 1) {
-                throw new IllegalStateException("ULA IPv6 UDP packet was not observed and dropped in the live TUN");
+                throw new IllegalStateException("ULA IPv6 packet was not observed and dropped in the live TUN");
             }
             Log.i(TAG, "IPV6_FAIL_CLOSED=PASS ulaPacketsDropped=" + dropped
-                    + " upstreamSocketCreated=false route=::/0 transport=UDP");
+                    + " upstreamSocketCreated=false route=::/0");
         } finally {
             TunProxyEngine.disarmLiveTestIpv6CaptureProbe();
             if (socket != null) try { socket.close(); } catch (Exception ignored) {}

@@ -40,7 +40,9 @@ def tcp_server():
 def tcp_soak_worker(conn):
     """Keep one real TCP flow open for the Android VPN endurance probe."""
     try:
-        conn.settimeout(20)
+        # Keep the fixture alive longer than the VPN engine's 65-second TCP idle expiry;
+        # the Android client enforces its own 15-second response deadline.
+        conn.settimeout(90)
         while True:
             data = bytearray()
             while len(data) < 4:

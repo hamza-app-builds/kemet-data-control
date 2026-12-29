@@ -198,7 +198,39 @@ public final class TunProxyEngine {
         return sourcePort == 18888 || destinationPort == 18888;
     }
 
+    private static volatile TunProxyEngine activeInstance;
     private final Object tunWriteLock = new Object();
+
+    /** Diagnostic snapshot of live-test TCP sessions for probe failure reports. */
+    public static String dumpLiveTestSessions() {
+        TunProxyEngine engine = activeInstance;
+        if (engine == null) return "noActiveEngine";
+        StringBuilder out = new StringBuilder();
+        for (TcpSession s : engine.tcpSessions.values()) {
+            if (s.remotePort != 18888 && s.remotePort != 18890) continue;
+            int ops = -1;
+            try { if (s.selKey != null && s.selKey.isValid()) ops = s.selKey.interestOps(); }
+            catch (Exception ignored) {}
+            out.append("[port=").append(s.remotePort)
+                    .append(" connected=").append(s.connected)
+                    .append(" handshake=").append(s.handshakeComplete)
+                    .append(" closed=").append(s.closed)
+                    .append(" finClient=").append(s.finFromClient)
+                    .append(" finServer=").append(s.finFromServer)
+                    .append(" clientWindow=").append(s.clientWindow)
+                    .append(" windowScale=").append(s.clientWindowScale)
+                    .append(" acked=").append(s.clientAckedServerSeq)
+                    .append(" serverSeq=").append(s.serverSeq)
+                    .append(" clientNextSeq=").append(s.clientNextSeq)
+                    .append(" inFlight=").append(s.downloadSender.inFlightBytes())
+                    .append(" cwnd=").append(s.downloadSender.congestionWindowBytes())
+                    .append(" pendingUploadBytes=").append(s.pendingUploadBytes)
+                    .append(" readPaused=").append(s.readPaused)
+                    .append(" interestOps=").append(ops)
+                    .append("]");
+        }
+        return out.length() == 0 ? "noLiveTestSessions" : out.toString();
+    }
     private FileInputStream tunIn;
     private FileOutputStream tunOut;
     private Selector selector;
@@ -359,6 +391,7 @@ public final class TunProxyEngine {
 
     public void start() throws IOException {
         running = true;
+        activeInstance = this;
         tunIn = new FileInputStream(tunFd.getFileDescriptor());
         tunOut = new FileOutputStream(tunFd.getFileDescriptor());
         selector = Selector.open();
@@ -374,6 +407,7 @@ public final class TunProxyEngine {
 
     public void stop() {
         running = false;
+        if (activeInstance == this) activeInstance = null;
         dohExec.shutdownNow();
         if (selector != null) selector.wakeup();
         if (readerThread != null) readerThread.interrupt();
@@ -1616,7 +1650,13 @@ public final class TunProxyEngine {
                 return;
             }
             if (key.isWritable()) flushTcpUpload(s);
-            if (key.isValid() && key.isReadable()) readTcpDownloadThrottled(s, readBuf);
+            if (key.isValid() && key.isReadable()) {
+                // Drain several segments per event instead of depending on
+                // the selector re-firing for every single MSS.
+                for (int i = 0; i < 32 && !s.closed && key.isValid(); i++) {
+                    if (!readTcpDownloadThrottled(s, readBuf)) break;
+                }
+            }
         } catch (Exception t) {
             closeTcpSession(s, true);
         }
@@ -1631,9 +1671,15 @@ public final class TunProxyEngine {
     private void refreshTcpInterest(TcpSession s) {
         if (s.closed || s.selKey == null || !s.selKey.isValid() || !s.connected) return;
         int ops = 0;
-        if (s.handshakeComplete && !s.finFromServer && !s.readPaused
-                && PacketUtil.tcpWindowAvailable(s.clientAckedServerSeq, s.serverSeq, s.clientWindow) > 0) {
-            ops |= SelectionKey.OP_READ;
+        if (s.handshakeComplete && !s.finFromServer && !s.readPaused) {
+            if (PacketUtil.tcpWindowAvailable(s.clientAckedServerSeq, s.serverSeq, s.clientWindow) > 0) {
+                ops |= SelectionKey.OP_READ;
+            } else {
+                // Peer window momentarily closed: timed recheck so OP_READ
+                // is restored even if no further client packet arrives.
+                s.readPaused = true;
+                pausedReads.add(new ResumeEntry(s, System.currentTimeMillis() + 250L));
+            }
         }
         if (!s.pendingUpload.isEmpty()) ops |= SelectionKey.OP_WRITE;
         s.selKey.interestOps(ops);
@@ -1679,11 +1725,11 @@ public final class TunProxyEngine {
         if (s.finFromServer && s.finFromServerAcked) closeTcpSession(s, false);
     }
 
-    private void readTcpDownloadThrottled(TcpSession s, ByteBuffer readBuf) throws IOException {
+    private boolean readTcpDownloadThrottled(TcpSession s, ByteBuffer readBuf) throws IOException {
         int effKBps = resolveEffectiveLimitKBps(s.pkg, false);
         if (effKBps < 0) {
             closeTcpSession(s, true);
-            return;
+            return false;
         }
 
         int peerWindowAvailable = PacketUtil.tcpWindowAvailable(
@@ -1704,7 +1750,7 @@ public final class TunProxyEngine {
                 s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_READ);
                 pausedReads.add(new ResumeEntry(s, System.currentTimeMillis() + 250L));
             }
-            return;
+            return false;
         }
 
         int maxToRead = Math.min(TCP_MSS, windowAvailable);
@@ -1735,7 +1781,7 @@ public final class TunProxyEngine {
                 s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_READ);
                 pausedReads.add(new ResumeEntry(s, System.currentTimeMillis() + waitMs));
             }
-            return;
+            return false;
         }
 
         readBuf.clear();
@@ -1763,12 +1809,13 @@ public final class TunProxyEngine {
             }
             // Keep the TCP session alive until the peer ACKs this FIN and
             // completes its own half-close; closing here loses the handshake.
-            return;
+            return false;
         }
-        if (n == 0) return;
+        if (n == 0) return false;
 
+        if (s.remotePort == 18888) LIVE_TEST_REMOTE_READ_EVENTS.incrementAndGet();
         if (LIVE_TEST_DROP_NEXT_TCP_PAYLOAD.get()
-                && LIVE_TEST_REMOTE_READ_EVENTS.getAndIncrement() < 40) {
+                && LIVE_TEST_REMOTE_READ_EVENTS.get() < 40) {
             android.util.Log.i("TUN_LIVE_TEST", "LIVE_TCP_REMOTE_READ remotePort=" + s.remotePort
                     + " clientPort=" + s.clientPort + " bytes=" + n
                     + " clientWindow=" + s.clientWindow + " handshake=" + s.handshakeComplete);
@@ -1799,10 +1846,11 @@ public final class TunProxyEngine {
         System.arraycopy(readBuf.array(), 0, retained, 0, n);
         if (!s.downloadSender.track(s.serverSeq, retained, System.currentTimeMillis())) {
             closeTcpSession(s, true);
-            return;
+            return false;
         }
         s.serverSeq = (s.serverSeq + n) & 0xFFFFFFFFL;
         writeTun(dataPkt);
+        return true;
     }
 
     private void sendUdpToRemote(String key, int srcIp, int srcPort, int origDstIp, int realDstIp, int dstPort,

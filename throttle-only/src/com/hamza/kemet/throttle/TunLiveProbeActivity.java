@@ -131,7 +131,8 @@ public final class TunLiveProbeActivity extends Activity {
                     + " REMOTE_READ_EVENTS=" + TunProxyEngine.getLiveTestRemoteReadEventCount()
                     + " DUP_ACK_CANDIDATES=" + TunProxyEngine.getLiveTestDuplicateAckCandidateCount()
                     + " SACK_DUP_ACKS=" + TunProxyEngine.getLiveTestSackDuplicateAckCount()
-                    + " WINDOW_CHANGED_DUP_ACKS=" + TunProxyEngine.getLiveTestWindowChangedDuplicateAckCount();
+                    + " WINDOW_CHANGED_DUP_ACKS=" + TunProxyEngine.getLiveTestWindowChangedDuplicateAckCount()
+                    + " SESSIONS=" + TunProxyEngine.dumpLiveTestSessions();
         } finally {
             if (!leaveVpnRunningForProcessRestart) {
                 try {
@@ -274,7 +275,8 @@ public final class TunLiveProbeActivity extends Activity {
         } catch (Exception error) {
             Log.e(TAG, "VPN process recovery probe failed", error);
             result = (stopAfterRecovery ? "TUN_NETWORK_RECOVERY=FAIL " : "TUN_PROCESS_RECOVERY=FAIL ")
-                    + error.getClass().getSimpleName() + ": " + error.getMessage();
+                    + error.getClass().getSimpleName() + ": " + error.getMessage()
+                    + " SESSIONS=" + TunProxyEngine.dumpLiveTestSessions();
         } finally {
             if (stopAfterRecovery) {
                 try {

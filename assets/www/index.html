@@ -689,11 +689,6 @@
           <label class="sw"><input id="swPill" type="checkbox" onchange="toggleFloatingPill()" /><span></span></label>
         </div>
         <div class="trow">
-          <div><div class="ttitle">📶 حارس مشاركة الهوتسبوت (Hotspot Speed Cap)</div><div class="tdesc">يحدد سقف سرعة عام لحماية الباقة عند مشاركة الهوتسبوت</div></div>
-          <label class="sw"><input id="swHotspot" type="checkbox" onchange="saveGlobal()" /><span></span></label>
-        </div>
-        <div class="field" style="margin:4px 0 6px"><label>سقف الهوتسبوت (KB/s):</label><input id="inpHotspotKbps" type="number" min="32" max="2000" value="150" onchange="saveGlobal()" /></div>
-        <div class="trow">
           <div><div class="ttitle">👶 وضع الأطفال المقفول (Kids Safe Mode)</div><div class="tdesc">يفعّل Family DNS + 180p + حجب إعلانات النظام تلقائيًا</div></div>
           <label class="sw"><input id="swKids" type="checkbox" onchange="saveGlobal()" /><span></span></label>
         </div>
@@ -1067,15 +1062,13 @@
       setChk("swClearCall", STATUS.clearCallModeEnabled);
       setChk("swBurst", STATUS.autoFreezeBurstEnabled);
       setChk("swPill", STATUS.floatingPillEnabled);
-      setChk("swHotspot", STATUS.hotspotGuardEnabled);
       setChk("swKids", STATUS.kidsSafeModeEnabled);
       setChk("swPerSsid", STATUS.perSsidEnabled);
 
       const curSsidEl = document.getElementById("curSsidHint");
       if (curSsidEl) curSsidEl.textContent = STATUS.currentSsid ? `الشبكة الحالية: ${STATUS.currentSsid}` : "افتراضيًا: متوقف";
-      if (!document.activeElement || !["inpBurstMb","inpHotspotKbps","inpEgpPerGb"].includes(document.activeElement.id)) {
+      if (!document.activeElement || !["inpBurstMb","inpEgpPerGb"].includes(document.activeElement.id)) {
         const bm = document.getElementById("inpBurstMb"); if (bm) bm.value = STATUS.burstLimitMB || 3;
-        const hk = document.getElementById("inpHotspotKbps"); if (hk) hk.value = STATUS.hotspotCapKBps || 150;
         const eg = document.getElementById("inpEgpPerGb"); if (eg) eg.value = STATUS.egpPerGb || 15;
       }
 
@@ -1551,8 +1544,6 @@
         autoFreezeBurstEnabled: chk("swBurst"),
         burstLimitMB: Math.max(1, num("inpBurstMb", 3)),
         floatingPillEnabled: chk("swPill"),
-        hotspotGuardEnabled: chk("swHotspot"),
-        hotspotCapKBps: Math.max(32, num("inpHotspotKbps", 150)),
         kidsSafeModeEnabled: chk("swKids"),
         perSsidEnabled: chk("swPerSsid"),
         egpPerGb: Math.max(1, num("inpEgpPerGb", 15)),

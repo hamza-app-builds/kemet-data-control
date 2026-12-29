@@ -318,6 +318,14 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 }
                 return;
             }
+            if (liveTunTestMode && engine != null && engine.hasActiveTcpSessions()) {
+                // Never tear down the TUN under an in-flight measured flow;
+                // recheck shortly. The airplane recovery stage rebuilds
+                // when no session is active.
+                networkReturnRebuildScheduled = false;
+                handler.postDelayed(() -> maybeRestartVpnAfterNetworkReturn(source + "-deferred"), 2_000L);
+                return;
+            }
             DiagLog.log(DataThrottleVpnService.this, "NETWORK_RETURN",
                     "Rebuilding TUN after validated physical network return via " + source);
             if (liveTunTestMode) {

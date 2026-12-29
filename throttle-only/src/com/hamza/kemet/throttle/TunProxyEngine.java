@@ -201,6 +201,11 @@ public final class TunProxyEngine {
     private static volatile TunProxyEngine activeInstance;
     private final Object tunWriteLock = new Object();
 
+    public boolean hasActiveTcpSessions() {
+        for (TcpSession s : tcpSessions.values()) if (!s.closed) return true;
+        return false;
+    }
+
     /** Diagnostic snapshot of live-test TCP sessions for probe failure reports. */
     public static String dumpLiveTestSessions() {
         TunProxyEngine engine = activeInstance;

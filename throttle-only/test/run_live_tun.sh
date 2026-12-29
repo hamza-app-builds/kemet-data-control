@@ -12,7 +12,7 @@ emit_probe_annotations() {
   if [ "$rc" -ne 0 ]; then
     local summary="run_live_tun.sh failed rc=$rc stage=$CURRENT_STAGE"
     local probe_lines host_lines
-    probe_lines="$(adb logcat -d -s TUN_LIVE_TEST:I 2>/dev/null | grep -E 'TUN_|PROCESS|NETWORK|VPN_|SOAK|RECOVERY|FAIL|ARMED|READY|PASS' | tail -n 15 || true)"
+    probe_lines="$(adb logcat -d -s TUN_LIVE_TEST:I 2>/dev/null | grep -E 'TUN_|PROCESS|NETWORK|VPN_|SOAK|RECOVERY|FAIL|ARMED|READY|PASS|FLAP' | grep -vE '^[0-9-]+ [0-9:.]+ +[0-9]+ +[0-9]+ E ' | tail -n 25 || true)"
     host_lines=""
     if [ -n "${RUNNER_TEMP:-}" ] && [ -f "$RUNNER_TEMP/live-tun-host.log" ]; then
       host_lines="$(tail -n 8 "$RUNNER_TEMP/live-tun-host.log" || true)"

@@ -84,6 +84,24 @@ public final class TunLiveProbeActivity extends Activity {
                     || DataThrottleVpnService.vpnStartGeneration <= previousTunGeneration) {
                 throw new IllegalStateException("A fresh live-test VPN TUN generation did not become ready");
             }
+            // Wait for the TUN generation to be stable: a network-return
+            // rebuild landing between readiness and connect would reroute
+            // the probe socket around the TUN and invalidate the test.
+            long stableGeneration = DataThrottleVpnService.vpnStartGeneration;
+            long stableDeadline = System.currentTimeMillis() + 20_000L;
+            while (System.currentTimeMillis() < stableDeadline) {
+                Thread.sleep(1_000L);
+                if (!DataThrottleVpnService.isRunning || !DataThrottleVpnService.liveTunTestReady) {
+                    stableGeneration = DataThrottleVpnService.vpnStartGeneration;
+                    continue;
+                }
+                if (DataThrottleVpnService.vpnStartGeneration == stableGeneration) break;
+                stableGeneration = DataThrottleVpnService.vpnStartGeneration;
+            }
+            if (!DataThrottleVpnService.isRunning || !DataThrottleVpnService.liveTunTestReady
+                    || DataThrottleVpnService.vpnStartGeneration != stableGeneration) {
+                throw new IllegalStateException("Live TUN generation did not stabilize");
+            }
             // Prove the host endpoint route is on the active VPN before opening any probe socket.
             assertActiveVpnIpv6DefaultRoute();
 

@@ -400,6 +400,10 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 .getLong(LIVE_TUN_TEST_STARTED_AT, 0L);
         long liveTestAge = System.currentTimeMillis() - liveTestStartedAt;
         liveTunTestMode = liveTestStartedAt > 0L && liveTestAge >= 0L && liveTestAge < 300_000L;
+        if (liveTestStartedAt > 0L) {
+            android.util.Log.i("TUN_LIVE_TEST", "VPN_SERVICE_CREATE liveTestMode="
+                    + liveTunTestMode + " liveTestAgeMs=" + liveTestAge);
+        }
         if (liveTestStartedAt > 0L && !liveTunTestMode) {
             getSharedPreferences(LIVE_TUN_TEST_PREFS, MODE_PRIVATE).edit().clear().apply();
         }
@@ -903,6 +907,9 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                     return;
                 }
                 DiagLog.log(this, "VPN_ERR", "Builder.establish() returned null (consent missing?)");
+                if (liveTunTestMode) {
+                    android.util.Log.i("TUN_LIVE_TEST", "VPN_ESTABLISH_NULL fromWake=" + fromWake);
+                }
                 isRunning = false;
                 if (fromWake) {
                     WakeArmer.showFallbackWakeNotification(this, "الإنترنت عاد — اضغط لتشغيل محبس الداتا");
@@ -933,6 +940,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 DiagLog.log(this, "TUN_TEST_READY", "Live test TUN generation=" + vpnStartGeneration);
                 android.util.Log.i("TUN_LIVE_TEST", "VPN_TUN_READY generation=" + vpnStartGeneration);
             }
+            WakeArmer.armWatchdog(this);
             prevTrafficBytes = -1L;
             prevMobileBytes = -1L;
             handler.removeCallbacks(statsTicker);
@@ -946,6 +954,10 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                     + "K | cut=" + store.getBlockedCount() + " | frozen=" + store.getFrozenCount());
         } catch (Exception t) {
             DiagLog.log(this, "VPN_CRASH_AVOIDED", t.getClass().getSimpleName() + ": " + t.getMessage());
+            if (liveTunTestMode) {
+                android.util.Log.i("TUN_LIVE_TEST", "VPN_ESTABLISH_EXCEPTION "
+                        + t.getClass().getSimpleName() + ": " + t.getMessage());
+            }
             isRunning = false;
             stopVpnInternal();
             stopForegroundCompat(true);

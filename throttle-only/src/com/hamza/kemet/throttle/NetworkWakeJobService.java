@@ -23,9 +23,13 @@ public final class NetworkWakeJobService extends JobService {
                         + " running=" + DataThrottleVpnService.isRunning
                         + " nets=" + NetworkStateHelper.describeNetworks(this));
 
-                if (store.userWantedVpn && !DataThrottleVpnService.isRunning) {
-                    if (NetworkStateHelper.hasRealInternet(this)) {
-                        WakeArmer.attemptWakeFromBackground(this, "L2_Job#" + jobId, false);
+                if (store.userWantedVpn && DataThrottleVpnService.isRunning) {
+                    // Watchdog heartbeat: protection is alive, queue the next check.
+                    WakeArmer.armWatchdog(this);
+                } else if (store.userWantedVpn && !DataThrottleVpnService.isRunning) {
+                    if (NetworkStateHelper.hasRealInternet(this)
+                            || DataThrottleVpnService.liveTunTestMode) {
+                        WakeArmer.attemptWakeFromBackground(this, "L2_Job#" + jobId, true);
                     }
                 }
             } catch (Exception t) {

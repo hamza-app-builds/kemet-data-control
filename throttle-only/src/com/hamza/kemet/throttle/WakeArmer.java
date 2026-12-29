@@ -25,6 +25,18 @@ import android.os.Build;
 public final class WakeArmer {
     public static final int JOB_ID_NET_WAKE = 9101;
     public static final int JOB_ID_RETRY_WAKE = 9102;
+    public static final int JOB_ID_WATCHDOG = 9103;
+
+    /**
+     * Process-death watchdog: while protection is wanted and running, keep
+     * one persisted job queued. If the app process is killed, the job
+     * survives in system_server and re-wakes the VPN service instead of
+     * relying solely on START_STICKY recreation timing.
+     */
+    public static void armWatchdog(Context ctx) {
+        long delay = DataThrottleVpnService.liveTunTestMode ? 20_000L : 300_000L;
+        scheduleWakeJob(ctx, JOB_ID_WATCHDOG, delay);
+    }
     private static final int REQ_PI_NET_WAKE = 9150;
     private static final int NOTIF_WAKE_FALLBACK = 7799;
     private static final String CH_WAKE = "mahbas_wake_fallback_ch";
@@ -124,6 +136,7 @@ public final class WakeArmer {
             if (js != null) {
                 js.cancel(JOB_ID_NET_WAKE);
                 js.cancel(JOB_ID_RETRY_WAKE);
+                js.cancel(JOB_ID_WATCHDOG);
             }
         } catch (Exception ignored) {}
         cancelFallbackWakeNotification(app);
@@ -148,7 +161,7 @@ public final class WakeArmer {
 
         if (DataThrottleVpnService.isRunning) {
             DiagLog.log(app, "WAKE_SKIP", source + ": VPN already running");
-            disarmSleepWatchers(app);
+            armWatchdog(app);
             return true;
         }
         // Network lifecycle follows the user's explicit VPN on/off choice.

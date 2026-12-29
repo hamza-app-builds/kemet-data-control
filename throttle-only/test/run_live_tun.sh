@@ -8,7 +8,7 @@ emit_probe_annotations() {
   local rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "::error::run_live_tun.sh failed rc=$rc"
-    adb logcat -d -s TUN_LIVE_TEST:I 2>/dev/null | tail -n 25 | while IFS= read -r line; do
+    adb logcat -d -s TUN_LIVE_TEST:I 2>/dev/null | grep -E 'TUN_|PROCESS|NETWORK|VPN_|SOAK|RECOVERY|FAIL|ARMED|READY' | tail -n 40 | while IFS= read -r line; do
       echo "::error::PROBE ${line//%/%25}"
     done
     if [ -n "${RUNNER_TEMP:-}" ] && [ -f "$RUNNER_TEMP/live-tun-host.log" ]; then
@@ -190,6 +190,7 @@ if [ -z "$ARM_LINE" ]; then
   cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
+echo "::notice::STAGE process_kill $(date -u +%H:%M:%S)"
 # Kill the actual app/service process as root; Android must restart its START_STICKY VPN service.
 APP_PIDS="$(adb shell pidof com.hamza.kemet.throttle | tr -d '\r')"
 if [ -z "$APP_PIDS" ]; then
@@ -223,6 +224,7 @@ if ! echo "$AFTER_ARM" | grep -Fq 'VPN_TUN_READY'; then
   exit 1
 fi
 
+echo "::notice::STAGE recovery_probe $(date -u +%H:%M:%S)"
 adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity --ez recovery_only true
 for attempt in $(seq 1 30); do
   RECOVERY_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_PROCESS_RECOVERY=' | tail -n 1 || true)"
@@ -238,6 +240,7 @@ if ! echo "$RECOVERY_RESULT" | grep -Fq 'TUN_PROCESS_RECOVERY=PASS'; then
   exit 1
 fi
 
+echo "::notice::STAGE network_loss $(date -u +%H:%M:%S)"
 # Exercise the real connectivity-loss sleep and auto-wake path with Wi-Fi and mobile data both off.
 adb shell log -p i -t TUN_LIVE_TEST NETWORK_RECOVERY_ARMED
 # Force loss of every physical transport; disabling Wi-Fi alone leaves emulator cellular active.
@@ -304,6 +307,7 @@ if ! echo "$AFTER_NETWORK_LOSS" | grep -Fq 'NETWORK_RETURN_REBUILD source='; the
   exit 1
 fi
 
+echo "::notice::STAGE network_recovery_probe $(date -u +%H:%M:%S)"
 adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity --ez recovery_only true --ez stop_after_recovery true
 for attempt in $(seq 1 30); do
   NETWORK_RECOVERY_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_NETWORK_RECOVERY=' | tail -n 1 || true)"
@@ -320,6 +324,7 @@ if ! echo "$NETWORK_RECOVERY_RESULT" | grep -Fq 'TUN_NETWORK_RECOVERY=PASS'; the
   exit 1
 fi
 
+echo "::notice::STAGE soak_start $(date -u +%H:%M:%S)"
 # Keep one TCP connection open through the actual TUN for a ten-minute endurance soak.
 adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity --ez soak_only true
 for attempt in $(seq 1 390); do

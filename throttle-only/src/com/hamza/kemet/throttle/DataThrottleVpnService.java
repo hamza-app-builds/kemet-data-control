@@ -112,6 +112,7 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     private volatile String cachedSsid = "";
     private volatile long lastSsidCheckMs = 0L;
     private volatile boolean physicalNetworkWasLost = false;
+    private volatile long physicalNetworkLostAtMs = 0L;
     private volatile boolean hasSeenValidatedPhysicalNetwork = false;
     private volatile String lastUnderlyingNetworkSignature = null;
     private volatile boolean networkReturnRebuildScheduled = false;
@@ -248,10 +249,15 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
                 // In production, a VPN already running before the first usable network
                 // should be rebuilt once Internet is validated. The isolated live probe
                 // intentionally starts before its local host route is validated.
-                if (!liveTunTestMode && isRunning) physicalNetworkWasLost = true;
+                if (!liveTunTestMode && isRunning) {
+                    physicalNetworkWasLost = true;
+                    // First-validation rebuild is deliberate, not a flap.
+                    physicalNetworkLostAtMs = System.currentTimeMillis() - 10_000L;
+                }
             }
-        } else if (hasSeenValidatedPhysicalNetwork) {
+        } else if (hasSeenValidatedPhysicalNetwork && !physicalNetworkWasLost) {
             physicalNetworkWasLost = true;
+            physicalNetworkLostAtMs = System.currentTimeMillis();
         }
     }
 
@@ -296,6 +302,20 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             if (!physicalNetworkWasLost || !isRunning || store == null || !store.userWantedVpn
                     || !NetworkStateHelper.hasRealInternet(DataThrottleVpnService.this)) {
                 networkReturnRebuildScheduled = false;
+                return;
+            }
+            // A brief validated-network flap (capabilities churn while the
+            // VPN establishes) must not rebuild the TUN and kill every live
+            // flow: republishing the underlying networks already reattaches
+            // protected sockets. Only a sustained loss earns a rebuild.
+            long lostForMs = System.currentTimeMillis() - physicalNetworkLostAtMs;
+            if (lostForMs < 3_000L) {
+                physicalNetworkWasLost = false;
+                networkReturnRebuildScheduled = false;
+                if (liveTunTestMode) {
+                    android.util.Log.i("TUN_LIVE_TEST",
+                            "NETWORK_FLAP_ABSORBED lostForMs=" + lostForMs);
+                }
                 return;
             }
             DiagLog.log(DataThrottleVpnService.this, "NETWORK_RETURN",

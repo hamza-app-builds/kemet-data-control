@@ -207,7 +207,7 @@ public final class TunProxyEngine {
         if (engine == null) return "noActiveEngine";
         StringBuilder out = new StringBuilder();
         for (TcpSession s : engine.tcpSessions.values()) {
-            if (s.remotePort != 18888 && s.remotePort != 18890) continue;
+            if (out.length() > 600) break;
             int ops = -1;
             try { if (s.selKey != null && s.selKey.isValid()) ops = s.selKey.interestOps(); }
             catch (Exception ignored) {}
@@ -229,7 +229,7 @@ public final class TunProxyEngine {
                     .append(" interestOps=").append(ops)
                     .append("]");
         }
-        return out.length() == 0 ? "noLiveTestSessions" : out.toString();
+        return out.length() == 0 ? "noSessions" : out.toString();
     }
     private FileInputStream tunIn;
     private FileOutputStream tunOut;

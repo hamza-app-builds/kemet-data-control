@@ -416,6 +416,11 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = (intent != null && intent.getAction() != null) ? intent.getAction() : ACTION_START;
+        if (intent == null && liveTunTestMode) {
+            // START_STICKY recreation after process death delivers a null
+            // intent; live-test mode was restored from prefs in onCreate.
+            android.util.Log.i("TUN_LIVE_TEST", "VPN_SERVICE_STICKY_RESTART liveTestMode=true");
+        }
         if (intent != null && intent.getBooleanExtra(EXTRA_TEST_INCLUDE_SELF, false)) {
             liveTunTestMode = true;
             liveTunTestReady = false;
@@ -891,6 +896,12 @@ public final class DataThrottleVpnService extends VpnService implements TunProxy
             vpnStartGeneration++;
             liveTunTestReady = liveTunTestMode;
             if (liveTunTestReady) {
+                // Refresh the live-test window on every TUN rebuild so a
+                // sticky restart during the later recovery/soak stages
+                // (which run minutes after the initial probe) still
+                // restores live-test mode in onCreate instead of expiring.
+                getSharedPreferences(LIVE_TUN_TEST_PREFS, MODE_PRIVATE).edit()
+                        .putLong(LIVE_TUN_TEST_STARTED_AT, System.currentTimeMillis()).commit();
                 DiagLog.log(this, "TUN_TEST_READY", "Live test TUN generation=" + vpnStartGeneration);
                 android.util.Log.i("TUN_LIVE_TEST", "VPN_TUN_READY generation=" + vpnStartGeneration);
             }

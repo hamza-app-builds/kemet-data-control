@@ -391,7 +391,7 @@ public final class TunProxyEngine {
                 TcpSession s = re != null ? re.session : null;
                 if (s != null && !s.closed && s.selKey != null && s.selKey.isValid()) {
                     s.readPaused = false;
-                    s.selKey.interestOps(s.selKey.interestOps() | SelectionKey.OP_READ);
+                    refreshTcpInterest(s);
                 }
             }
         });
@@ -1038,14 +1038,7 @@ public final class TunProxyEngine {
             s.clientAckedServerSeq = ackNumber;
             s.clientWindow = s.clientWindowScale >= 0
                     ? (int) Math.min(Integer.MAX_VALUE, (long) window << s.clientWindowScale) : window;
-            postToSelector(() -> {
-                if (!s.closed && s.selKey != null && s.selKey.isValid()) {
-                    int ops = PacketUtil.tcpWindowAvailable(s.clientAckedServerSeq, s.serverSeq, s.clientWindow) > 0
-                            ? SelectionKey.OP_READ : 0;
-                    if (!s.pendingUpload.isEmpty()) ops |= SelectionKey.OP_WRITE;
-                    s.selKey.interestOps(ops);
-                }
-            });
+            postToSelector(() -> refreshTcpInterest(s));
         } else if ((flags & PacketUtil.TCP_ACK) != 0
                 && PacketUtil.isTcpAckInRange(PacketUtil.readU32(pkt, ipHdrLen + 8),
                         s.clientAckedServerSeq, s.serverSeq)) {
@@ -1102,15 +1095,12 @@ public final class TunProxyEngine {
             if (ackNumber != s.clientAckedServerSeq || scaledClientWindow != s.clientWindow) {
                 s.clientAckedServerSeq = ackNumber;
                 s.clientWindow = scaledClientWindow;
-                postToSelector(() -> {
-                    if (!s.closed && s.selKey != null && s.selKey.isValid() && !s.readPaused) {
-                        int available = PacketUtil.tcpWindowAvailable(
-                                s.clientAckedServerSeq, s.serverSeq, s.clientWindow);
-                        if (available > 0) s.selKey.interestOps(s.selKey.interestOps() | SelectionKey.OP_READ);
-                        else s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_READ);
-                    }
-                });
             }
+            // Always re-derive selector interest on any client ACK, even an
+            // unchanged duplicate/retransmitted FIN ACK. A read interest that
+            // was dropped while the window/cwnd was momentarily closed must
+            // not stay dropped forever while the client waits for data.
+            postToSelector(() -> refreshTcpInterest(s));
         }
 
         // Retain the flow after the remote half-close until the client ACKs
@@ -1464,7 +1454,7 @@ public final class TunProxyEngine {
                     TcpSession s = re.session;
                     if (s != null && !s.closed && s.selKey != null && s.selKey.isValid()) {
                         s.readPaused = false;
-                        s.selKey.interestOps(s.selKey.interestOps() | SelectionKey.OP_READ);
+                        refreshTcpInterest(s);
                     }
                 }
 
@@ -1632,9 +1622,26 @@ public final class TunProxyEngine {
         }
     }
 
+    /**
+     * Single place that derives TCP selector interest from session state.
+     * Selector thread only. Previously handshake/ACK/flush paths each
+     * rewrote interestOps from stale snapshots and could drop OP_READ or
+     * OP_WRITE permanently, stalling a flow with data waiting upstream.
+     */
+    private void refreshTcpInterest(TcpSession s) {
+        if (s.closed || s.selKey == null || !s.selKey.isValid() || !s.connected) return;
+        int ops = 0;
+        if (s.handshakeComplete && !s.finFromServer && !s.readPaused
+                && PacketUtil.tcpWindowAvailable(s.clientAckedServerSeq, s.serverSeq, s.clientWindow) > 0) {
+            ops |= SelectionKey.OP_READ;
+        }
+        if (!s.pendingUpload.isEmpty()) ops |= SelectionKey.OP_WRITE;
+        s.selKey.interestOps(ops);
+    }
+
     private void enableWriteInterest(TcpSession s) {
         if (s.closed || s.selKey == null || !s.selKey.isValid() || !s.connected) return;
-        s.selKey.interestOps(s.selKey.interestOps() | SelectionKey.OP_WRITE);
+        refreshTcpInterest(s);
         flushTcpUpload(s);
     }
 
@@ -1655,9 +1662,7 @@ public final class TunProxyEngine {
                     s.pendingUploadBytes = Math.max(0, s.pendingUploadBytes - bb.capacity());
                 }
             }
-            if (s.selKey != null && s.selKey.isValid()) {
-                s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_WRITE);
-            }
+            refreshTcpInterest(s);
             if (s.finFromClient) {
                 try { s.channel.shutdownOutput(); } catch (Exception ignored) {}
             }
@@ -1692,8 +1697,12 @@ public final class TunProxyEngine {
         if (windowAvailable <= 0) {
             logLiveTcp("READ_PAUSED peerWindow=" + peerWindowAvailable + " congestion=" + congestionAvailable
                     + " senderBuffer=" + senderBufferAvailable + " inFlight=" + s.downloadSender.inFlightBytes());
-            if (s.selKey != null && s.selKey.isValid()) {
+            // Timed recheck, not a permanent OP_READ drop: cwnd/window can
+            // reopen without any further client packet arriving.
+            if (s.selKey != null && s.selKey.isValid() && !s.readPaused) {
+                s.readPaused = true;
                 s.selKey.interestOps(s.selKey.interestOps() & ~SelectionKey.OP_READ);
+                pausedReads.add(new ResumeEntry(s, System.currentTimeMillis() + 250L));
             }
             return;
         }

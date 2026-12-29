@@ -2,20 +2,26 @@
 set -euo pipefail
 set -x
 
-# Surface the probe's own result lines as workflow annotations so a failure
-# is diagnosable from the run page/API without weakening any assertion.
+# Surface ONE summary annotation on failure. GitHub caps error annotations
+# at 10 per step and keeps the first ones, so many small annotations lose
+# the tail that identifies the failing stage; a single multiline summary
+# (stage + last probe lines + host tail) always survives.
+CURRENT_STAGE="init"
 emit_probe_annotations() {
   local rc=$?
   if [ "$rc" -ne 0 ]; then
-    echo "::error::run_live_tun.sh failed rc=$rc"
-    adb logcat -d -s TUN_LIVE_TEST:I 2>/dev/null | grep -E 'TUN_|PROCESS|NETWORK|VPN_|SOAK|RECOVERY|FAIL|ARMED|READY' | tail -n 40 | while IFS= read -r line; do
-      echo "::error::PROBE ${line//%/%25}"
-    done
+    local summary="run_live_tun.sh failed rc=$rc stage=$CURRENT_STAGE"
+    local probe_lines host_lines
+    probe_lines="$(adb logcat -d -s TUN_LIVE_TEST:I 2>/dev/null | grep -E 'TUN_|PROCESS|NETWORK|VPN_|SOAK|RECOVERY|FAIL|ARMED|READY|PASS' | tail -n 15 || true)"
+    host_lines=""
     if [ -n "${RUNNER_TEMP:-}" ] && [ -f "$RUNNER_TEMP/live-tun-host.log" ]; then
-      tail -n 15 "$RUNNER_TEMP/live-tun-host.log" | while IFS= read -r line; do
-        echo "::error::HOST ${line//%/%25}"
-      done
+      host_lines="$(tail -n 8 "$RUNNER_TEMP/live-tun-host.log" || true)"
     fi
+    summary="${summary}%0A--- probe tail ---%0A${probe_lines}%0A--- host tail ---%0A${host_lines}"
+    summary="${summary//%/%25}"
+    summary="${summary//%250A/%0A}"
+    summary="${summary//$'\n'/%0A}"
+    echo "::error::${summary}"
   fi
   return "$rc"
 }
@@ -35,9 +41,9 @@ wait_for_adb_online() {
   adb devices -l || true
   return 1
 }
-echo "::notice::STAGE script_start $(date -u +%H:%M:%S)"
+CURRENT_STAGE="script_start"; echo "::notice::STAGE script_start $(date -u +%H:%M:%S)"
 wait_for_adb_online
-echo "::notice::STAGE adb_online $(date -u +%H:%M:%S)"
+CURRENT_STAGE="adb_online"; echo "::notice::STAGE adb_online $(date -u +%H:%M:%S)"
 ROOT_OUTPUT=""
 for attempt in $(seq 1 60); do
   if [ "$(adb get-state 2>/dev/null || true)" = "device" ]; then
@@ -65,13 +71,13 @@ ip -6 route show || true
 echo "=== Android emulator IPv6 interfaces and routes ==="
 adb shell ip -6 addr show || true
 adb shell ip -6 route show || true
-echo "::notice::STAGE installing $(date -u +%H:%M:%S)"
+CURRENT_STAGE="installing"; echo "::notice::STAGE installing $(date -u +%H:%M:%S)"
 adb install -r throttle-only/downloads/3araby-data-saver-v2.3.apk
-echo "::notice::STAGE installed $(date -u +%H:%M:%S)"
+CURRENT_STAGE="installed"; echo "::notice::STAGE installed $(date -u +%H:%M:%S)"
 adb shell appops set com.hamza.kemet.throttle ACTIVATE_VPN allow
 adb logcat -c
 adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity
-echo "::notice::STAGE activity_started $(date -u +%H:%M:%S)"
+CURRENT_STAGE="activity_started"; echo "::notice::STAGE activity_started $(date -u +%H:%M:%S)"
 
 for attempt in $(seq 1 60); do
   if adb logcat -d -s TUN_LIVE_TEST:I | grep -F 'TUN_LIVE_TEST=' >/dev/null; then
@@ -81,10 +87,10 @@ for attempt in $(seq 1 60); do
 done
 
 RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_LIVE_TEST=' | tail -n 1 || true)"
-echo "::notice::STAGE wait_done $(date -u +%H:%M:%S) result=[${RESULT}]"
+CURRENT_STAGE="wait_done"; echo "::notice::STAGE wait_done $(date -u +%H:%M:%S) result=[${RESULT}]"
 TCP_FIN_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TCP_FIN_CLOSE=' | tail -n 1 || true)"
 LOSS_ARM_COUNT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep -c 'LOSS_INJECTION_ARMED=true' || true)"
-echo "::notice::STAGE loss_arm_count=$LOSS_ARM_COUNT $(date -u +%H:%M:%S)"
+CURRENT_STAGE="loss_arm_count"; echo "::notice::STAGE loss_arm_count=$LOSS_ARM_COUNT $(date -u +%H:%M:%S)"
 if [ "$LOSS_ARM_COUNT" -ne 1 ]; then
   echo "Expected exactly one live TUN loss-injection arm event; observed $LOSS_ARM_COUNT."
   adb logcat -d -v threadtime -t 3000 || true
@@ -190,7 +196,7 @@ if [ -z "$ARM_LINE" ]; then
   cat "$RUNNER_TEMP/live-tun-host.log" || true
   exit 1
 fi
-echo "::notice::STAGE process_kill $(date -u +%H:%M:%S)"
+CURRENT_STAGE="process_kill"; echo "::notice::STAGE process_kill $(date -u +%H:%M:%S)"
 # Kill the actual app/service process as root; Android must restart its START_STICKY VPN service.
 APP_PIDS="$(adb shell pidof com.hamza.kemet.throttle | tr -d '\r')"
 if [ -z "$APP_PIDS" ]; then
@@ -224,7 +230,7 @@ if ! echo "$AFTER_ARM" | grep -Fq 'VPN_TUN_READY'; then
   exit 1
 fi
 
-echo "::notice::STAGE recovery_probe $(date -u +%H:%M:%S)"
+CURRENT_STAGE="recovery_probe"; echo "::notice::STAGE recovery_probe $(date -u +%H:%M:%S)"
 adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity --ez recovery_only true
 for attempt in $(seq 1 30); do
   RECOVERY_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_PROCESS_RECOVERY=' | tail -n 1 || true)"
@@ -240,7 +246,7 @@ if ! echo "$RECOVERY_RESULT" | grep -Fq 'TUN_PROCESS_RECOVERY=PASS'; then
   exit 1
 fi
 
-echo "::notice::STAGE network_loss $(date -u +%H:%M:%S)"
+CURRENT_STAGE="network_loss"; echo "::notice::STAGE network_loss $(date -u +%H:%M:%S)"
 # Exercise the real connectivity-loss sleep and auto-wake path with Wi-Fi and mobile data both off.
 adb shell log -p i -t TUN_LIVE_TEST NETWORK_RECOVERY_ARMED
 # Force loss of every physical transport; disabling Wi-Fi alone leaves emulator cellular active.
@@ -307,7 +313,7 @@ if ! echo "$AFTER_NETWORK_LOSS" | grep -Fq 'NETWORK_RETURN_REBUILD source='; the
   exit 1
 fi
 
-echo "::notice::STAGE network_recovery_probe $(date -u +%H:%M:%S)"
+CURRENT_STAGE="network_recovery_probe"; echo "::notice::STAGE network_recovery_probe $(date -u +%H:%M:%S)"
 adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity --ez recovery_only true --ez stop_after_recovery true
 for attempt in $(seq 1 30); do
   NETWORK_RECOVERY_RESULT="$(adb logcat -d -s TUN_LIVE_TEST:I | grep 'TUN_NETWORK_RECOVERY=' | tail -n 1 || true)"
@@ -324,7 +330,7 @@ if ! echo "$NETWORK_RECOVERY_RESULT" | grep -Fq 'TUN_NETWORK_RECOVERY=PASS'; the
   exit 1
 fi
 
-echo "::notice::STAGE soak_start $(date -u +%H:%M:%S)"
+CURRENT_STAGE="soak_start"; echo "::notice::STAGE soak_start $(date -u +%H:%M:%S)"
 # Keep one TCP connection open through the actual TUN for a ten-minute endurance soak.
 adb shell am start -n com.hamza.kemet.throttle/.TunLiveProbeActivity --ez soak_only true
 for attempt in $(seq 1 390); do
